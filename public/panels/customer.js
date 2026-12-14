@@ -2,9 +2,10 @@ import { api,action,badge,escape,heading,renderShell,showDate } from "/lib/ui.js
 import {bookingLink,mountAuth} from "/lib/account.js";
 
 export function showCustomerSignIn(returnTo,title) {
-  renderShell('<section class="wrap page panel-page">'+
-    (returnTo==="/customer"?'<h1 class="sr-only">Customer account</h1>':heading("Customer",title,"Sign in or create an account."))+
-    '<div id="account-form"></div></section>');
+  const customerPage=returnTo==="/customer";
+  renderShell('<section class="wrap page panel-page'+(customerPage?' panel-auth-page':'')+'">'+
+    (customerPage?'<h1 class="sr-only">Customer account</h1>':heading("Customer",title,"Sign in or create an account."))+
+    '<div id="account-form"'+(customerPage?' class="panel-auth"':'')+'></div></section>');
   mountAuth(document.querySelector("#account-form"),"customer",()=>window.location.assign(returnTo));
 }
 

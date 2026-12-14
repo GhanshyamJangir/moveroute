@@ -25,9 +25,9 @@ A Next.js moving website with Customer, Main/Admin, and Picker panels and a shar
    ```
 
 4. Replace the placeholder value after `DATABASE_URL=` with the Neon connection string and save.
-5. Run `npm run db:setup`. It creates tables and prompts you for your first Admin email and password. Use a unique password of at least 10 characters. The password entry is hidden. To test locally, run `npm run dev` and open http://localhost:3000.
+5. Run `npm run db:setup` before deploying mobile sign-in. For an existing Admin, enter the same email and password and supply the 10-digit mobile number to add to that account. For a new Admin, provide an email, mobile number and a password of at least 10 characters. The password entry is hidden. To test locally, run `npm run dev` and open http://localhost:3000.
 
-The setup command keeps existing tables and accounts. Use an unused email to create another admin. `db/schema.sql` contains the database schema. The running website only needs the `DATABASE_URL` environment variable. Keep `.env.local` and database credentials out of the GitHub repository.
+The setup command applies the database schema and keeps existing accounts and passwords. Mobile numbers must be unique within each role. Use an unused email to create another Admin. The running website only needs the `DATABASE_URL` environment variable. Keep `.env.local` and database credentials out of the GitHub repository.
 
 ## Deploy the website to Vercel
 
@@ -40,9 +40,9 @@ Vercel Hobby is for personal and non-commercial use within its limits. The gener
 
 ## Register and run one booking
 
-- **Customer** signs up at `/customer` with name, email, mobile and password. After signing in, they request a survey and see it under **My bookings**.
-- **Picker** signs up at `/picker` with name, email, mobile, service city and password. The account stays pending until Admin approves it.
+- **Customer** signs up at `/customer` with name, email, mobile and password. They sign in with mobile and password to request a survey and see it under **My bookings**.
+- **Picker** signs up at `/picker` with name, email, mobile, service city and password. They sign in with mobile and password. The account stays pending until Admin approves it.
 - **Admin** signs in at `/main`, opens **Pickers**, and selects **Approve Picker**. In the booking, Admin confirms the survey, saves a quotation, confirms the move and assigns an approved Picker.
 - The assigned Picker advances **Picked Up → In Transit → Delivered**. The customer sees those updates in tracking.
 
-The estimate uses editable sample rates in `public/rates.js` and a manually entered approximate route distance. Registration uses email and password with in-app picker approval. This package does not include OTP, password reset emails, or automated WhatsApp/SMS notifications.
+The estimate uses editable sample rates in `public/rates.js` and a manually entered approximate route distance. Registration collects a required email for future notifications. This package does not include automated email delivery, OTP, password resets, or WhatsApp/SMS notifications.

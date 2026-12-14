@@ -200,6 +200,21 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
 .panel-page .filters{margin-block:12px}
 .panel-page input:not([type=checkbox]),.panel-page select{font-size:1rem;min-height:44px}
 .panel-page .panel-table td{overflow-wrap:anywhere}
+.panel-body .panel-auth-page{
+  min-height:calc(100dvh - 61px);
+  display:grid;
+  align-content:center;
+  justify-items:center;
+  padding-block:24px;
+}
+.panel-auth{width:min(100%,420px)}
+.panel-page .auth-card{max-width:none;padding:clamp(18px,4vw,28px);border-radius:14px}
+.panel-page .auth-card h2{font-size:clamp(1.4rem,3vw,1.7rem);margin-bottom:18px}
+.panel-page .auth-card label{margin-block:0 13px}
+.panel-page .auth-card label:last-of-type{margin-bottom:0}
+.panel-page .auth-card input{min-height:48px}
+.panel-page .auth-card .button{min-height:48px;margin-top:16px}
+.panel-page .auth-card .auth-toggle{margin-top:4px!important}
 @media(max-width:750px){
   .panel-body .panel-page{padding-block:16px 26px}
   .panel-bar-inner{min-height:54px}
@@ -207,6 +222,8 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
   .panel-title .button{padding-inline:10px}
   .panel-cards{grid-template-columns:minmax(0,1fr);gap:10px}
   .panel-page .entry-card{padding:16px}
+  .panel-body .panel-auth-page{min-height:calc(100dvh - 55px);padding-block:16px}
+  .panel-page .auth-card{padding:18px}
   .panel-page .panel-actions>.button{flex:1 1 auto}
   .panel-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}
   .panel-nav button{padding-inline:4px;font-size:.82rem}

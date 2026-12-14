@@ -39,6 +39,7 @@ export function renderStaff(role) {
     (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
     '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p role="status">Loading…</p></div></section>');
   const content=document.querySelector("#staff-content");
+  const panel=content.closest(".panel-page");
   const notice=document.querySelector("#panel-notice");
   const title=document.querySelector("#staff-title");
   const nav=document.querySelector("#staff-nav");
@@ -89,12 +90,16 @@ export function renderStaff(role) {
   function login() {
     title.hidden=true;
     if(nav)nav.hidden=true;
+    panel.classList.add("panel-auth-page");
+    content.classList.add("panel-auth");
     mountAuth(content,role,refresh);
   }
   async function refresh() {
     const {user}=await api("/api/session");
     notice.textContent="";
     if(user?.role!==role) {login();return;}
+    panel.classList.remove("panel-auth-page");
+    content.classList.remove("panel-auth");
     title.hidden=false;
     if(user.status==="pending"){
       if(nav)nav.hidden=true;
@@ -152,6 +157,8 @@ export function renderStaff(role) {
   });
   function showLoadError(error) {
     if(nav)nav.hidden=true;
+    panel.classList.remove("panel-auth-page");
+    content.classList.remove("panel-auth");
     notice.textContent=error.message;
     content.innerHTML='<button type="button" class="button secondary">Try again</button>';
     content.querySelector("button").addEventListener("click",event=>{
