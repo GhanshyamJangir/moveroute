@@ -1,6 +1,16 @@
 import { api,action,input,handleSubmit } from "/lib/ui.js";
 
 const mobileLength=10;
+const photoFields=[
+  ["aadhaarFront","Aadhaar front image"],
+  ["aadhaarBack","Aadhaar back image"],
+  ["vehicleRc","Vehicle RC image"],
+  ["drivingLicense","Driving licence image"],
+  ["livePhoto","Live photo"]
+];
+const imagePicker=([name,label])=>`<div class="picker-image-field"><label for="picker-${name}">${label} (required)</label><div class="picker-image-actions"><input id="picker-${name}" name="${name}" type="file" accept="image/jpeg,image/png,image/webp" required aria-label="Upload ${label}"><button type="button" class="button secondary take-photo" data-camera="${name}">Take photo with camera</button></div><small class="picker-file-status" data-file-status="${name}">Choose an image or take a new photo. Maximum 1 MB.</small></div>`;
+const vehiclePicker=()=>`<fieldset class="vehicle-entry"><legend>Vehicle number (required)</legend><div class="vehicle-parts"><input aria-label="State letters" name="vehicleState" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="RJ" required><input aria-label="District digits" name="vehicleDistrict" maxlength="2" minlength="2" pattern="[0-9]{2}" inputmode="numeric" placeholder="14" required><input aria-label="Series letters" name="vehicleSeries" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="AB" required><input aria-label="Last four digits" name="vehicleDigits" maxlength="4" minlength="4" pattern="[0-9]{4}" inputmode="numeric" placeholder="1234" required></div><input type="hidden" name="vehicleNo"><small>Format: RJ14AB1234</small></fieldset>`;
+
 const mobileDigits=value=>value.trimStart().replace(/^\+91/,"").replace(/\D/g,"");
 
 export function mountAuth(container,role,onSuccess) {
@@ -12,16 +22,16 @@ export function mountAuth(container,role,onSuccess) {
       input("phone","Mobile number",'type="tel" inputmode="numeric" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number" placeholder="10-digit mobile number" autocomplete="'+(register?"tel-national":"username")+'" required')+
       (register?input("email","Email for notifications",'type="email" maxlength="254" autocapitalize="none" autocomplete="email" required'):"")+
       (register&&role==="picker"?input("city","Service city",'minlength="2" maxlength="75" required')+
-        input("vehicleNo","Vehicle number",'maxlength="15" pattern="[A-Za-z0-9 -]{5,15}" required')+
+        vehiclePicker()+
         input("aadhaarNo","Aadhaar number",'type="text" inputmode="numeric" minlength="12" maxlength="12" pattern="[0-9]{12}" autocomplete="off" placeholder="12-digit Aadhaar number" required')+
-        input("aadhaarFront","Aadhaar card front image",'type="file" accept="image/jpeg,image/png,image/webp" required')+
-        input("aadhaarBack","Aadhaar card back image",'type="file" accept="image/jpeg,image/png,image/webp" required')+
-        input("vehicleRc","Vehicle RC image",'type="file" accept="image/jpeg,image/png,image/webp" required')+
-        input("livePhoto","Live photo (use camera or upload)",'type="file" accept="image/jpeg,image/png,image/webp" capture="user" required'):"")+
+        photoFields.map(imagePicker).join(""):"")+
       input("password","Password",'type="password" minlength="10" maxlength="128" autocomplete="'+(register?"new-password":"current-password")+'" required')+
       (register?'<p class="auth-hint">Use at least 10 characters.'+(role==="picker"?" Approval is required.":"")+'</p>':"")+
       '<p class="form-error" role="alert"></p><button class="button primary" type="submit">'+(register?"Register":"Sign in")+'</button>'+
       (role==="admin"?"":'<p class="auth-toggle"><button class="text-link" type="button">'+(register?"Back to sign in":"Create an account")+'</button></p>')+'</form>';
+    if(register&&role==="picker"){
+      container.insertAdjacentHTML("beforeend",'<dialog class="picker-camera-dialog" aria-label="Take document photo"><div class="picker-camera-content"><h3>Take a photo</h3><video autoplay playsinline muted></video><p>Keep the image straight and clearly visible. Preview is not mirrored.</p><div class="picker-camera-controls"><button class="button primary snap-photo" type="button">Capture</button><button class="button secondary close-camera" type="button">Cancel</button></div><p class="camera-error" role="alert"></p></div></dialog>');
+    }
     const form=container.querySelector("form");
     const mobile=form.elements.phone;
     mobile.addEventListener("input",()=>{
@@ -35,6 +45,10 @@ export function mountAuth(container,role,onSuccess) {
     aadhaarInput?.addEventListener("input",()=>{
       aadhaarInput.value=aadhaarInput.value.replace(/\D/g,"").slice(0,12);
     });
+    if(register&&role==="picker"){
+      setupVehicleFields(form);
+      setupPhotoFields(container,form);
+    }
     mobile.addEventListener("paste",event=>{
       const digits=mobileDigits(event.clipboardData.getData("text"));
       event.preventDefault();
@@ -52,11 +66,13 @@ export function mountAuth(container,role,onSuccess) {
       if(register&&role==="picker"){
         const aadhaar=String(data.aadhaarNo||"");
         if(!/^[0-9]{12}$/.test(aadhaar))throw new Error("Enter a valid 12-digit Aadhaar number.");
+        const vehicle=String(form.elements.vehicleNo.value||"");
+        if(!/^[A-Z]{2}[0-9]{2}[A-Z]{2}[0-9]{4}$/.test(vehicle))throw new Error("Enter all four vehicle-number sections correctly.");
         const upload=new FormData(form);
         upload.set("role",role);
-        for(const field of ["aadhaarFront","aadhaarBack","vehicleRc","livePhoto"]){
+        for(const [field] of photoFields){
           const file=upload.get(field);
-          if(!(file instanceof File)||!file.size)throw new Error("Upload all four required images.");
+          if(!(file instanceof File)||!file.size)throw new Error("All five required images must be provided.");
           if(file.size>1000000)throw new Error("Each image must be 1 MB or less.");
         }
         const response=await fetch("/api/picker-register",{method:"POST",body:upload});
@@ -74,4 +90,83 @@ export function mountAuth(container,role,onSuccess) {
 
 export function bookingLink(id){
   return action("Track Move","/track?id="+encodeURIComponent(id),"secondary");
+}
+
+function setupVehicleFields(form){
+  const names=["vehicleState","vehicleDistrict","vehicleSeries","vehicleDigits"];
+  const inputs=names.map(name=>form.elements[name]);
+  const sizes=[2,2,2,4];
+  inputs.forEach((field,index)=>{
+    const update=()=>{
+      const value=index===0||index===2?field.value.toUpperCase().replace(/[^A-Z]/g,""):field.value.replace(/\D/g,"");
+      field.value=value.slice(0,sizes[index]);
+      form.elements.vehicleNo.value=inputs.map(input=>input.value).join("");
+      if(field.value.length===sizes[index]&&index<inputs.length-1&&document.activeElement===field)inputs[index+1].focus();
+    };
+    field.addEventListener("input",update);
+    field.addEventListener("paste",event=>{
+      const raw=event.clipboardData?.getData("text")?.replace(/[^A-Za-z0-9]/g,"").toUpperCase()||"";
+      if(index===0&&/^[A-Z]{2}[0-9]{2}[A-Z]{2}[0-9]{4}$/.test(raw)){
+        event.preventDefault();
+        let offset=0;
+        inputs.forEach((input,i)=>{input.value=raw.slice(offset,offset+sizes[i]);offset+=sizes[i];});
+        form.elements.vehicleNo.value=raw;
+        inputs[3].focus();
+      }
+    });
+  });
+}
+
+function setupPhotoFields(container,form){
+  const dialog=container.querySelector(".picker-camera-dialog");
+  const video=dialog.querySelector("video");
+  let stream=null,activeField=null;
+  const close=()=>{
+    stream?.getTracks().forEach(track=>track.stop());
+    stream=null;
+    video.srcObject=null;
+    if(dialog.open)dialog.close();
+  };
+  dialog.querySelector(".close-camera").addEventListener("click",close);
+  dialog.addEventListener("cancel",()=>close());
+  for(const [field] of photoFields){
+    const input=form.elements[field];
+    input.addEventListener("change",()=>{
+      container.querySelector(`[data-file-status="${field}"]`).textContent=input.files?.[0]?.name||"No image selected.";
+    });
+  }
+  container.querySelectorAll(".take-photo").forEach(button=>button.addEventListener("click",async()=>{
+    activeField=button.dataset.camera;
+    const error=dialog.querySelector(".camera-error");
+    error.textContent="";
+    if(!navigator.mediaDevices?.getUserMedia){
+      error.textContent="Camera is unavailable in this browser. Use image upload instead.";
+      dialog.showModal();return;
+    }
+    dialog.showModal();
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:activeField==="livePhoto"?"user":"environment"}}});
+      if(!dialog.open){close();return;}
+      video.srcObject=stream;
+      await video.play();
+    }catch(err){error.textContent="Camera access is unavailable. Allow camera permission (HTTPS required) or use image upload.";}
+  }));
+  dialog.querySelector(".snap-photo").addEventListener("click",async()=>{
+    if(!stream||!video.videoWidth||!activeField)return;
+    // Draw raw video frames without CSS transforms: a front camera selfie is not mirrored.
+    const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.round(video.videoWidth*scale);
+    canvas.height=Math.round(video.videoHeight*scale);
+    canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.78));
+    if(!blob){dialog.querySelector(".camera-error").textContent="Could not capture photo.";return;}
+    if(blob.size>1000000){dialog.querySelector(".camera-error").textContent="Photo is larger than 1 MB. Please try again.";return;}
+    const file=new File([blob],activeField+"-camera.jpg",{type:"image/jpeg"});
+    const transfer=new DataTransfer();
+    transfer.items.add(file);
+    form.elements[activeField].files=transfer.files;
+    form.elements[activeField].dispatchEvent(new Event("change",{bubbles:true}));
+    close();
+  });
 }
