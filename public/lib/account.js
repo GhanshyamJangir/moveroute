@@ -8,14 +8,19 @@ const photoFields=[
   ["drivingLicense","Driving licence image"],
   ["livePhoto","Live photo"]
 ];
+const vehicleTypes=[
+  ['bike','Bike'],
+  ['auto','Auto'],
+  ['tuktuk','Tuk Tuk / Loader'],
+  ['mini_truck','Mini truck'],
+  ['big_truck','Big truck']
+];
 const imagePicker=([name,label])=>`<div class="picker-image-field"><label for="picker-${name}">${label} (required)</label><div class="picker-image-actions"><input id="picker-${name}" name="${name}" type="file" accept="image/jpeg,image/png,image/webp" required aria-label="Upload ${label}"><button type="button" class="button secondary take-photo" data-camera="${name}">Take photo with camera</button></div><small class="picker-file-status" data-file-status="${name}">Choose an image or take a new photo. Maximum 1 MB.</small></div>`;
-const vehiclePicker=()=>`<fieldset class="vehicle-entry"><legend>Vehicle number (required)</legend><div class="vehicle-parts"><input aria-label="State letters" name="vehicleState" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="RJ" required><input aria-label="District digits" name="vehicleDistrict" maxlength="2" minlength="2" pattern="[0-9]{2}" inputmode="numeric" placeholder="14" required><input aria-label="Series letters" name="vehicleSeries" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="AB" required><input aria-label="Last four digits" name="vehicleDigits" maxlength="4" minlength="4" pattern="[0-9]{4}" inputmode="numeric" placeholder="1234" required></div><input type="hidden" name="vehicleNo"><small>Format: RJ14AB1234</small></fieldset>`;
+const vehiclePicker=()=>`<label>Vehicle type<select name="vehicleType" required>${vehicleTypes.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label><fieldset class="vehicle-entry"><legend>Vehicle number (required)</legend><div class="vehicle-parts"><input aria-label="State letters" name="vehicleState" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="RJ" required><input aria-label="District digits" name="vehicleDistrict" maxlength="2" minlength="2" pattern="[0-9]{2}" inputmode="numeric" placeholder="14" required><input aria-label="Series letters" name="vehicleSeries" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="AB" required><input aria-label="Last four digits" name="vehicleDigits" maxlength="4" minlength="4" pattern="[0-9]{4}" inputmode="numeric" placeholder="1234" required></div><input type="hidden" name="vehicleNo"><small>Format: RJ14AB1234</small></fieldset>`;
 
 const mobileDigits=value=>value.trimStart().replace(/^\+91/,"").replace(/\D/g,"");
 
 export function mountAuth(container,role,onSuccess) {
-  const labels={customer:"Customer",picker:"Picker",admin:"Admin"};
-  const labelsForRole=labels[role];
   function draw(register) {
     container.innerHTML='<form class="card entry-card auth-card">'+ (register?'<h2>Create account</h2>':role==='admin'?'<h2>Admin sign in</h2>':'')+
       (register?input("name","Full name",'minlength="2" maxlength="80" autocomplete="name" required'):"")+
@@ -26,7 +31,7 @@ export function mountAuth(container,role,onSuccess) {
         input("aadhaarNo","Aadhaar number",'type="text" inputmode="numeric" minlength="12" maxlength="12" pattern="[0-9]{12}" autocomplete="off" placeholder="12-digit Aadhaar number" required')+
         photoFields.map(imagePicker).join(""):"")+
       input("password","Password",'type="password" minlength="10" maxlength="128" autocomplete="'+(register?"new-password":"current-password")+'" required')+
-      (register?'<p class="auth-hint">Use at least 10 characters.'+(role==="picker"?" Approval is required.":"")+'</p>':"")+
+      (register?'<p class="auth-hint">Use at least 10 characters.'+(role==="picker"?' Approval is required. Vehicle type will be visible to Admin for assignment.':'')+'</p>':"")+
       '<p class="form-error" role="alert"></p><button class="button primary" type="submit">'+(register?"Register":"Sign in")+'</button>'+
       (role==="admin"?"":'<p class="auth-toggle"><button class="text-link" type="button">'+(register?"Back to sign in":"Create an account")+'</button></p>')+'</form>';
     if(register&&role==="picker"){
@@ -69,6 +74,7 @@ export function mountAuth(container,role,onSuccess) {
         if(!/^[0-9]{12}$/.test(aadhaar))throw new Error("Enter a valid 12-digit Aadhaar number.");
         const vehicle=String(form.elements.vehicleNo.value||"");
         if(!/^[A-Z]{2}[0-9]{2}[A-Z]{2}[0-9]{4}$/.test(vehicle))throw new Error("Enter all four vehicle-number sections correctly.");
+        if(!vehicleTypes.some(([value])=>value===String(data.vehicleType||'')))throw new Error('Choose a valid vehicle type.');
         const upload=new FormData(form);
         upload.set("role",role);
         for(const [field] of photoFields){
@@ -154,7 +160,6 @@ function setupPhotoFields(container,form){
   }));
   dialog.querySelector(".snap-photo").addEventListener("click",async()=>{
     if(!stream||!video.videoWidth||!activeField)return;
-    // Draw raw video frames without CSS transforms: a front camera selfie is not mirrored.
     const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));
     const canvas=document.createElement("canvas");
     canvas.width=Math.round(video.videoWidth*scale);

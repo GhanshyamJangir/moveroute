@@ -6,6 +6,11 @@ CREATE TABLE IF NOT EXISTS parcel_settings (
     per_km INTEGER NOT NULL DEFAULT 12 CHECK(per_km BETWEEN 1 AND 1000),
     medium_surcharge INTEGER NOT NULL DEFAULT 15 CHECK(medium_surcharge BETWEEN 0 AND 10000),
     priority_surcharge INTEGER NOT NULL DEFAULT 20 CHECK(priority_surcharge BETWEEN 0 AND 10000),
+    bike_surcharge INTEGER NOT NULL DEFAULT 0 CHECK(bike_surcharge BETWEEN 0 AND 10000),
+    auto_surcharge INTEGER NOT NULL DEFAULT 20 CHECK(auto_surcharge BETWEEN 0 AND 10000),
+    tuktuk_surcharge INTEGER NOT NULL DEFAULT 15 CHECK(tuktuk_surcharge BETWEEN 0 AND 10000),
+    mini_truck_surcharge INTEGER NOT NULL DEFAULT 80 CHECK(mini_truck_surcharge BETWEEN 0 AND 10000),
+    big_truck_surcharge INTEGER NOT NULL DEFAULT 150 CHECK(big_truck_surcharge BETWEEN 0 AND 10000),
     commission_pct INTEGER NOT NULL DEFAULT 20 CHECK(commission_pct BETWEEN 0 AND 100),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -25,6 +30,7 @@ CREATE TABLE IF NOT EXISTS parcels (
     description TEXT NOT NULL,
     receiver_name TEXT NOT NULL,
     receiver_phone TEXT NOT NULL,
+    vehicle_type TEXT NOT NULL DEFAULT 'bike' CHECK(vehicle_type IN ('bike','auto','tuktuk','mini_truck','big_truck')),
     priority BOOLEAN NOT NULL DEFAULT false,
     fare INTEGER NOT NULL CHECK (fare>0),
     commission INTEGER NOT NULL CHECK (commission>=0),
@@ -86,3 +92,12 @@ CREATE TABLE IF NOT EXISTS parcel_disputes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     resolved_at TIMESTAMPTZ
 );
+
+ALTER TABLE parcel_settings ADD COLUMN IF NOT EXISTS bike_surcharge INTEGER NOT NULL DEFAULT 0 CHECK(bike_surcharge BETWEEN 0 AND 10000);
+ALTER TABLE parcel_settings ADD COLUMN IF NOT EXISTS auto_surcharge INTEGER NOT NULL DEFAULT 20 CHECK(auto_surcharge BETWEEN 0 AND 10000);
+ALTER TABLE parcel_settings ADD COLUMN IF NOT EXISTS tuktuk_surcharge INTEGER NOT NULL DEFAULT 15 CHECK(tuktuk_surcharge BETWEEN 0 AND 10000);
+ALTER TABLE parcel_settings ADD COLUMN IF NOT EXISTS mini_truck_surcharge INTEGER NOT NULL DEFAULT 80 CHECK(mini_truck_surcharge BETWEEN 0 AND 10000);
+ALTER TABLE parcel_settings ADD COLUMN IF NOT EXISTS big_truck_surcharge INTEGER NOT NULL DEFAULT 150 CHECK(big_truck_surcharge BETWEEN 0 AND 10000);
+ALTER TABLE parcels ADD COLUMN IF NOT EXISTS vehicle_type TEXT NOT NULL DEFAULT 'bike';
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS vehicle_type TEXT;
+UPDATE accounts SET vehicle_type='bike' WHERE role='picker' AND vehicle_type IS NULL;

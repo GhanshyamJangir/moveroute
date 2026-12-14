@@ -1,40 +1,54 @@
 import {api,escape,rupee,handleSubmit} from '/lib/ui.js';
 const statuses={requested:'Awaiting assignment',assigned:'Captain assigned',accepted:'Captain accepted',picked_up:'Picked up',in_transit:'On the way',delivered:'Delivered',cancelled:'Cancelled',disputed:'Disputed'};
+const vehicleLabels={bike:'Bike',auto:'Auto',tuktuk:'Tuk Tuk / Loader',mini_truck:'Mini truck',big_truck:'Big truck'};
 const clean=v=>escape(v??'');
 const geoLink=(lat,lng)=>`https://www.openstreetmap.org/?mlat=${encodeURIComponent(lat)}&mlon=${encodeURIComponent(lng)}#map=16/${encodeURIComponent(lat)}/${encodeURIComponent(lng)}`;
-let activeGps=null, refreshTimer=null;
+let activeGps=null;
 let gpsParcelId=null;
 function stopGps(){if(activeGps!==null&&navigator.geolocation){navigator.geolocation.clearWatch(activeGps);}activeGps=null;gpsParcelId=null;}
 window.addEventListener('pagehide',stopGps);
-const policy='Parcels must weigh 10 kg or less, be safe and legal, and fit securely on a two-wheeler. Do not send cash, jewellery, precious metals, weapons, explosives, drugs, alcohol, hazardous/flammable items, medicines, animals, or other illegal or high-value prohibited items. Sender is responsible for accurate item disclosure and secure packing.';
+const policy='Parcels must weigh 10 kg or less, be safe and legal, and fit securely inside the selected vehicle. Do not send cash, jewellery, precious metals, weapons, explosives, drugs, alcohol, hazardous/flammable items, medicines, animals, or other illegal or high-value prohibited items. Sender is responsible for accurate item disclosure and secure packing.';
+function vehicleOptions(selected='bike'){
+  return Object.entries(vehicleLabels).map(([value,label])=>`<option value="${value}" ${value===selected?'selected':''}>${label}</option>`).join('');
+}
 function renderNotes(data){
   const unread=data.notifications.filter(n=>!n.is_read).length;
   return `<details class="parcel-notifications"><summary>Notifications ${unread?'('+unread+' new)':''}</summary><div class="parcel-note-list">${data.notifications.map(n=>`<p class="${n.is_read?'':'unread'}"><small>${new Date(n.created_at).toLocaleString('en-IN')}</small> ${clean(n.message)}</p>`).join('')||'No notifications.'}</div><button class="button secondary" data-parcel-read type="button">Mark notifications read</button></details>`;
 }
 function renderBookingForm(s){
-  return `<section class="card parcel-create"><h2>Send a small parcel</h2><p class="muted">Captain assignment is controlled by Admin. Price is an estimate based on the entered distance.</p>
+  return `<section class="card parcel-create"><h2>Send a small parcel</h2><p class="muted">Admin can fully control parcel pricing from the Main panel. Customer selects the required vehicle type and gets a live estimated fare.</p>
     <form id="parcel-booking-form" class="parcel-form">
       <label>Pickup address<input name="pickup" required minlength="5" maxlength="240" placeholder="Full pickup address"></label>
       <label>Drop address<input name="drop" required minlength="5" maxlength="240" placeholder="Full delivery address"></label>
+      <label>Vehicle type<select name="vehicleType" required>${vehicleOptions('bike')}</select></label>
       <label>Estimated road distance (km)<input name="distance" type="number" required min="0.1" max="100" step="0.1" placeholder="e.g. 5"></label>
       <label>Parcel contents<input name="description" required minlength="3" maxlength="160" placeholder="e.g. clothes, documents"></label>
       <label>Weight (kg, maximum 10)<input name="weight" type="number" required min="0.1" max="10" step="0.1"></label>
       <label>Receiver name<input name="receiverName" required minlength="2" maxlength="90"></label>
       <label>Receiver mobile number<input name="receiverPhone" required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10"></label>
       <label class="check"><input name="priority" type="checkbox"> Priority delivery (+${rupee(s.priority_surcharge)})</label>
-      <div class="parcel-quote" id="parcel-quote">Enter distance and weight to see the estimated fare.</div>
+      <div class="parcel-quote" id="parcel-quote">Enter distance, weight and vehicle type to see the estimated fare.</div>
+      <small>Current formula: base fare + extra km + heavy parcel surcharge + selected vehicle surcharge + optional priority.</small>
       <details><summary>Parcel safety policy</summary><p>${policy}</p></details>
       <label class="check"><input type="checkbox" name="policyAccepted" required> I have read and accept the parcel safety policy.</label>
       <p class="form-error" role="alert"></p><button class="button primary" type="submit">Book parcel</button>
     </form><p class="parcel-code-result" role="status" id="parcel-created"></p></section>`;
 }
-function fare(s,d,w,priority){return s.base_fare+Math.max(0,Math.ceil(d-s.included_km))*s.per_km+(w>5?s.medium_surcharge:0)+(priority?s.priority_surcharge:0);}
+function fare(s,d,w,priority,vehicleType){
+  const addon={bike:s.bike_surcharge||0,auto:s.auto_surcharge||0,tuktuk:s.tuktuk_surcharge||0,mini_truck:s.mini_truck_surcharge||0,big_truck:s.big_truck_surcharge||0}[vehicleType]||0;
+  return s.base_fare+Math.max(0,Math.ceil(d-s.included_km))*s.per_km+(w>5?s.medium_surcharge:0)+(priority?s.priority_surcharge:0)+addon;
+}
 function route(p){return `<strong>${clean(p.pickup_address)} → ${clean(p.drop_address)}</strong>`;}
 function codes(p){return `<div class="parcel-codes"><p>Pickup code: <strong>${clean(p.pickup_code)}</strong></p><p>Delivery code: <strong>${clean(p.delivery_code)}</strong></p><small>Only give the pickup code when the captain collects your parcel, and the delivery code after the receiver confirms delivery. Do not share both codes together.</small></div>`;}
+function captainOptions(p,data){
+  return (data.captains||[])
+    .filter(c=>c.status==='active'&&c.documents_complete&&(!p.vehicle_type||c.vehicle_type===p.vehicle_type))
+    .map(c=>`<option value="${clean(c.id)}" ${c.id===p.captain_id?'selected':''}>${clean(c.name)} - ${clean(c.city)} - ${clean(vehicleLabels[c.vehicle_type]||c.vehicle_type||'Vehicle pending')}</option>`).join('');
+}
 function actions(p,role,data){
   const id=clean(p.id);
   let html='';
-  if(role==='admin'&&['requested','assigned','accepted'].includes(p.status))html+=`<form class="parcel-action-form" data-id="${id}" data-action="assign"><label>Assign approved captain<select name="captainId" required><option value="">Choose captain</option>${(data.captains||[]).filter(c=>c.status==='active'&&c.documents_complete).map(c=>`<option value="${clean(c.id)}" ${c.id===p.captain_id?'selected':''}>${clean(c.name)} - ${clean(c.city)}</option>`).join('')}</select></label><button class="button secondary">Assign / Reassign</button></form>`;
+  if(role==='admin'&&['requested','assigned','accepted'].includes(p.status))html+=`<form class="parcel-action-form" data-id="${id}" data-action="assign"><label>Assign approved captain (${clean(vehicleLabels[p.vehicle_type]||p.vehicle_type)})<select name="captainId" required><option value="">Choose captain</option>${captainOptions(p,data)}</select></label><button class="button secondary">Assign / Reassign</button></form>`;
   if(role==='picker'&&p.status==='assigned')html+=`<form class="parcel-action-form" data-id="${id}" data-action="accept"><button class="button primary">Accept delivery</button></form>`;
   if(role==='picker'&&p.status==='accepted')html+=`<form class="parcel-action-form" data-id="${id}" data-action="pickup"><label>Enter pickup code<input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label><button class="button primary">Confirm pickup</button></form>`;
   if(role==='picker'&&p.status==='picked_up')html+=`<form class="parcel-action-form" data-id="${id}" data-action="in_transit"><button class="button secondary">Start delivery</button></form>`;
@@ -49,10 +63,11 @@ function parcelCard(p,role,data){
   const gps=p.captain_lat!=null&&p.captain_lng!=null;
   return `<article class="card parcel-card"><div class="section-title"><h3>${clean(p.id)}</h3><span class="badge">${clean(statuses[p.status]||p.status)}</span></div>
     <p>${route(p)}</p><div class="parcel-meta"><span>Parcel: ${clean(p.weight_kg)} kg</span><span>${rupee(p.fare)}</span><span>${clean(p.description)}</span></div>
+    <p>Vehicle: ${clean(vehicleLabels[p.vehicle_type]||p.vehicle_type||'Bike')}</p>
     ${role==='admin'?`<p>Customer: ${clean(p.customer_name)} · ${clean(p.customer_phone)}</p>`:''}
     <p>Captain: ${clean(p.captain_name||'Awaiting Admin assignment')}</p>
-    ${role==='customer'?codes(p):''}
     ${gps?`<p><a href="${geoLink(p.captain_lat,p.captain_lng)}" target="_blank" rel="noopener">View latest captain location on map</a> <small>Updated ${new Date(p.location_updated_at).toLocaleTimeString('en-IN')}</small></p>`:''}
+    ${role==='customer'?codes(p):''}
     ${actions(p,role,data)}
     <details class="parcel-details" data-id="${clean(p.id)}"><summary>Timeline & in-app support</summary><div class="parcel-extra">Open to view timeline and messages.</div><form class="parcel-action-form" data-id="${clean(p.id)}" data-action="message"><label>Message (visible to Admin, customer and assigned captain)<input maxlength="1000" name="message" required></label><button class="button secondary">Send message</button></form></details>
   </article>`;
@@ -62,10 +77,13 @@ function adminView(data){
   const live=data.parcels.filter(p=>p.captain_lat!=null&&p.captain_lng!=null&&['assigned','accepted','picked_up','in_transit'].includes(p.status));
   const revenue=data.parcels.filter(p=>p.status==='delivered').reduce((total,p)=>total+p.fare,0);
   const commission=data.parcels.filter(p=>p.status==='delivered').reduce((total,p)=>total+p.commission,0);
+  const openDisputes=data.disputes?.filter(d=>d.status==='open').length||0;
   return `<div class="parcel-admin-meta"><div class="card"><strong>${data.parcels.length}</strong><small>All parcel bookings</small></div><div class="card"><strong>${rupee(revenue)}</strong><small>Delivered order value</small></div><div class="card"><strong>${rupee(commission)}</strong><small>Platform commission (recorded, not settled)</small></div></div>
-    <details class="card"><summary>Pricing control</summary><form class="parcel-settings-form parcel-form">${[['base_fare','First distance slab fare'],['included_km','Included kilometres'],['per_km','Per additional km'],['medium_surcharge','Above 5 kg surcharge'],['priority_surcharge','Priority surcharge'],['commission_pct','Commission percentage']].map(([name,label])=>`<label>${label}<input type="number" min="0" max="10000" step="1" name="${name}" required value="${s[name]}"></label>`).join('')}<button class="button primary">Save pricing</button></form></details>
-    <details class="card"><summary>Active captain GPS map (${live.length})</summary>${live.length?live.map(p=>`<p>${clean(p.captain_name)} · ${clean(p.id)} · <a href="${geoLink(p.captain_lat,p.captain_lng)}" target="_blank" rel="noopener">View map pin</a> (${new Date(p.location_updated_at).toLocaleString('en-IN')})</p>`).join(''):'No active shared GPS locations yet.'}<small>GPS updates when captain has granted permission and the page is open; not background native tracking.</small></details>
-    <details class="card"><summary>Disputes (${data.disputes?.filter(d=>d.status==='open').length||0} open)</summary>${(data.disputes||[]).map(d=>`<div class="parcel-dispute"><p>${clean(d.parcel_id)} · ${clean(d.opened_name)}: ${clean(d.reason)} (${clean(d.status)})</p>${d.status==='open'?`<form class="parcel-action-form" data-id="${clean(d.parcel_id)}" data-action="resolve"><input name="disputeId" type="hidden" value="${clean(d.id)}"><label>Resolution<input name="resolution" required minlength="3" maxlength="800"></label><button class="button secondary">Resolve dispute</button></form>`:`<p>Resolution: ${clean(d.resolution)}</p>`}</div>`).join('')||'No disputes.'}</details>`;
+    <details class="card" open><summary>Pricing control</summary><form class="parcel-settings-form parcel-form">${[
+      ['base_fare','Base fare'],['included_km','Included kilometres'],['per_km','Per additional km'],['medium_surcharge','Above 5 kg surcharge'],['priority_surcharge','Priority surcharge'],['bike_surcharge','Bike surcharge'],['auto_surcharge','Auto surcharge'],['tuktuk_surcharge','Tuk Tuk surcharge'],['mini_truck_surcharge','Mini truck surcharge'],['big_truck_surcharge','Big truck surcharge'],['commission_pct','Commission percentage']
+    ].map(([name,label])=>`<label>${label}<input type="number" min="0" max="10000" step="1" name="${name}" required value="${s[name]}"></label>`).join('')}<div class="parcel-quote"><strong>Fare formula</strong><br>Base fare + extra km + optional heavy surcharge + selected vehicle surcharge + optional priority.</div><button class="button primary">Save pricing</button></form></details>
+    <details class="card"><summary>Active captain GPS map (${live.length})</summary>${live.length?live.map(p=>`<p>${clean(p.captain_name)} · ${clean(vehicleLabels[p.vehicle_type]||p.vehicle_type)} · ${clean(p.id)} · <a href="${geoLink(p.captain_lat,p.captain_lng)}" target="_blank" rel="noopener">View map pin</a> (${new Date(p.location_updated_at).toLocaleString('en-IN')})</p>`).join(''):'No active shared GPS locations yet.'}<small>GPS updates when captain has granted permission and the page is open; not background native tracking.</small></details>
+    <details class="card"><summary>Disputes (${openDisputes} open)</summary>${(data.disputes||[]).map(d=>`<div class="parcel-dispute"><p>${clean(d.parcel_id)} · ${clean(d.opened_name)}: ${clean(d.reason)} (${clean(d.status)})</p>${d.status==='open'?`<form class="parcel-action-form" data-id="${clean(d.parcel_id)}" data-action="resolve"><input name="disputeId" type="hidden" value="${clean(d.id)}"><label>Resolution<input name="resolution" required minlength="3" maxlength="800"></label><button class="button secondary">Resolve dispute</button></form>`:`<p>Resolution: ${clean(d.resolution)}</p>`}</div>`).join('')||'No disputes.'}</details>`;
 }
 function mainPanel(role,root){
   let data=null;
@@ -79,8 +97,8 @@ function mainPanel(role,root){
     const book=contents.querySelector('#parcel-booking-form');
     if(book){
       const quote=()=>{
-        const d=Number(book.elements.distance.value),w=Number(book.elements.weight.value);
-        book.querySelector('#parcel-quote').textContent=d>0&&w>0&&w<=10?'Estimated fare: '+rupee(fare(data.settings,d,w,book.elements.priority.checked)):'Enter distance and weight (up to 10 kg).';
+        const d=Number(book.elements.distance.value),w=Number(book.elements.weight.value),vehicleType=book.elements.vehicleType.value;
+        book.querySelector('#parcel-quote').textContent=d>0&&w>0&&w<=10?'Estimated fare: '+rupee(fare(data.settings,d,w,book.elements.priority.checked,vehicleType)):'Enter distance, weight and vehicle type (up to 10 kg).';
       };
       book.addEventListener('input',quote);quote();
     }
@@ -121,10 +139,9 @@ function mainPanel(role,root){
     const form=e.target;
     if(form.matches('#parcel-booking-form')){
       handleSubmit(e,async values=>{
-        const result=await api('/api/parcel-book',{
+        await api('/api/parcel-book',{
           ...values,priority:form.elements.priority.checked,policyAccepted:form.elements.policyAccepted.checked
         });
-        // Result is displayed in history on refresh and code is only visible to customer.
         await refresh();
         const first=contents.querySelector('.parcel-codes');if(first)first.scrollIntoView({block:'center',behavior:'smooth'});
         notice.textContent='Parcel booked. Both pickup and delivery codes are shown in your booking history.';

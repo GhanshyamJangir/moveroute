@@ -71,3 +71,5 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS live_photo_type TEXT;
 
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS driving_license BYTEA;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS driving_license_type TEXT;
+
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS vehicle_type TEXT;

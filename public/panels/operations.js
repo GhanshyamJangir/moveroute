@@ -24,7 +24,7 @@ function jobActions(job, admin, pickers) {
   let controls="";
   if(admin && i>=3 && i<6) {
     controls+='<form class="job-form" data-job="'+escape(job.id)+'" data-version="'+job.version+'" data-action="assign">'+
-      '<label>Assign picker<select name="picker" required><option value="">Choose picker</option>'+pickers.filter(p=>p.status==="active").map(p=>'<option value="'+escape(p.id)+'"'+(job.picker===p.id?' selected':'')+'>'+escape(p.name)+'</option>').join("")+'</select></label>'+
+      '<label>Assign picker<select name="picker" required><option value="">Choose picker</option>'+pickers.filter(p=>p.status==="active").map(p=>'<option value="'+escape(p.id)+'"'+(job.picker===p.id?' selected':'')+'>'+escape(p.name)+' ('+escape(p.vehicle_type||'vehicle pending')+')</option>').join('')+'</select></label>'+
       '<button class="button secondary" type="submit">Save Assignment</button></form>';
   }
   if(i<6 && (admin ? i<3 || job.picker : i>=3)) {

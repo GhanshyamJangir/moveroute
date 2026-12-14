@@ -1,0 +1,48 @@
+MoveRoute update included in this ZIP
+
+Included changes
+1. Parcel pricing controls expanded in Admin/Main panel:
+   - base fare
+   - included km
+   - per km
+   - above 5 kg surcharge
+   - priority surcharge
+   - vehicle-type surcharges: bike, auto, tuktuk, mini truck, big truck
+   - commission percentage
+
+2. Picker registration:
+   - vehicle type added
+   - vehicle type visible to admin
+   - parcel assignment restricted to matching vehicle type
+
+3. Email notifications (via Resend API):
+   - customer account created
+   - picker registration received
+   - picker approved
+   - move enquiry created
+   - move assignment / move status updated
+   - parcel booking created
+   - parcel assigned / accepted / picked up / in transit / delivered / cancelled
+   - parcel support message
+   - parcel dispute opened / resolved
+   - parcel rated
+   - pricing updated notice to admins
+
+Required environment variables
+- PARCEL_CODE_SECRET
+- DATABASE_URL
+- RESEND_API_KEY
+- NOTIFY_FROM_EMAIL
+- PUBLIC_BASE_URL
+Optional:
+- ADMIN_NOTIFICATION_EMAIL (comma-separated extra admin recipients)
+- APP_BRAND_NAME
+
+Deployment steps
+1. Replace the files from this ZIP into the project.
+2. Run database migration again so the ALTER TABLE statements apply.
+3. Add the email environment variables in Vercel.
+4. Redeploy.
+
+Suggested migration command
+node scripts/migrate-parcels.mjs
