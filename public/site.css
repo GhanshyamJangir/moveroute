@@ -455,3 +455,33 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
   transform:none;
   animation:none;
 }
+
+/* Small parcel panels: retain existing site layout. */
+.parcel-switcher,.parcel-controls{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.parcel-panel{display:grid;gap:14px}
+.parcel-panel .parcel-list{display:grid;gap:12px}
+.parcel-panel .parcel-card{display:grid;gap:9px}
+.parcel-panel .parcel-card p{margin:0}
+.parcel-meta{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--soft)}
+.parcel-form{display:grid;gap:10px;margin-top:12px}
+.parcel-form label{margin:0}
+.parcel-form input:not([type=checkbox]){width:100%}
+.parcel-form .check{display:flex;align-items:center;gap:8px}
+.parcel-form .check input{width:16px;flex:0 0 auto}
+.parcel-create{max-width:620px}
+.parcel-codes{padding:12px;border:1px solid #ddb458;background:#fffaf0;border-radius:8px}
+.parcel-codes strong{font-variant-numeric:tabular-nums;font-size:1.22rem}
+.parcel-action-form{display:flex;flex-wrap:wrap;align-items:end;gap:8px;border-top:1px solid var(--line);padding-top:8px;margin-top:6px}
+.parcel-action-form label{flex:1 1 220px}
+.parcel-action-form button{min-height:42px}
+.parcel-notifications{padding:12px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.parcel-note-list{max-height:250px;overflow:auto}
+.parcel-note-list p{border-bottom:1px solid var(--line);padding:8px 0}
+.parcel-note-list .unread{font-weight:650}
+.parcel-admin-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.parcel-admin-meta .card{padding:12px;display:grid}
+.parcel-admin-meta strong{font-size:1.35rem}
+.parcel-admin-meta small{color:var(--soft)}
+.parcel-details summary,.parcel-notifications summary{cursor:pointer;min-height:35px}
+[hidden]{display:none!important}
+@media(max-width:600px){.parcel-admin-meta{grid-template-columns:1fr}.parcel-action-form>*{flex:1 1 100%}}

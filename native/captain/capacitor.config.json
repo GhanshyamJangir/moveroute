@@ -1,0 +1,17 @@
+{
+  "appId": "in.moveroute.captain",
+  "appName": "MoveRoute Captain",
+  "webDir": "www",
+  "server": {
+    "url": "https://moveroute.vercel.app/picker",
+    "cleartext": false,
+    "allowNavigation": [
+      "moveroute.vercel.app"
+    ]
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0
+    }
+  }
+}

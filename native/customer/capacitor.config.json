@@ -1,0 +1,17 @@
+{
+  "appId": "in.moveroute.app",
+  "appName": "MoveRoute",
+  "webDir": "www",
+  "server": {
+    "url": "https://moveroute.vercel.app/customer",
+    "cleartext": false,
+    "allowNavigation": [
+      "moveroute.vercel.app"
+    ]
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import {steps} from "/rates.js";
 import {mountAuth} from "/lib/account.js";
+import {mountParcelPanel} from "/lib/parcel.js";
 import {badge,escape,showDate,rupee,input,options,renderShell,api,handleSubmit} from "/lib/ui.js";
 const sections = [
   {name:"Overview",filter:()=>true},
@@ -7,7 +8,8 @@ const sections = [
   {name:"Surveys",filter:j=>j.status===steps[1]},
   {name:"Quotations",filter:j=>[steps[2],steps[3]].includes(j.status)},
   {name:"Moves",filter:j=>steps.indexOf(j.status)>=3},
-  {name:"Pickers",filter:()=>false}
+  {name:"Pickers",filter:()=>false},
+  {name:"Parcels",filter:()=>false}
 ];
 function jobSummary(job, admin) {
   return '<div class="job-info"><p><strong>Move date</strong> '+showDate(job.move_date)+'</p><p><strong>Home size</strong> '+escape(job.home_size)+'</p>'+
@@ -37,13 +39,20 @@ export function renderStaff(role) {
   renderShell('<section class="wrap page panel-page">'+
     '<div class="panel-title" id="staff-title" hidden><h1>'+(admin?"Dashboard":"Assigned moves")+'</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button></div>'+
     (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
-    '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p role="status">Loading…</p></div></section>');
+    (admin?'':'<nav class="panel-nav" id="captain-nav" hidden><button type="button" data-captain-tab="moving">Moving jobs</button><button type="button" data-captain-tab="parcels">Small parcels</button></nav>')+
+    '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div></section>');
   const content=document.querySelector("#staff-content");
   const panel=content.closest(".panel-page");
   const notice=document.querySelector("#panel-notice");
   const title=document.querySelector("#staff-title");
   const nav=document.querySelector("#staff-nav");
   const logout=document.querySelector("#staff-logout");
+  const parcelRoot=document.querySelector("#staff-parcels");
+  const captainNav=document.querySelector("#captain-nav");
+  let parcelMounted=false;
+  const viewParcel=()=>{content.hidden=true;parcelRoot.hidden=false;if(!parcelMounted){parcelMounted=true;mountParcelPanel(parcelRoot,role);}};
+  const viewMoving=()=>{content.hidden=false;parcelRoot.hidden=true;};
+  captainNav?.addEventListener("click",e=>{const b=e.target.closest("[data-captain-tab]");if(b){if(b.dataset.captainTab==="parcels")viewParcel();else viewMoving();}});
   let jobs=[],pickers=[],section=0, search="", statusFilter="", selectedId="";
   const matching=job=>sections[section].filter(job) &&
     (!statusFilter || job.status===statusFilter) && ([job.customer,job.phone,job.pickup,job.destination,job.id].join(" ").toLowerCase().includes(search));
@@ -90,6 +99,8 @@ export function renderStaff(role) {
   function login() {
     title.hidden=true;
     if(nav)nav.hidden=true;
+    if(captainNav)captainNav.hidden=true;
+    parcelRoot.hidden=true;content.hidden=false;
     panel.classList.add("panel-auth-page");
     content.classList.add("panel-auth");
     mountAuth(content,role,refresh);
@@ -111,7 +122,9 @@ export function renderStaff(role) {
     jobs=data.jobs;
     pickers=data.pickers||[];
     if(nav)nav.hidden=false;
+    if(captainNav)captainNav.hidden=false;
     showJobs();
+    if(admin&&section===6)viewParcel();
   }
   logout.addEventListener("click",async()=>{
     logout.disabled=true;
@@ -123,6 +136,7 @@ export function renderStaff(role) {
     const button=e.target.closest("button[data-section]");
     if(!button)return;
     section=Number(button.dataset.section);
+    if(section===6)viewParcel();else viewMoving();
     document.querySelectorAll("#staff-nav button").forEach(b=>b.setAttribute("aria-current",b===button?"page":"false"));
     if(document.querySelector("#job-list"))rows();
   });
