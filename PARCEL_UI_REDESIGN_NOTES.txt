@@ -1,0 +1,15 @@
+MoveRoute parcel admin UI redesign
+
+What changed
+- Replaced the accordion-style parcel admin control area with a simpler visible step-by-step layout.
+- Added a clear 'How to manage parcel delivery' explanation.
+- Renamed sections to:
+  1) Pricing setup
+  2) Fare test calculator
+  3) Captains ready for assignment
+  4) Live captain locations
+  5) Dispute centre
+- Kept the same parcel functionality. Only the admin parcel section design and wording were simplified.
+
+Updated file
+- public/lib/parcel.js
