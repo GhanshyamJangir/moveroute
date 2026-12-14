@@ -101,3 +101,10 @@ ALTER TABLE parcel_settings ADD COLUMN IF NOT EXISTS big_truck_surcharge INTEGER
 ALTER TABLE parcels ADD COLUMN IF NOT EXISTS vehicle_type TEXT NOT NULL DEFAULT 'bike';
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS vehicle_type TEXT;
 UPDATE accounts SET vehicle_type='bike' WHERE role='picker' AND vehicle_type IS NULL;
+
+-- Code-only Captain availability. Existing approved Captains remain offline until they opt in.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS captain_online BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS captain_lat DOUBLE PRECISION;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS captain_lng DOUBLE PRECISION;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS captain_location_at TIMESTAMPTZ;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS captain_online_at TIMESTAMPTZ;

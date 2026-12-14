@@ -5,8 +5,16 @@ const clean=v=>escape(v??'');
 const geoLink=(lat,lng)=>`https://www.openstreetmap.org/?mlat=${encodeURIComponent(lat)}&mlon=${encodeURIComponent(lng)}#map=16/${encodeURIComponent(lat)}/${encodeURIComponent(lng)}`;
 let activeGps=null;
 let gpsParcelId=null;
+let captainGps=null;
+let heartbeatTimer=null;
+function stopHeartbeat(){if(heartbeatTimer!==null)clearInterval(heartbeatTimer);heartbeatTimer=null;}
+function startHeartbeat(){
+  stopHeartbeat();
+  heartbeatTimer=setInterval(()=>{if(!document.hidden)api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});},30000);
+}
 function stopGps(){if(activeGps!==null&&navigator.geolocation){navigator.geolocation.clearWatch(activeGps);}activeGps=null;gpsParcelId=null;}
-window.addEventListener('pagehide',stopGps);
+function stopCaptainGps(){if(captainGps!==null&&navigator.geolocation)navigator.geolocation.clearWatch(captainGps);captainGps=null;}
+window.addEventListener('pagehide',()=>{stopGps();stopCaptainGps();stopHeartbeat();});
 const policy='Parcels must weigh 10 kg or less, be safe and legal, and fit securely inside the selected vehicle. Do not send cash, jewellery, precious metals, weapons, explosives, drugs, alcohol, hazardous/flammable items, medicines, animals, or other illegal or high-value prohibited items. Sender is responsible for accurate item disclosure and secure packing.';
 function vehicleOptions(selected='bike'){
   return Object.entries(vehicleLabels).map(([value,label])=>`<option value="${value}" ${value===selected?'selected':''}>${label}</option>`).join('');
@@ -42,7 +50,7 @@ function route(p){return `<strong>${clean(p.pickup_address)} → ${clean(p.drop_
 function codes(p){return `<div class="parcel-codes"><p>Pickup code: <strong>${clean(p.pickup_code)}</strong></p><p>Delivery code: <strong>${clean(p.delivery_code)}</strong></p><small>Only give the pickup code when the captain collects your parcel, and the delivery code after the receiver confirms delivery. Do not share both codes together.</small></div>`;}
 function captainOptions(p,data){
   return (data.captains||[])
-    .filter(c=>c.status==='active'&&c.documents_complete&&(!p.vehicle_type||c.vehicle_type===p.vehicle_type))
+    .filter(c=>c.status==='active'&&c.captain_available&&c.documents_complete&&(!p.vehicle_type||c.vehicle_type===p.vehicle_type))
     .map(c=>`<option value="${clean(c.id)}" ${c.id===p.captain_id?'selected':''}>${clean(c.name)} - ${clean(c.city)} - ${clean(vehicleLabels[c.vehicle_type]||c.vehicle_type||'Vehicle pending')}</option>`).join('');
 }
 function actions(p,role,data){
@@ -68,6 +76,7 @@ function parcelCard(p,role,data){
     <p>Captain: ${clean(p.captain_name||'Awaiting Admin assignment')}</p>
     ${gps?`<p><a href="${geoLink(p.captain_lat,p.captain_lng)}" target="_blank" rel="noopener">View latest captain location on map</a> <small>Updated ${new Date(p.location_updated_at).toLocaleTimeString('en-IN')}</small></p>`:''}
     ${role==='customer'?codes(p):''}
+    ${p.status==='delivered'?`<button type="button" class="button secondary parcel-print-receipt" data-id="${clean(p.id)}">Print delivery record</button>`:''}
     ${actions(p,role,data)}
     <details class="parcel-details" data-id="${clean(p.id)}"><summary>Timeline & in-app support</summary><div class="parcel-extra">Open to view timeline and messages.</div><form class="parcel-action-form" data-id="${clean(p.id)}" data-action="message"><label>Message (visible to Admin, customer and assigned captain)<input maxlength="1000" name="message" required></label><button class="button secondary">Send message</button></form></details>
   </article>`;
@@ -79,11 +88,35 @@ function adminView(data){
   const commission=data.parcels.filter(p=>p.status==='delivered').reduce((total,p)=>total+p.commission,0);
   const openDisputes=data.disputes?.filter(d=>d.status==='open').length||0;
   return `<div class="parcel-admin-meta"><div class="card"><strong>${data.parcels.length}</strong><small>All parcel bookings</small></div><div class="card"><strong>${rupee(revenue)}</strong><small>Delivered order value</small></div><div class="card"><strong>${rupee(commission)}</strong><small>Platform commission (recorded, not settled)</small></div></div>
+    <details class="card" open><summary>Captain availability (${(data.captains||[]).filter(c=>c.status==='active'&&c.captain_available).length} online)</summary><div class="captain-roster">${(data.captains||[]).map(c=>`<p><strong>${clean(c.name)}</strong> · ${clean(vehicleLabels[c.vehicle_type]||c.vehicle_type||'Unknown')} · ${c.status==='active'?(c.captain_available?'Online':'Offline / inactive'):'Pending approval'} ${c.captain_lat!=null&&c.captain_lng!=null&&c.captain_available?` · <a href="${geoLink(c.captain_lat,c.captain_lng)}" target="_blank" rel="noopener">Last GPS pin</a>`:''}</p>`).join('')||'No captains registered.'}</div><small>Location only updates when the Captain is online and has enabled location sharing.</small></details>
     <details class="card" open><summary>Pricing control</summary><form class="parcel-settings-form parcel-form">${[
       ['base_fare','Base fare'],['included_km','Included kilometres'],['per_km','Per additional km'],['medium_surcharge','Above 5 kg surcharge'],['priority_surcharge','Priority surcharge'],['bike_surcharge','Bike surcharge'],['auto_surcharge','Auto surcharge'],['tuktuk_surcharge','Tuk Tuk surcharge'],['mini_truck_surcharge','Mini truck surcharge'],['big_truck_surcharge','Big truck surcharge'],['commission_pct','Commission percentage']
     ].map(([name,label])=>`<label>${label}<input type="number" min="0" max="10000" step="1" name="${name}" required value="${s[name]}"></label>`).join('')}<div class="parcel-quote"><strong>Fare formula</strong><br>Base fare + extra km + optional heavy surcharge + selected vehicle surcharge + optional priority.</div><button class="button primary">Save pricing</button></form></details>
+    <details class="card"><summary>Fare simulator (no booking created)</summary><div class="parcel-form" id="parcel-fare-simulator"><label>Distance (km)<input name="simDistance" type="number" min="0.1" max="100" step="0.1" value="5"></label><label>Weight (kg)<input name="simWeight" type="number" min="0.1" max="10" step="0.1" value="2"></label><label>Vehicle<select name="simVehicle">${vehicleOptions()}</select></label><label class="check"><input name="simPriority" type="checkbox"> Priority</label><div class="parcel-quote" id="parcel-fare-preview">Edit values to calculate.</div></div></details>
     <details class="card"><summary>Active captain GPS map (${live.length})</summary>${live.length?live.map(p=>`<p>${clean(p.captain_name)} · ${clean(vehicleLabels[p.vehicle_type]||p.vehicle_type)} · ${clean(p.id)} · <a href="${geoLink(p.captain_lat,p.captain_lng)}" target="_blank" rel="noopener">View map pin</a> (${new Date(p.location_updated_at).toLocaleString('en-IN')})</p>`).join(''):'No active shared GPS locations yet.'}<small>GPS updates when captain has granted permission and the page is open; not background native tracking.</small></details>
     <details class="card"><summary>Disputes (${openDisputes} open)</summary>${(data.disputes||[]).map(d=>`<div class="parcel-dispute"><p>${clean(d.parcel_id)} · ${clean(d.opened_name)}: ${clean(d.reason)} (${clean(d.status)})</p>${d.status==='open'?`<form class="parcel-action-form" data-id="${clean(d.parcel_id)}" data-action="resolve"><input name="disputeId" type="hidden" value="${clean(d.id)}"><label>Resolution<input name="resolution" required minlength="3" maxlength="800"></label><button class="button secondary">Resolve dispute</button></form>`:`<p>Resolution: ${clean(d.resolution)}</p>`}</div>`).join('')||'No disputes.'}</details>`;
+}
+function captainView(data){
+  const captain=data.captain||{},active=data.parcels.filter(p=>!['cancelled','delivered'].includes(p.status));
+  const delivered=data.parcels.filter(p=>p.status==='delivered');
+  const gross=delivered.reduce((total,p)=>total+Number(p.fare||0),0);
+  const commission=delivered.reduce((total,p)=>total+Number(p.commission||0),0);
+  return `<section class="card captain-availability"><h3>My availability</h3><p>Vehicle: ${clean(vehicleLabels[captain.vehicle_type]||captain.vehicle_type||'Not set')}</p>
+    <p>Status: <strong>${captain.captain_online?'Online (while panel stays active)':'Offline'}</strong></p>
+    <button type="button" class="button ${captain.captain_online?'secondary':'primary'} captain-presence-toggle" data-online="${captain.captain_online?'false':'true'}">Go ${captain.captain_online?'offline':'online'}</button>
+    ${captain.captain_online?'<button type="button" class="button secondary captain-location-toggle">Share my location (while app open)</button>':''}
+    <small>Online status is required for new parcel assignments. Background location is not available in this web version.</small>
+    <div class="parcel-admin-meta"><div class="card"><strong>${active.length}</strong><small>Active jobs</small></div><div class="card"><strong>${delivered.length}</strong><small>Completed</small></div><div class="card"><strong>${rupee(gross-commission)}</strong><small>Estimated net earnings (not paid)</small></div></div>
+    <small>Gross ${rupee(gross)} · Commission ${rupee(commission)}. Earnings records are estimates, not proof of payment.</small>
+  </section>`;
+}
+function printParcelReceipt(p){
+  const child=window.open('','_blank','width=680,height=780');
+  if(!child){return false;}
+  child.opener=null;
+  const info=[['Parcel ID',p.id],['Status',statuses[p.status]||p.status],['Pickup',p.pickup_address],['Delivery',p.drop_address],['Vehicle',vehicleLabels[p.vehicle_type]||p.vehicle_type||'Bike'],['Weight',String(p.weight_kg)+' kg'],['Contents',p.description],['Captain',p.captain_name||''],['Fare (not a payment receipt)',rupee(p.fare)],['Completed on',p.updated_at?new Date(p.updated_at).toLocaleString('en-IN'):'']];
+  child.document.write('<!doctype html><html><head><title>MoveRoute delivery record</title><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;max-width:620px;margin:40px auto;padding:20px;color:#18233a}h1{font-size:22px}table{width:100%;border-collapse:collapse}td{padding:12px 8px;border-bottom:1px solid #dde3e9}td:first-child{width:180px;color:#56616e}small{color:#64748b}</style></head><body><h1>MoveRoute – Delivery record</h1><small>Delivery tracking record. Not a tax invoice or proof of payment.</small><table>'+info.map(([label,value])=>'<tr><td>'+clean(label)+'</td><td>'+clean(value)+'</td></tr>').join('')+'</table></body></html>');
+  child.document.close();child.focus();child.print();return true;
 }
 function mainPanel(role,root){
   let data=null;
@@ -93,7 +126,23 @@ function mainPanel(role,root){
   const contents=document.createElement('div');panel.append(contents);
   async function refresh(){
     data=await api('/api/parcel-list');
-    contents.innerHTML=renderNotes(data)+(role==='customer'?renderBookingForm(data.settings):'')+(role==='admin'?adminView(data):'')+`<h2>Parcel ${role==='admin'?'orders':'history'} (${data.parcels.length})</h2><div class="parcel-list">${data.parcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No parcel bookings yet.</p>'}</div>`;
+    if(role==='picker'&&data.captain?.captain_online){
+      await api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});
+      startHeartbeat();
+    }else if(role==='picker'){stopHeartbeat();}
+    contents.innerHTML=renderNotes(data)+(role==='customer'?renderBookingForm(data.settings):'')+(role==='admin'?adminView(data):'')+(role==='picker'?captainView(data):'')+`<h2>Parcel ${role==='admin'?'orders':'history'} (${data.parcels.length})</h2><div class="parcel-list">${data.parcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No parcel bookings yet.</p>'}</div>`;
+    const simulator=contents.querySelector('#parcel-fare-simulator');
+    if(simulator){
+      const updateQuote=()=>{
+        const d=Number(simulator.querySelector('[name=simDistance]').value),w=Number(simulator.querySelector('[name=simWeight]').value);
+        const type=simulator.querySelector('[name=simVehicle]').value,priority=simulator.querySelector('[name=simPriority]').checked;
+        const result=simulator.querySelector('#parcel-fare-preview');
+        if(!(d>0&&d<=100&&w>0&&w<=10)){result.textContent='Enter valid distance and weight.';return;}
+        const price=fare(data.settings,d,w,priority,type),pct=Number(data.settings.commission_pct||0);
+        result.textContent='Customer fare: '+rupee(price)+' · Platform commission: '+rupee(Math.round(price*pct/100))+' · Captain share: '+rupee(price-Math.round(price*pct/100));
+      };
+      simulator.addEventListener('input',updateQuote);updateQuote();
+    }
     const book=contents.querySelector('#parcel-booking-form');
     if(book){
       const quote=()=>{
@@ -104,6 +153,41 @@ function mainPanel(role,root){
     }
   }
   panel.addEventListener('click',async e=>{
+    const receipt=e.target.closest('.parcel-print-receipt');
+    if(receipt){
+      const selected=data?.parcels?.find(p=>p.id===receipt.dataset.id);
+      if(selected?.status==='delivered'&&!printParcelReceipt(selected))notice.textContent='Allow pop-ups to print the delivery record.';
+      return;
+    }
+
+    const presence=e.target.closest('.captain-presence-toggle');
+    if(presence){
+      try{
+        presence.disabled=true;
+        const online=presence.dataset.online==='true';
+        await api('/api/parcel-presence',{action:'online',online});
+        if(!online){stopCaptainGps();stopGps();stopHeartbeat();}
+        await refresh();
+        notice.textContent=online?'You are online and eligible for Admin assignments.':'You are offline. Existing assigned jobs remain visible.';
+      }catch(err){notice.textContent=err.message;presence.disabled=false;}
+      return;
+    }
+    const locationToggle=e.target.closest('.captain-location-toggle');
+    if(locationToggle){
+      if(captainGps!==null){stopCaptainGps();locationToggle.textContent='Share my location (while app open)';notice.textContent='Location sharing stopped.';return;}
+      if(!navigator.geolocation){notice.textContent='GPS permission is unavailable in this browser.';return;}
+      locationToggle.textContent='Stop location sharing';
+      let posting=false,lastSent=0;
+      captainGps=navigator.geolocation.watchPosition(async pos=>{
+        if(posting||Date.now()-lastSent<12000)return;
+        lastSent=Date.now();posting=true;
+        try{await api('/api/parcel-presence',{action:'location',lat:pos.coords.latitude,lng:pos.coords.longitude});notice.textContent='My location updated at '+new Date().toLocaleTimeString('en-IN');}
+        catch(err){notice.textContent=err.message;}finally{posting=false;}
+      },err=>{stopCaptainGps();notice.textContent=err.message;locationToggle.textContent='Share my location (while app open)';},{enableHighAccuracy:true,maximumAge:8000,timeout:15000});
+      notice.textContent='Location sharing started. Keep this app open.';
+      return;
+    }
+
     if(e.target.closest('.parcel-refresh')){try{await refresh();}catch(err){notice.textContent=err.message;}}
     if(e.target.closest('[data-parcel-read]')){try{await api('/api/parcel-read',{});await refresh();}catch(err){notice.textContent=err.message;}}
     const gps=e.target.closest('button.parcel-gps');
