@@ -25,7 +25,7 @@ function renderShell(content) {
     ensurePanelLoader();
     if (!globalThis.__moveRoutePanelSplashShown) {
       globalThis.__moveRoutePanelSplashShown = true;
-      showPanelLoader('Opening panel...', 1550);
+      playBrandAnimation(2400);
     }
     return;
   }
@@ -40,66 +40,40 @@ function renderShell(content) {
   });
 }
 
+// A one-shot logo animation must never wait for a network request to finish.
+// Each invocation ends independently after a fixed duration and cannot trap the UI.
+let splashTimer = null;
+let splashSequence = 0;
 function ensurePanelLoader(){
-  if (!document.querySelector('#panel-loader')) {
-    document.body.insertAdjacentHTML('beforeend',
-      '<div id="panel-loader" class="panel-loader" aria-hidden="true">'+
-        '<div class="panel-loader-card">'+
-          '<div class="panel-loader-visual">'+
-            '<img class="panel-loader-logo" src="/moveroute-logo.png" alt="MoveRoute">'+
-            '<div class="panel-loader-road"><span></span></div>'+
-          '</div>'+
-          '<p class="panel-loader-title">MoveRoute</p>'+
-          '<p class="panel-loader-message">Loading...</p>'+
-          '<div class="panel-loader-dots" aria-hidden="true"><span></span><span></span><span></span></div>'+
+  if (document.querySelector('#panel-loader')) return;
+  document.body.insertAdjacentHTML('beforeend',
+    '<div id="panel-loader" class="panel-loader" aria-hidden="true">'+
+      '<div class="panel-loader-card">'+
+        '<div class="panel-loader-visual">'+
+          '<img class="panel-loader-logo" src="/moveroute-logo.png" alt="MoveRoute">'+
+          '<div class="panel-loader-road" aria-hidden="true"><span></span></div>'+
         '</div>'+
-      '</div>'
-    );
-  }
+      '</div>'+
+    '</div>'
+  );
 }
-
-let loaderDepth = 0;
-let loaderShownAt = 0;
-let loaderTimer = null;
-
-function showPanelLoader(message='Loading...', minimumVisibleMs=900){
+function playBrandAnimation(duration=2400){
   if (!isPanelPage) return;
   ensurePanelLoader();
   const loader = document.querySelector('#panel-loader');
-  loader.querySelector('.panel-loader-message').textContent = message;
-  loader.dataset.minVisible = String(minimumVisibleMs);
+  if (splashTimer !== null) clearTimeout(splashTimer);
+  const sequence = ++splashSequence;
+  loader.classList.remove('visible');
+  // Reflow restarts animation only when explicitly requested (panel open, account mode change, submit).
+  void loader.offsetWidth;
   loader.classList.add('visible');
   loader.setAttribute('aria-hidden','false');
-  if (loaderDepth===0) loaderShownAt = Date.now();
-  loaderDepth += 1;
-  if (loaderTimer) {
-    clearTimeout(loaderTimer);
-    loaderTimer = null;
-  }
-}
-
-function hidePanelLoader(force=false){
-  if (!isPanelPage) return;
-  const loader = document.querySelector('#panel-loader');
-  if (!loader) return;
-  if (!force) loaderDepth = Math.max(0, loaderDepth - 1);
-  if (!force && loaderDepth>0) return;
-  const minimumVisibleMs = Number(loader.dataset.minVisible || 900);
-  const elapsed = Date.now() - loaderShownAt;
-  const delay = Math.max(0, minimumVisibleMs - elapsed);
-  if (loaderTimer) clearTimeout(loaderTimer);
-  loaderTimer = setTimeout(()=>{
+  splashTimer = setTimeout(() => {
+    if (sequence !== splashSequence) return;
     loader.classList.remove('visible');
     loader.setAttribute('aria-hidden','true');
-    loaderDepth = 0;
-    loaderTimer = null;
-  }, delay);
-}
-
-async function runWithPanelLoader(message, work, minimumVisibleMs=900){
-  showPanelLoader(message, minimumVisibleMs);
-  try { return await work(); }
-  finally { hidePanelLoader(); }
+    splashTimer = null;
+  }, Math.max(800, Math.min(3000, duration)));
 }
 
 async function api(url,body) {
@@ -109,8 +83,7 @@ async function api(url,body) {
     if (!res.ok) throw new Error(result.error || "Something went wrong. Please try again.");
     return result;
   };
-  if (!isPanelPage) return run();
-  return runWithPanelLoader('Loading...', run, 950);
+  return run();
 }
 
 async function handleSubmit(event,work) {
@@ -121,14 +94,10 @@ async function handleSubmit(event,work) {
   const notice = form.querySelector('[role="alert"]') || document.querySelector("#panel-notice");
   if (notice) notice.textContent="";
   if (button) button.disabled=true;
-  const label = button?.textContent?.trim() || 'Submitting';
-  try {
-    const run = () => work(Object.fromEntries(new FormData(form)));
-    if (isPanelPage) await runWithPanelLoader(label+'...', run, 1150);
-    else await run();
-  }
+  if (isPanelPage) playBrandAnimation(2400);
+  try { await work(Object.fromEntries(new FormData(form))); }
   catch (error) { if (notice) notice.textContent=error.message; }
   finally { if (button) button.disabled=false; }
 }
 
-export { app,page,escape,showDate,rupee,today,heading,action,input,select,options,badge,renderShell,api,handleSubmit,showPanelLoader,hidePanelLoader,runWithPanelLoader };
+export { app,page,escape,showDate,rupee,today,heading,action,input,select,options,badge,renderShell,api,handleSubmit,playBrandAnimation };

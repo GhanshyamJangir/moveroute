@@ -1,4 +1,4 @@
-import { api,action,input,handleSubmit } from "/lib/ui.js";
+import { api,action,input,handleSubmit,playBrandAnimation } from "/lib/ui.js";
 
 const mobileLength=10;
 const photoFields=[
@@ -60,6 +60,7 @@ export function mountAuth(container,role,onSuccess) {
     });
     form.querySelector(".auth-toggle button")?.addEventListener("click",()=>{
       draw(!register);
+      playBrandAnimation(2400);
       container.querySelector("input").focus({preventScroll:true});
     });
     form.addEventListener("submit",event=>handleSubmit(event,async data=>{
