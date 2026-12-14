@@ -20,7 +20,7 @@ const badge = status => '<span class="badge stage-'+Math.max(0,steps.indexOf(sta
 
 function renderShell(content) {
   if (Object.hasOwn(panelTitles,page)) {
-    app.innerHTML = '<header class="panel-bar"><div class="wrap panel-bar-inner">'+brand+'<span class="panel-role">'+panelTitles[page]+'</span></div></header><main id="content" class="panel-body">'+content+'</main>';
+    app.innerHTML = '<header class="panel-bar"><div class="wrap panel-bar-inner">'+brand+'</div></header><main id="content" class="panel-body">'+content+'</main>';
     return;
   }
   const links = [["/","Home"],["/services","Services"],["/estimate","Moving Estimate"],["/track","Track Move"]];

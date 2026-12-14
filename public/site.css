@@ -245,3 +245,5 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
   .panel-page .job-form>*{flex:1 1 100%}
   .panel-page .job-info>p{min-width:0}
 }
+
+.picker-doc-link{display:block;margin:5px 0;text-decoration:underline;font-size:.86rem}
