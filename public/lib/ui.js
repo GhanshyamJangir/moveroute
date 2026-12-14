@@ -18,9 +18,9 @@ const select = (name,label,items,selected) => '<label>'+label+'<select name="'+n
 const badge = status => '<span class="badge stage-'+Math.max(0,steps.indexOf(status))+'">'+escape(status)+'</span>';
 
 function renderShell(content) {
-  const links = [["/","Home"],["/services","Services"],["/estimate","Moving Estimate"],["/track","Track Move"],["/customer","Customer"]];
+  const links = [["/","Home"],["/services","Services"],["/estimate","Moving Estimate"],["/track","Track Move"]];
   const nav = links.map(([href,label])=>'<a href="'+href+'"'+(page===href?' aria-current="page"':'')+'>'+label+'</a>').join("");
-  app.innerHTML = '<header class="topbar"><div class="wrap top-inner">'+brand+'<button class="menu button secondary" aria-expanded="false" aria-controls="public-nav">Menu</button><nav id="public-nav" aria-label="Main navigation">'+nav+action("Book a Survey","/survey")+'</nav></div></header><main id="content">'+content+'</main><footer class="footer"><div class="wrap footer-inner"><div>'+brand+'<p>Plan, book and track your move.</p></div><nav aria-label="Panel links"><a href="/customer">Customer panel</a><a href="/main">Main / Admin</a><a href="/picker">Picker panel</a></nav></div></footer>';
+  app.innerHTML = '<header class="topbar"><div class="wrap top-inner">'+brand+'<button class="menu button secondary" aria-expanded="false" aria-controls="public-nav">Menu</button><nav id="public-nav" aria-label="Main navigation">'+nav+action("Book a Survey","/survey")+'</nav></div></header><main id="content">'+content+'</main><footer class="footer"><div class="wrap footer-inner"><div>'+brand+'<p>Plan, book and track your move.</p></div></div></footer>';
   const menu = app.querySelector(".menu");
   menu.addEventListener("click",()=>{
     const open=menu.getAttribute("aria-expanded")==="true";

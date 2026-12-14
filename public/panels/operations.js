@@ -37,7 +37,7 @@ export function renderStaff(role) {
   const title=admin?"Main / Admin panel":"Picker panel";
   renderShell('<section class="staff wrap page"><div class="staff-layout"><aside class="sidebar"><p class="kicker">MoveRoute Operations</p><h2>'+title+'</h2>'+
     (admin?'<nav id="staff-nav" aria-label="Admin sections">'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'<p class="muted">Assigned pickups and delivery updates.</p>')+
-    '<div class="sidebar-links"><a href="/main">Main / Admin</a><a href="/customer">Customer</a><a href="/picker">Picker</a></div></aside><div class="staff-main">'+
+    '</aside><div class="staff-main">'+
     '<div class="staff-title"><div><p class="kicker">Operations</p><h1>'+ (admin?"Enquiry Dashboard":"Assigned Moves")+'</h1></div><button class="button secondary" id="switch-role" type="button" hidden>'+ "Sign out"+'</button></div>'+
     '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p>Loading panel…</p></div></div></div></section>');
   const content=document.querySelector("#staff-content");
