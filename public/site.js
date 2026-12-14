@@ -6,6 +6,12 @@ import {renderPicker} from "/panels/picker.js";
 
 const renderers={"/":renderHome,"/services":renderServices,"/customer":renderCustomer,"/estimate":renderEstimate,"/survey":renderSurvey,"/track":renderTrack,"/main":renderMain,"/picker":renderPicker};
 Promise.resolve().then(()=>renderers[page]?.()).catch(error=>{
+  if(page==="/customer"){
+    renderShell('<section class="wrap page panel-page"><div class="panel-title"><h1>My bookings</h1></div><p class="form-error" role="alert"></p><button class="button secondary" type="button">Try again</button></section>');
+    document.querySelector(".panel-page [role=alert]").textContent=error.message;
+    document.querySelector(".panel-page button").addEventListener("click",()=>window.location.reload());
+    return;
+  }
   const errorText=document.createElement("p");
   errorText.className="form-error";
   errorText.setAttribute("role","alert");

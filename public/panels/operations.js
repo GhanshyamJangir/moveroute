@@ -34,15 +34,15 @@ function jobActions(job, admin, pickers) {
 }
 export function renderStaff(role) {
   const admin=role==="admin";
-  const title=admin?"Main / Admin panel":"Picker panel";
-  renderShell('<section class="staff wrap page"><div class="staff-layout"><aside class="sidebar"><p class="kicker">MoveRoute Operations</p><h2>'+title+'</h2>'+
-    (admin?'<nav id="staff-nav" aria-label="Admin sections">'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'<p class="muted">Assigned pickups and delivery updates.</p>')+
-    '</aside><div class="staff-main">'+
-    '<div class="staff-title"><div><p class="kicker">Operations</p><h1>'+ (admin?"Enquiry Dashboard":"Assigned Moves")+'</h1></div><button class="button secondary" id="switch-role" type="button" hidden>'+ "Sign out"+'</button></div>'+
-    '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p>Loading panel…</p></div></div></div></section>');
+  renderShell('<section class="wrap page panel-page">'+
+    '<div class="panel-title" id="staff-title" hidden><h1>'+(admin?"Dashboard":"Assigned moves")+'</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button></div>'+
+    (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
+    '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p role="status">Loading…</p></div></section>');
   const content=document.querySelector("#staff-content");
   const notice=document.querySelector("#panel-notice");
-  const switchRole=document.querySelector("#switch-role");
+  const title=document.querySelector("#staff-title");
+  const nav=document.querySelector("#staff-nav");
+  const logout=document.querySelector("#staff-logout");
   let jobs=[],pickers=[],section=0, search="", statusFilter="", selectedId="";
   const matching=job=>sections[section].filter(job) &&
     (!statusFilter || job.status===statusFilter) && ([job.customer,job.phone,job.pickup,job.destination,job.id].join(" ").toLowerCase().includes(search));
@@ -50,33 +50,33 @@ export function renderStaff(role) {
     const visible=jobs.filter(matching);
     const list=document.querySelector("#job-list");
     if(admin && sections[section].name==="Pickers"){
-      list.innerHTML=pickers.length?'<div class="table-wrap"><table><thead><tr><th>Picker</th><th>Service city</th><th>Status</th><th>Action</th></tr></thead><tbody>'+
-        pickers.map(p=>'<tr><td><strong>'+escape(p.name)+'</strong><small>'+escape(p.email)+'</small><small>'+escape(p.phone)+'</small></td><td>'+escape(p.city)+'</td><td>'+escape(p.status)+'</td><td>'+
-        (p.status==="pending"?'<form class="approve-picker" data-id="'+escape(p.id)+'"><button class="button primary" type="submit">Approve Picker</button></form>':'—')+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">No pickers have registered yet.</div>';
+      list.innerHTML=pickers.length?'<div class="table-wrap panel-table"><table role="table" aria-label="Registered pickers"><thead role="rowgroup"><tr role="row"><th scope="col">Picker</th><th scope="col">Service city</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody role="rowgroup">'+
+        pickers.map(p=>'<tr role="row"><td role="cell" class="row-heading"><strong>'+escape(p.name)+'</strong><small>'+escape(p.email)+'</small><small>'+escape(p.phone)+'</small></td><td role="cell" data-label="City">'+escape(p.city)+'</td><td role="cell" data-label="Status">'+escape(p.status)+'</td><td role="cell" class="row-action">'+
+        (p.status==="pending"?'<form class="approve-picker" data-id="'+escape(p.id)+'"><button class="button primary" type="submit">Approve picker</button></form>':'<span class="desktop-only">—</span>')+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">No pickers registered.</div>';
       return;
     }
     if(!visible.length) {
-      list.innerHTML='<div class="empty">'+(admin?'No moves match this view.':'No moves are assigned to this picker yet.')+'</div>';
+      list.innerHTML='<div class="empty">'+(admin?'No matching moves.':'No assigned moves.')+'</div>';
       return;
     }
     if (admin) {
       const selected=visible.find(j=>j.id===selectedId);
-      list.innerHTML='<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Route</th><th>Move date</th><th>Status</th><th>Picker</th><th>Action</th></tr></thead><tbody>'+
-        visible.map(j=>'<tr><td><strong>'+escape(j.customer)+'</strong><small>'+escape(j.phone)+'</small></td><td>'+escape(j.pickup)+' to '+escape(j.destination)+'</td><td>'+showDate(j.move_date)+'</td><td>'+badge(j.status)+'</td><td>'+escape(j.picker_name||"Unassigned")+'</td><td><button type="button" data-view="'+escape(j.id)+'" class="text-link">Manage</button></td></tr>').join("")+
-        '</tbody></table></div>'+(selected?'<article class="card job-detail" id="job-detail"><div class="section-title"><div><p class="kicker">'+escape(selected.id)+'</p><h2>'+escape(selected.customer)+'</h2></div>'+badge(selected.status)+'</div>'+jobSummary(selected,true)+jobActions(selected,true,pickers)+'</article>':'');
+      list.innerHTML='<div class="table-wrap panel-table"><table role="table" aria-label="Moves"><thead role="rowgroup"><tr role="row"><th scope="col">Customer</th><th scope="col">Route</th><th scope="col">Move date</th><th scope="col">Status</th><th scope="col">Picker</th><th scope="col">Action</th></tr></thead><tbody role="rowgroup">'+
+        visible.map(j=>'<tr role="row"><td role="cell" class="row-heading"><strong>'+escape(j.customer)+'</strong><small>'+escape(j.phone)+'</small></td><td role="cell" class="row-route">'+escape(j.pickup)+' to '+escape(j.destination)+'</td><td role="cell" data-label="Move date">'+showDate(j.move_date)+'</td><td role="cell" data-label="Status">'+badge(j.status)+'</td><td role="cell" data-label="Picker">'+escape(j.picker_name||"Unassigned")+'</td><td role="cell" class="row-action"><button type="button" data-view="'+escape(j.id)+'" class="button secondary" aria-label="Manage move for '+escape(j.customer)+'">Manage</button></td></tr>').join("")+
+        '</tbody></table></div>'+(selected?'<article class="card job-detail" id="job-detail"><div class="section-title"><h2>'+escape(selected.customer)+'</h2>'+badge(selected.status)+'</div>'+jobSummary(selected,true)+jobActions(selected,true,pickers)+'</article>':'');
     } else {
-      list.innerHTML='<div class="picker-grid">'+visible.map(j=>'<article class="card job-detail"><div class="section-title"><div><p class="kicker">'+escape(j.id)+'</p><h2>'+escape(j.pickup)+' to '+escape(j.destination)+'</h2></div>'+badge(j.status)+'</div><p>'+escape(j.customer)+' · <a href="tel:+91'+escape(j.phone)+'">'+escape(j.phone)+'</a></p>'+jobSummary(j,false)+jobActions(j,false)+'</article>').join("")+'</div>';
+      list.innerHTML='<div class="panel-cards">'+visible.map(j=>'<article class="card job-detail"><div class="section-title"><h2>'+escape(j.pickup)+' to '+escape(j.destination)+'</h2>'+badge(j.status)+'</div><p class="picker-contact">'+escape(j.customer)+' <a href="tel:+91'+escape(j.phone)+'" class="text-link">'+escape(j.phone)+'</a></p>'+jobSummary(j,false)+jobActions(j,false)+'</article>').join("")+'</div>';
     }
   }
-  function showJobs(account) {
+  function showJobs() {
     const metrics=[
       ["Total enquiries",jobs.length],
       ["Survey scheduled",jobs.filter(j=>j.status===steps[1]).length],
       ["Quotations shared",jobs.filter(j=>j.quote!==null).length],
       ["Active moves",jobs.filter(j=>steps.indexOf(j.status)>=3 && j.status!==steps[6]).length]
     ];
-    content.innerHTML=(admin?'<div class="metrics">'+metrics.map(([name,value])=>'<article class="card"><strong>'+value+'</strong><span>'+name+'</span></article>').join("")+'</div><div class="filters"><label>Search moves<input type="search" id="job-search" placeholder="Name, route or booking ID"></label><label>Status<select id="job-filter"><option value="">All statuses</option>'+options(steps,statusFilter)+'</select></label><button class="button secondary" id="refresh-jobs" type="button">Refresh</button></div>':
-      '<div class="picker-banner"><p><strong>'+escape(account.name)+'</strong> · '+jobs.length+' assigned '+(jobs.length===1?'move':'moves')+'</p><button class="button secondary" id="refresh-jobs" type="button">Refresh</button></div>')+'<div id="job-list"></div>';
+    content.innerHTML=(admin?'<div class="metrics">'+metrics.map(([name,value])=>'<article class="card"><strong>'+value+'</strong><span>'+name+'</span></article>').join("")+'</div><div class="filters"><label>Search<input type="search" id="job-search" placeholder="Name, route or booking ID"></label><label>Status<select id="job-filter"><option value="">All statuses</option>'+options(steps,statusFilter)+'</select></label><button class="button secondary" id="refresh-jobs" type="button">Refresh</button></div>':
+      '<div class="picker-banner"><span>'+jobs.length+' '+(jobs.length===1?'move':'moves')+'</span><button class="button secondary" id="refresh-jobs" type="button">Refresh</button></div>')+'<div id="job-list"></div>';
     if(admin){
       const box=document.querySelector("#job-search");
       box.value=search;
@@ -87,30 +87,34 @@ export function renderStaff(role) {
     rows();
   }
   function login() {
-    switchRole.hidden=true;
+    title.hidden=true;
+    if(nav)nav.hidden=true;
     mountAuth(content,role,refresh);
   }
   async function refresh() {
     const {user}=await api("/api/session");
+    notice.textContent="";
     if(user?.role!==role) {login();return;}
-    switchRole.hidden=false;
+    title.hidden=false;
     if(user.status==="pending"){
-      content.innerHTML='<article class="card entry-card"><h2>Approval pending</h2><p>Your registration is saved. Once Main / Admin approves it, your assigned moves will appear here.</p><button type="button" class="button secondary">Check Approval</button></article>';
+      if(nav)nav.hidden=true;
+      content.innerHTML='<article class="card entry-card"><h2>Approval pending</h2><p>Assigned moves appear after approval.</p><button type="button" class="button secondary">Check approval</button></article>';
       content.querySelector("button").addEventListener("click",()=>refresh().catch(error=>{notice.textContent=error.message;}));
       return;
     }
     const data=await api("/api/jobs");
     jobs=data.jobs;
     pickers=data.pickers||[];
-    showJobs(user);
+    if(nav)nav.hidden=false;
+    showJobs();
   }
-  switchRole.addEventListener("click",async()=>{
-    switchRole.disabled=true;
+  logout.addEventListener("click",async()=>{
+    logout.disabled=true;
     try{await api("/api/logout",{});login();}
     catch(error){notice.textContent=error.message;}
-    finally{switchRole.disabled=false;}
+    finally{logout.disabled=false;}
   });
-  document.querySelector("#staff-nav")?.addEventListener("click",e=>{
+  nav?.addEventListener("click",e=>{
     const button=e.target.closest("button[data-section]");
     if(!button)return;
     section=Number(button.dataset.section);
@@ -146,6 +150,15 @@ export function renderStaff(role) {
       .catch(error=>{notice.textContent=error.message;notice.scrollIntoView({block:"nearest"});})
       .finally(()=>{button.disabled=false;});
   });
-  refresh().catch(error=>{content.innerHTML='<p>Panel unavailable.</p>';notice.textContent=error.message;});
+  function showLoadError(error) {
+    if(nav)nav.hidden=true;
+    notice.textContent=error.message;
+    content.innerHTML='<button type="button" class="button secondary">Try again</button>';
+    content.querySelector("button").addEventListener("click",event=>{
+      event.currentTarget.disabled=true;
+      refresh().catch(showLoadError);
+    });
+  }
+  refresh().catch(showLoadError);
 }
 

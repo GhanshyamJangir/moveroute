@@ -162,3 +162,69 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
 .entry-card label{margin-bottom:10px}
 .auth-toggle{margin-top:14px!important}
 #customer-notice{min-height:0}
+
+.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.panel-bar{background:var(--white);border-bottom:1px solid var(--line)}
+.panel-bar-inner{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px}
+.panel-bar .brand{font-size:1.3rem;min-height:44px}
+.panel-bar .brand-mark{width:30px;height:30px;font-size:1.18rem}
+.panel-role{color:var(--soft);font-size:.9rem;font-weight:750}
+.panel-body{min-height:calc(100dvh - 60px);background:#f5f7fa}
+.panel-body .panel-page{max-width:1120px;padding-block:28px 46px}
+.panel-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.panel-page h1{font-size:clamp(1.65rem,4vw,2.45rem);overflow-wrap:anywhere}
+.panel-title .button{flex:none}
+.panel-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.panel-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.panel-cards>.empty{grid-column:1/-1}
+.panel-page .job-detail{overflow-wrap:anywhere}
+.panel-cards .job-detail{margin:0;padding:16px}
+.panel-page .job-detail h2,.panel-page .entry-card h2{font-size:1.2rem;line-height:1.25;min-width:0}
+.panel-page .job-detail .section-title{align-items:baseline;flex-wrap:wrap;gap:6px 10px}
+.panel-page .badge{white-space:normal}
+.panel-page .job-detail .panel-actions{margin:12px 0 0}
+.panel-page .booking-id{font-size:.8rem;overflow-wrap:anywhere}
+.panel-page .booking-date{font-size:.93rem}
+.panel-page .picker-banner{margin-bottom:10px;color:var(--soft)}
+.panel-page .picker-contact{display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap}
+.picker-contact a{display:inline-flex;align-items:center;min-height:44px}
+.panel-page .entry-card{max-width:420px;padding:22px}
+.panel-page .entry-card .button,.panel-page .entry-card .auth-toggle button{width:100%}
+.panel-page .auth-toggle{margin-top:6px!important}
+.panel-page .auth-toggle button{min-height:44px}
+.panel-page .auth-hint{font-size:.84rem}
+.panel-nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.panel-nav button{min-height:44px;padding:6px 13px;border:1px solid var(--line);border-radius:8px;background:var(--white);color:var(--ink);font-size:.9rem;font-weight:750}
+.panel-nav button[aria-current=page]{background:var(--navy);border-color:var(--navy);color:var(--white)}
+.panel-page .metrics span{font-size:.83rem}
+.panel-page .filters{margin-block:12px}
+.panel-page input:not([type=checkbox]),.panel-page select{font-size:1rem;min-height:44px}
+.panel-page .panel-table td{overflow-wrap:anywhere}
+@media(max-width:750px){
+  .panel-body .panel-page{padding-block:16px 26px}
+  .panel-bar-inner{min-height:54px}
+  .panel-title{margin-bottom:12px}
+  .panel-title .button{padding-inline:10px}
+  .panel-cards{grid-template-columns:minmax(0,1fr);gap:10px}
+  .panel-page .entry-card{padding:16px}
+  .panel-page .panel-actions>.button{flex:1 1 auto}
+  .panel-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}
+  .panel-nav button{padding-inline:4px;font-size:.82rem}
+  .panel-page .metrics .card{padding:9px 11px}
+  .panel-page .metrics strong{font-size:1.4rem;line-height:1.2}
+  .panel-page .filters{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .panel-page .filters label:first-child{grid-column:1/-1}
+  .panel-page .panel-table{border:none;overflow:visible}
+  .panel-table table,.panel-table tbody{display:block;min-width:0;background:none}
+  .panel-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .panel-table tr{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;padding:12px}
+  .panel-table td{display:block;border:0;padding:0}
+  .panel-table td[data-label]{display:grid;grid-template-columns:72px minmax(0,1fr);min-height:24px;align-items:center;justify-items:start;gap:4px}
+  .panel-table td[data-label]::before{content:attr(data-label);font-size:.79rem;color:var(--soft)}
+  .panel-table .row-heading{font-size:1rem}
+  .panel-table .row-route{color:var(--soft);margin-bottom:2px}
+  .panel-table .row-action .button{width:100%;margin-top:5px}
+  .panel-table .desktop-only{display:none}
+  .panel-page .job-form>*{flex:1 1 100%}
+  .panel-page .job-info>p{min-width:0}
+}

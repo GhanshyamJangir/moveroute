@@ -10,6 +10,7 @@ const showDate = date => date ? niceDate.format(new Date(date.length===10 ? date
 const rupee = amount => money.format(amount);
 const options = (values,selected) => values.map(v=>'<option'+(v===selected?' selected':'')+'>'+escape(v)+'</option>').join("");
 const brand = '<a class="brand" href="/"><span class="brand-mark" aria-hidden="true">↗</span>MoveRoute<span class="brand-period">.</span></a>';
+const panelTitles = { "/main": "Admin", "/customer": "Customer", "/picker": "Picker" };
 
 const heading = (label,title,description) => '<header class="page-heading"><p class="kicker">'+label+'</p><h1>'+title+'</h1><p class="intro">'+description+'</p></header>';
 const action = (label,href,style="primary") => '<a class="button '+style+'" href="'+href+'">'+label+'</a>';
@@ -18,6 +19,10 @@ const select = (name,label,items,selected) => '<label>'+label+'<select name="'+n
 const badge = status => '<span class="badge stage-'+Math.max(0,steps.indexOf(status))+'">'+escape(status)+'</span>';
 
 function renderShell(content) {
+  if (Object.hasOwn(panelTitles,page)) {
+    app.innerHTML = '<header class="panel-bar"><div class="wrap panel-bar-inner">'+brand+'<span class="panel-role">'+panelTitles[page]+'</span></div></header><main id="content" class="panel-body">'+content+'</main>';
+    return;
+  }
   const links = [["/","Home"],["/services","Services"],["/estimate","Moving Estimate"],["/track","Track Move"]];
   const nav = links.map(([href,label])=>'<a href="'+href+'"'+(page===href?' aria-current="page"':'')+'>'+label+'</a>').join("");
   app.innerHTML = '<header class="topbar"><div class="wrap top-inner">'+brand+'<button class="menu button secondary" aria-expanded="false" aria-controls="public-nav">Menu</button><nav id="public-nav" aria-label="Main navigation">'+nav+action("Book a Survey","/survey")+'</nav></div></header><main id="content">'+content+'</main><footer class="footer"><div class="wrap footer-inner"><div>'+brand+'<p>Plan, book and track your move.</p></div></div></footer>';
