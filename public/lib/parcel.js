@@ -87,37 +87,35 @@ function adminView(data){
   const online=captains.filter(c=>c.status==='active'&&c.captain_available);
   const offline=captains.filter(c=>!(c.status==='active'&&c.captain_available));
   const live=data.parcels.filter(p=>p.captain_lat!=null&&p.captain_lng!=null&&['assigned','accepted','picked_up','in_transit'].includes(p.status));
-  const revenue=data.parcels.filter(p=>p.status==='delivered').reduce((total,p)=>total+p.fare,0);
-  const commission=data.parcels.filter(p=>p.status==='delivered').reduce((total,p)=>total+p.commission,0);
+  const revenue=data.parcels.filter(p=>p.status==='delivered').reduce((total,p)=>total+Number(p.fare||0),0);
+  const commission=data.parcels.filter(p=>p.status==='delivered').reduce((total,p)=>total+Number(p.commission||0),0);
   const openDisputes=data.disputes?.filter(d=>d.status==='open').length||0;
-  return `<section class="card"><h3>How to manage parcel delivery</h3>
-      <ol>
-        <li><strong>Set pricing</strong> below so the system knows customer fare and commission.</li>
-        <li><strong>Check online captains</strong> and see which vehicle type is available now.</li>
-        <li><strong>Use fare test</strong> to quickly understand what a booking will cost.</li>
-        <li><strong>When a parcel order comes</strong>, open that order below and assign a matching captain.</li>
-      </ol>
-      <small>This section is for admin control only. No booking is created from the pricing or fare test boxes.</small>
-    </section>
-    <div class="parcel-admin-meta"><div class="card"><strong>${data.parcels.length}</strong><small>Total parcel bookings</small></div><div class="card"><strong>${rupee(revenue)}</strong><small>Delivered order value</small></div><div class="card"><strong>${rupee(commission)}</strong><small>Platform commission (recorded)</small></div></div>
-    <section class="card"><h3>1) Pricing setup</h3><p class="muted">Use these values to control the parcel fare shown to customers.</p><form class="parcel-settings-form parcel-form">${[
+  return `<div class="parcel-admin-meta parcel-compact-metrics"><div class="card"><strong>${data.parcels.length}</strong><small>Total orders</small></div><div class="card"><strong>${rupee(revenue)}</strong><small>Delivered value</small></div><div class="card"><strong>${rupee(commission)}</strong><small>Commission (recorded)</small></div><div class="card"><strong>${online.length}</strong><small>Online Captains</small></div></div>
+    <nav class="parcel-admin-tabs" aria-label="Parcel management tabs">
+      <button type="button" data-parcel-tab="orders">Orders <span>${data.parcels.length}</span></button>
+      <button type="button" data-parcel-tab="pricing">Pricing</button>
+      <button type="button" data-parcel-tab="fare">Fare test</button>
+      <button type="button" data-parcel-tab="captains">Captains <span>${online.length}</span></button>
+      <button type="button" data-parcel-tab="gps">GPS</button>
+      <button type="button" data-parcel-tab="disputes">Disputes <span>${openDisputes}</span></button>
+    </nav>
+    <section class="parcel-tab-panel card" data-parcel-panel="pricing" hidden><div class="parcel-compact-heading"><h3>Set parcel prices</h3><p>Change the rates and tap Save. New bookings will use these prices.</p></div>
+      <form class="parcel-settings-form parcel-form">${[
       ['base_fare','Base fare'],['included_km','Included kilometres'],['per_km','Per additional km'],['medium_surcharge','Above 5 kg surcharge'],['priority_surcharge','Priority surcharge'],['bike_surcharge','Bike surcharge'],['auto_surcharge','Auto surcharge'],['tuktuk_surcharge','Tuk Tuk surcharge'],['mini_truck_surcharge','Mini truck surcharge'],['big_truck_surcharge','Big truck surcharge'],['commission_pct','Commission percentage']
     ].map(([name,label])=>`<label>${label}<input type="number" min="0" max="10000" step="1" name="${name}" required value="${s[name]}"></label>`).join('')}<div class="parcel-quote"><strong>Current fare formula</strong><br>Base fare + extra km + heavy parcel surcharge + selected vehicle surcharge + optional priority.</div><button class="button primary">Save pricing</button></form></section>
-    <section class="card"><h3>2) Fare test calculator</h3><p class="muted">Try a sample parcel here. This does not create a booking.</p><div class="parcel-form" id="parcel-fare-simulator"><label>Distance (km)<input name="simDistance" type="number" min="0.1" max="100" step="0.1" value="5"></label><label>Weight (kg)<input name="simWeight" type="number" min="0.1" max="10" step="0.1" value="2"></label><label>Vehicle<select name="simVehicle">${vehicleOptions()}</select></label><label class="check"><input name="simPriority" type="checkbox"> Priority</label><div class="parcel-quote" id="parcel-fare-preview">Edit values to calculate.</div></div></section>
-    <section class="card"><h3>3) Captains ready for assignment (${online.length} online)</h3>
-      <p class="muted">Only approved, online and vehicle-matched captains can be assigned to parcel orders.</p>
+    <section class="parcel-tab-panel card" data-parcel-panel="fare" hidden><div class="parcel-compact-heading"><h3>Fare calculator</h3><p>Test any distance and vehicle. This will not create a booking.</p></div>
+      <div class="parcel-form" id="parcel-fare-simulator"><label>Distance (km)<input name="simDistance" type="number" min="0.1" max="100" step="0.1" value="5"></label><label>Weight (kg)<input name="simWeight" type="number" min="0.1" max="10" step="0.1" value="2"></label><label>Vehicle<select name="simVehicle">${vehicleOptions()}</select></label><label class="check"><input name="simPriority" type="checkbox"> Priority</label><div class="parcel-quote" id="parcel-fare-preview">Edit values to calculate.</div></div></section>
+    <section class="parcel-tab-panel card" data-parcel-panel="captains" hidden><div class="parcel-compact-heading"><h3>Available Captains</h3><p>Only approved, online and matching vehicle Captains can be assigned.</p></div>
       ${online.length?`<div class="captain-roster">${online.map(c=>`<p><strong>${clean(c.name)}</strong> · ${clean(vehicleLabels[c.vehicle_type]||c.vehicle_type||'Unknown')} · Online${c.captain_lat!=null&&c.captain_lng!=null?` · <a href="${geoLink(c.captain_lat,c.captain_lng)}" target="_blank" rel="noopener">Last GPS pin</a>`:''}</p>`).join('')}</div>`:'<p>No captain is online right now.</p>'}
       ${offline.length?`<details><summary>Show offline / pending captains (${offline.length})</summary><div class="captain-roster">${offline.map(c=>`<p><strong>${clean(c.name)}</strong> · ${clean(vehicleLabels[c.vehicle_type]||c.vehicle_type||'Unknown')} · ${c.status==='active'?'Offline':'Pending approval'}</p>`).join('')}</div></details>`:''}
-    </section>
-    <section class="card"><h3>4) Live captain locations (${live.length})</h3>
-      <p class="muted">This helps you see which active parcel jobs are currently sharing GPS.</p>
+</section>
+    <section class="parcel-tab-panel card" data-parcel-panel="gps" hidden><div class="parcel-compact-heading"><h3>Live GPS sharing</h3><p>Location is available when Captain has enabled location sharing.</p></div>
       ${live.length?live.map(p=>`<p><strong>${clean(p.captain_name)}</strong> · ${clean(vehicleLabels[p.vehicle_type]||p.vehicle_type)} · ${clean(p.id)} · <a href="${geoLink(p.captain_lat,p.captain_lng)}" target="_blank" rel="noopener">View map pin</a> <small>${new Date(p.location_updated_at).toLocaleString('en-IN')}</small></p>`).join(''):'<p>No live GPS locations yet.</p>'}
       <small>GPS updates only when the captain has allowed location and the panel is open.</small>
-    </section>
-    <section class="card"><h3>5) Dispute centre (${openDisputes} open)</h3>
-      <p class="muted">Use this only when customer or captain has raised an issue.</p>
+</section>
+    <section class="parcel-tab-panel card" data-parcel-panel="disputes" hidden><div class="parcel-compact-heading"><h3>Customer & Captain disputes</h3><p>Open a complaint to resolve it.</p></div>
       ${(data.disputes||[]).map(d=>`<div class="parcel-dispute"><p><strong>${clean(d.parcel_id)}</strong> · ${clean(d.opened_name)}: ${clean(d.reason)} (${clean(d.status)})</p>${d.status==='open'?`<form class="parcel-action-form" data-id="${clean(d.parcel_id)}" data-action="resolve"><input name="disputeId" type="hidden" value="${clean(d.id)}"><label>Resolution<input name="resolution" required minlength="3" maxlength="800" placeholder="Write solution here"></label><button class="button secondary">Resolve dispute</button></form>`:`<p>Resolution: ${clean(d.resolution)}</p>`}</div>`).join('')||'<p>No disputes.</p>'}
-    </section>`;
+</section>`;
 }
 function captainView(data){
   const captain=data.captain||{},active=data.parcels.filter(p=>!['cancelled','delivered'].includes(p.status));
@@ -143,17 +141,30 @@ function printParcelReceipt(p){
 }
 function mainPanel(role,root){
   let data=null;
+  let selectedParcelTab='orders';
   const notice=document.createElement('p');notice.className='form-error';notice.setAttribute('role','alert');
   root.innerHTML='<div class="parcel-panel" ><h2>Small parcel delivery</h2><div class="parcel-controls"><button class="button secondary parcel-refresh" type="button">Refresh</button></div></div>';
   const panel=root.firstElementChild;panel.append(notice);
   const contents=document.createElement('div');panel.append(contents);
+  function showParcelTab(){
+    contents.querySelectorAll('[data-parcel-panel]').forEach(section=>{section.hidden=section.dataset.parcelPanel!==selectedParcelTab;});
+    contents.querySelectorAll('[data-parcel-tab]').forEach(button=>{
+      const active=button.dataset.parcelTab===selectedParcelTab;
+      button.setAttribute('aria-selected',String(active));
+      button.classList.toggle('is-active',active);
+    });
+  }
   async function refresh(){
     data=await api('/api/parcel-list');
     if(role==='picker'&&data.captain?.captain_online){
       await api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});
       startHeartbeat();
     }else if(role==='picker'){stopHeartbeat();}
-    contents.innerHTML=renderNotes(data)+(role==='customer'?renderBookingForm(data.settings):'')+(role==='admin'?adminView(data):'')+(role==='picker'?captainView(data):'')+`<h2>Parcel ${role==='admin'?'orders':'history'} (${data.parcels.length})</h2><div class="parcel-list">${data.parcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No parcel bookings yet.</p>'}</div>`;
+    const orders=`<h3>Parcel ${role==='admin'?'orders':'history'} (${data.parcels.length})</h3><div class="parcel-list">${data.parcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No parcel bookings yet.</p>'}</div>`;
+    contents.innerHTML=role==='admin'
+      ?adminView(data)+`<section class="parcel-tab-panel card" data-parcel-panel="orders">${renderNotes(data)}${orders}</section>`
+      :renderNotes(data)+(role==='customer'?renderBookingForm(data.settings):'')+(role==='picker'?captainView(data):'')+orders;
+    if(role==='admin')showParcelTab();
     const simulator=contents.querySelector('#parcel-fare-simulator');
     if(simulator){
       const updateQuote=()=>{
@@ -176,6 +187,12 @@ function mainPanel(role,root){
     }
   }
   panel.addEventListener('click',async e=>{
+    const tabButton=e.target.closest('[data-parcel-tab]');
+    if(tabButton&&role==='admin'){
+      selectedParcelTab=tabButton.dataset.parcelTab;
+      showParcelTab();
+      return;
+    }
     const receipt=e.target.closest('.parcel-print-receipt');
     if(receipt){
       const selected=data?.parcels?.find(p=>p.id===receipt.dataset.id);
