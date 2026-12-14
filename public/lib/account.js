@@ -17,7 +17,7 @@ export function mountAuth(container,role,onSuccess) {
   const labels={customer:"Customer",picker:"Picker",admin:"Admin"};
   const labelsForRole=labels[role];
   function draw(register) {
-    container.innerHTML='<form class="card entry-card auth-card"><h2>'+ (register?'Create account':labelsForRole+' sign in')+'</h2>'+
+    container.innerHTML='<form class="card entry-card auth-card">'+ (register?'<h2>Create account</h2>':role==='admin'?'<h2>Admin sign in</h2>':'')+
       (register?input("name","Full name",'minlength="2" maxlength="80" autocomplete="name" required'):"")+
       input("phone","Mobile number",'type="tel" inputmode="numeric" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number" placeholder="10-digit mobile number" autocomplete="'+(register?"tel-national":"username")+'" required')+
       (register?input("email","Email for notifications",'type="email" maxlength="254" autocapitalize="none" autocomplete="email" required'):"")+
