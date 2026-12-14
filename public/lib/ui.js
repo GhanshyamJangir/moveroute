@@ -48,7 +48,7 @@ function ensurePanelLoader(){
   if (document.querySelector('#panel-loader')) return;
   document.body.insertAdjacentHTML('beforeend',
     '<div id="panel-loader" class="panel-loader" aria-hidden="true">'+
-      '<img class="panel-reveal-animation" alt="MoveRoute" src="/moveroute-reveal.gif" />'+
+      '<img class="panel-reveal-animation" alt="MoveRoute" src="/moveroute-reveal-transparent.webp" />'+
     '</div>'
   );
 }
@@ -59,7 +59,7 @@ function playBrandAnimation(duration=2400){
   const loader = document.querySelector('#panel-loader');
   const animation = loader.querySelector('.panel-reveal-animation');
   // Reload the actual GIF file so every invocation starts at frame one.
-  animation.src = '/moveroute-reveal.gif?run=' + (++splashSequence);
+  animation.src = '/moveroute-reveal-transparent.webp?run=' + (++splashSequence);
   if (splashTimer !== null) clearTimeout(splashTimer);
   const sequence = splashSequence;
   loader.classList.remove('visible');
