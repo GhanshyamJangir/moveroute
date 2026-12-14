@@ -397,3 +397,16 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
 @media(prefers-reduced-motion:reduce){
   .panel-loader-logo,.panel-loader-road span{animation:none}
 }
+
+/* Play the previously approved six-frame logo reveal GIF, not a CSS zoom. */
+.panel-loader{background:rgba(255,255,255,.97);backdrop-filter:none;}
+.panel-reveal-animation{
+  display:block;
+  width:min(720px, 94vw);
+  max-height:72vh;
+  height:auto;
+  object-fit:contain;
+  transform:none;
+  animation:none;
+}
+.panel-loader-card,.panel-loader-logo,.panel-loader-road{display:none!important}

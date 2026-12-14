@@ -25,7 +25,7 @@ function renderShell(content) {
     ensurePanelLoader();
     if (!globalThis.__moveRoutePanelSplashShown) {
       globalThis.__moveRoutePanelSplashShown = true;
-      playBrandAnimation(2400);
+      playBrandAnimation(3000);
     }
     return;
   }
@@ -48,21 +48,20 @@ function ensurePanelLoader(){
   if (document.querySelector('#panel-loader')) return;
   document.body.insertAdjacentHTML('beforeend',
     '<div id="panel-loader" class="panel-loader" aria-hidden="true">'+
-      '<div class="panel-loader-card">'+
-        '<div class="panel-loader-visual">'+
-          '<img class="panel-loader-logo" src="/moveroute-logo.png" alt="MoveRoute">'+
-          '<div class="panel-loader-road" aria-hidden="true"><span></span></div>'+
-        '</div>'+
-      '</div>'+
+      '<img class="panel-reveal-animation" alt="MoveRoute" src="/moveroute-reveal.gif" />'+
     '</div>'
   );
 }
+
 function playBrandAnimation(duration=2400){
   if (!isPanelPage) return;
   ensurePanelLoader();
   const loader = document.querySelector('#panel-loader');
+  const animation = loader.querySelector('.panel-reveal-animation');
+  // Reload the actual GIF file so every invocation starts at frame one.
+  animation.src = '/moveroute-reveal.gif?run=' + (++splashSequence);
   if (splashTimer !== null) clearTimeout(splashTimer);
-  const sequence = ++splashSequence;
+  const sequence = splashSequence;
   loader.classList.remove('visible');
   // Reflow restarts animation only when explicitly requested (panel open, account mode change, submit).
   void loader.offsetWidth;
@@ -73,7 +72,7 @@ function playBrandAnimation(duration=2400){
     loader.classList.remove('visible');
     loader.setAttribute('aria-hidden','true');
     splashTimer = null;
-  }, Math.max(800, Math.min(3000, duration)));
+  }, Math.max(800, Math.min(3200, duration)));
 }
 
 async function api(url,body) {
@@ -94,7 +93,7 @@ async function handleSubmit(event,work) {
   const notice = form.querySelector('[role="alert"]') || document.querySelector("#panel-notice");
   if (notice) notice.textContent="";
   if (button) button.disabled=true;
-  if (isPanelPage) playBrandAnimation(2400);
+  if (isPanelPage) playBrandAnimation(3000);
   try { await work(Object.fromEntries(new FormData(form))); }
   catch (error) { if (notice) notice.textContent=error.message; }
   finally { if (button) button.disabled=false; }

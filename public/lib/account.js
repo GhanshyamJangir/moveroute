@@ -60,7 +60,7 @@ export function mountAuth(container,role,onSuccess) {
     });
     form.querySelector(".auth-toggle button")?.addEventListener("click",()=>{
       draw(!register);
-      playBrandAnimation(2400);
+      playBrandAnimation(3000);
       container.querySelector("input").focus({preventScroll:true});
     });
     form.addEventListener("submit",event=>handleSubmit(event,async data=>{
