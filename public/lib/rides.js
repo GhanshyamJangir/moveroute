@@ -1,21 +1,29 @@
-import {api,escape,rupee,handleSubmit} from '/lib/ui.js';
+import {api,escape,rupee} from '/lib/ui.js';
 const clean=value=>escape(value??'');
 const labels={bike:'Bike',auto:'Auto / Tuk Tuk',cab:'Cab'};
 const statuses={searching:'Finding Captain',offered:'Request sent to Captain',accepted:'Captain accepted',arrived:'Captain arrived',in_progress:'Ride in progress',completed:'Ride completed',cancelled:'Cancelled'};
 const activeStatuses=new Set(['searching','offered','accepted','arrived','in_progress']);
 const mapLink=(lat,lng)=>`https://www.openstreetmap.org/?mlat=${encodeURIComponent(lat)}&mlon=${encodeURIComponent(lng)}#map=16/${encodeURIComponent(lat)}/${encodeURIComponent(lng)}`;
+
+function findingVisual(label='Finding your Captain…',subtitle=''){
+  return `<div class="ride-finding" role="status" aria-live="polite">
+    <div class="ride-finding-radar" aria-hidden="true"><span class="ride-radar-ring ride-radar-one"></span><span class="ride-radar-ring ride-radar-two"></span><span class="ride-radar-dot"></span></div>
+    <div class="ride-finding-copy"><strong>${clean(label)}</strong>${subtitle?`<span>${clean(subtitle)}</span>`:''}<span class="ride-finding-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+  </div>`;
+}
+
 function quote(s,type,d){return Math.max(Number(s[`${type}_minimum`]),Number(s[`${type}_base`])+Math.max(0,Math.ceil(d-Number(s.included_km)))*Number(s[`${type}_per_km`]));}
-function customerForm(s){return `<section class="card ride-book-panel"><h3>Book a ride</h3><p class="muted">Select a ride and share your current pickup GPS. Captains are automatically offered nearby requests.</p>
+function customerForm(s){return `<section class="card ride-book-panel"><h3>Book a ride</h3>
   <form id="ride-book-form" class="ride-form">
-   <label>Ride type<select name="vehicleType" required>${Object.entries(labels).map(([type,label])=>`<option value="${type}">${label}</option>`).join('')}</select></label>
-   <label>Pickup address<input name="pickup" placeholder="e.g. Jaipur Railway Station" minlength="5" maxlength="240" required></label>
-   <label>Destination address<input name="drop" placeholder="Enter destination" minlength="5" maxlength="240" required></label>
-   <div class="ride-gps-row"><button type="button" class="button secondary ride-use-gps">Use my current GPS as pickup</button><span id="ride-gps-status">Pickup GPS not captured yet.</span></div>
+   <label>Vehicle<select name="vehicleType" required>${Object.entries(labels).map(([type,label])=>`<option value="${type}">${label}</option>`).join('')}</select></label>
+   <label>Pickup<input name="pickup" placeholder="e.g. Jaipur Railway Station" minlength="5" maxlength="240" required></label>
+   <label>Destination<input name="drop" placeholder="Enter destination" minlength="5" maxlength="240" required></label>
+   <div class="ride-gps-row"><button type="button" class="button secondary ride-use-gps">Use current location</button><span id="ride-gps-status">GPS required</span></div>
    <input type="hidden" name="pickupLat"><input type="hidden" name="pickupLng">
-   <label>Estimated travel distance (km)<input name="distance" type="number" min="0.1" max="100" step="0.1" required placeholder="Enter approximate road km"></label>
-   <div class="parcel-quote ride-quote" aria-live="polite">Select ride type and distance.</div>
-   <p class="muted">No routing API connected yet. Distance is customer-entered and the displayed fare is an estimate. Payment is not collected here. Cancellation is free before acceptance; after acceptance, a provisional fee of up to 10% (capped at ₹100) may apply, with a free grace period and valid-reason review.</p>
-   <label class="check"><input type="checkbox" name="consent" required> I confirm pickup GPS and route details are correct.</label>
+   <label>Distance (km)<input name="distance" type="number" min="0.1" max="100" step="0.1" required placeholder="Enter approximate road km"></label>
+   <div class="parcel-quote ride-quote" aria-live="polite">Enter distance</div>
+   <small class="ride-compact-note">Fare estimate uses entered distance. No online payment.</small>
+   <label class="check"><input type="checkbox" name="consent" required> I confirm trip details</label>
    <button class="button primary" type="submit">Find my Captain</button><p role="alert" class="form-error"></p>
   </form></section>`;}
 function rideActions(r,role){
@@ -39,29 +47,49 @@ function rideCard(r,role){
    ${role==='admin'?`<p>Passenger: ${clean(r.customer_name)} · ${clean(r.customer_phone)}</p>`:''}
    <p>Captain: ${clean(r.captain_name||'Searching nearby Captains')}</p>
    ${r.captain_vehicle_no?`<p>Vehicle number: ${clean(r.captain_vehicle_no)}</p>`:''}
-   ${role==='customer'&&activeStatuses.has(r.status)?`<div class="parcel-codes"><strong>Ride pickup code: ${clean(r.pickup_code)}</strong><p>Give this code only when your Captain arrives. Never give it before pickup.</p></div>`:''}
-   ${role==='customer'&&r.captain_lat!=null&&r.captain_lng!=null?`<a href="${mapLink(r.captain_lat,r.captain_lng)}" target="_blank" rel="noopener">View Captain's last shared GPS location</a>`:''}
+   ${role==='customer'&&activeStatuses.has(r.status)?`<div class="parcel-codes"><strong>Ride pickup code: ${clean(r.pickup_code)}</strong><p>Share only when Captain arrives.</p></div>`:''}
+   ${role==='customer'&&r.captain_lat!=null&&r.captain_lng!=null?`<a href="${mapLink(r.captain_lat,r.captain_lng)}" target="_blank" rel="noopener">View Captain location</a>`:''}
    ${rideActions(r,role)}
-   <details class="ride-detail" data-ride-id="${clean(r.id)}"><summary>Timeline & in-app support</summary><div class="ride-detail-content">Open to load timeline.</div><form class="ride-action" data-id="${clean(r.id)}" data-action="message"><label>Support message<input name="message" maxlength="1000" required></label><button class="button secondary">Send message</button></form></details>
+   <details class="ride-detail" data-ride-id="${clean(r.id)}"><summary>Details & support</summary><div class="ride-detail-content"></div><form class="ride-action" data-id="${clean(r.id)}" data-action="message"><label>Support message<input name="message" maxlength="1000" required></label><button class="button secondary">Send message</button></form></details>
   </article>`;
 }
 function adminSettings(s){
   const fields=[['bike_base','Bike base fare'],['bike_per_km','Bike extra km'],['bike_minimum','Bike minimum fare'],['auto_base','Auto base fare'],['auto_per_km','Auto extra km'],['auto_minimum','Auto minimum fare'],['cab_base','Cab base fare'],['cab_per_km','Cab extra km'],['cab_minimum','Cab minimum fare'],['included_km','Included kilometres'],['commission_pct','Platform commission % (max 20)'],['max_search_km','Captain search radius (km)'],['offer_seconds','Captain response timeout (seconds)'],['cancel_free_grace_seconds','Free cancellation after accept (seconds)'],['cancel_percent','Cancellation % (max 10)'],['cancel_fee_cap','Cancellation fee cap (max Rs 100)']];
-  return `<section class="card"><h3>Ride pricing & auto-assignment</h3><p>These settings are independent of parcel pricing. New rides use the saved rates. For regulatory review, keep at least 3 included kilometres and commission at 20% or less for driver-owned vehicles.</p>
+  return `<section class="card"><h3>Ride pricing & auto-assignment</h3>
     <form class="ride-settings-form ride-form">${fields.map(([name,label])=>`<label>${label}<input type="number" name="${name}" min="${name==='included_km'?3:0}" max="${name==='commission_pct'?20:name==='cancel_percent'?10:name==='cancel_fee_cap'?100:10000}" step="1" value="${s[name]}" required></label>`).join('')}
-    <p class="muted">Cancellation before Captain accepts: free. After accept: within grace window free; otherwise provisional charge of configured percentage capped at ₹100. Valid reasons can be reviewed and waived by Admin. Nothing is collected by this website. Fare is an estimate based on user-entered km.</p>
-    <p class="muted">Dispatch uses recently shared GPS and nearest straight-line distance. Only active approved Captains with matching vehicles get ride offers. Each offer expires automatically on the next polling request.</p>
+    <small>Cancellation fee is provisional, capped at ₹100; no automatic payment.</small>
+    
     <button class="button primary">Save ride settings</button></form></section>`;
 }
-function captainAvailability(){return `<section class="card ride-captain-presence"><h3>Before accepting rides</h3><p>Go online, then enable GPS. Without recent GPS the system cannot find you for ride requests.</p><div class="ride-action-row"><button type="button" class="button primary ride-go-online">Go Online</button><button type="button" class="button secondary ride-location-start">Share my GPS</button></div><p class="muted">Keep this page open. Background location is not supported by this web version.</p></section>`;}
+function captainAvailability(){return `<section class="card ride-captain-presence"><h3>Ready for rides?</h3><div class="ride-action-row"><button type="button" class="button primary ride-go-online">Go Online</button><button type="button" class="button secondary ride-location-start">Share my GPS</button></div><small>Keep app open for GPS.</small></section>`;}
 export function mountRides(root,role){
-  let data=null,pollTimer=null,gpsWatch=null,busy=false;
+  let data=null,pollTimer=null,gpsWatch=null,busy=false,bookingPending=false;
   let customerDraft=null;
   let adminTab='requests';
-  root.innerHTML='<section class="ride-workspace"><div class="section-title"><h2>Passenger Rides</h2><button class="button secondary ride-refresh" type="button">Refresh</button></div><p class="ride-message" role="status"></p><div class="ride-content"></div></section>';
+  root.innerHTML='<section class="ride-workspace"><div class="section-title"><h2>Rides</h2><button class="button secondary ride-refresh" type="button">Refresh</button></div><div class="ride-message" role="status"></div><div class="ride-content"></div></section>';
   const view=root.querySelector('.ride-content'),notice=root.querySelector('.ride-message');
+  // The delegated submit listener receives the workspace as currentTarget, not the form.
+  // Always read FormData from event.target (the submitted HTMLFormElement).
+  async function submitForm(event,callback){
+    event.preventDefault();
+    const form=event.target;
+    if(!(form instanceof HTMLFormElement))return;
+    const button=event.submitter||form.querySelector('[type="submit"]');
+    if(button?.disabled)return;
+    const alert=form.querySelector('[role="alert"]')||notice;
+    if(alert)alert.textContent='';
+    if(button)button.disabled=true;
+    try{await callback(Object.fromEntries(new FormData(form)),form);}
+    catch(error){
+      const message=error?.message||'Could not complete this action. Please try again.';
+      if(alert)alert.textContent=message;
+      if(alert!==notice)notice.textContent=message;
+    }finally{if(button?.isConnected)button.disabled=false;}
+  }
+
   const refresh=async()=>{
-    // Periodic polling must not destroy an input while the customer is typing.
+    // Polling must not replace a booking form while the request is in flight.
+    if(role==='customer'&&bookingPending)return;
     const previous=view.querySelector('#ride-book-form');
     if(role==='customer'&&previous){
       customerDraft=Object.fromEntries(new FormData(previous));
@@ -69,14 +97,21 @@ export function mountRides(root,role){
       customerDraft.gpsStatus=previous.querySelector('#ride-gps-status')?.textContent||'';
       if(previous.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,.ride-use-gps'))return;
     }
-    data=await api('/api/ride-list');
+    const incoming=await api('/api/ride-list');
+    if(role==='customer'&&bookingPending)return;
+    data=incoming;
     const rides=data.rides||[];
     const count=rides.filter(r=>activeStatuses.has(r.status)).length;
     let html='';
-    if(!data.enabled)html+='<p class="ride-disabled-note">Passenger rides are in development / disabled for public booking. Admin must enable them after compliance checks.</p>';
+    if(!data.enabled)html+='<p class="ride-disabled-note">Ride booking is currently unavailable.</p>';
     if(role==='customer'){
       if(data.enabled&&count===0)html+=customerForm(data.settings);
-      else if(count>0)html+='<p class="ride-callout">You have an active ride. Track its progress below.</p>';
+      else if(count>0){
+        const active=rides.find(r=>activeStatuses.has(r.status));
+        if(active&&['searching','offered'].includes(active.status)){
+          html+=findingVisual(active.status==='offered'?'Waiting for Captain…':'Finding your Captain…');
+        }else html+='<p class="ride-callout">Ride in progress</p>';
+      }
     }
     if(role==='picker')html+=captainAvailability();
     if(role==='admin'){
@@ -84,7 +119,7 @@ export function mountRides(root,role){
       html+=`<nav class="ride-admin-tabs"><button type="button" class="button ${adminTab==='requests'?'primary':'secondary'}" data-ride-tab="requests">Ride Requests</button><button type="button" class="button ${adminTab==='pricing'?'primary':'secondary'}" data-ride-tab="pricing">Pricing & Dispatch</button></nav>`;
       if(adminTab==='pricing')html+=adminSettings(data.settings);
     }
-    if(role!=='admin'||adminTab==='requests')html+=`<h3>${role==='picker'?'My ride requests':role==='customer'?'My ride history':'All ride requests'} (${rides.length})</h3><div class="ride-cards">${rides.map(r=>rideCard(r,role)).join('')||'<p class="empty">No passenger rides yet.</p>'}</div>`;
+    if(role!=='admin'||adminTab==='requests')html+=`<h3>${role==='picker'?'Requests':role==='customer'?'History':'Ride requests'} (${rides.length})</h3><div class="ride-cards">${rides.map(r=>rideCard(r,role)).join('')||'<p class="empty">No rides yet</p>'}</div>`;
     view.innerHTML=html;
     const form=view.querySelector('#ride-book-form');
     if(form){
@@ -99,7 +134,7 @@ export function mountRides(root,role){
       }
       const showPrice=()=>{
         const d=Number(form.elements.distance.value),type=form.elements.vehicleType.value;
-        form.querySelector('.ride-quote').textContent=d>0&&d<=100?`Estimated fare: ${rupee(quote(data.settings,type,d))}`:'Enter estimated distance to see the fare.';
+        form.querySelector('.ride-quote').textContent=d>0&&d<=100?`Estimated fare: ${rupee(quote(data.settings,type,d))}`:'Enter distance';
       };
       form.addEventListener('input',showPrice);showPrice();
     }
@@ -126,13 +161,13 @@ export function mountRides(root,role){
       navigator.geolocation.getCurrentPosition(pos=>{
         form.elements.pickupLat.value=pos.coords.latitude.toFixed(6);
         form.elements.pickupLng.value=pos.coords.longitude.toFixed(6);
-        form.querySelector('#ride-gps-status').textContent='Current GPS captured (accuracy ±'+Math.round(pos.coords.accuracy)+' metres).';
+        form.querySelector('#ride-gps-status').textContent='Location saved (±'+Math.round(pos.coords.accuracy)+' metres).';
         b.disabled=false;
       },err=>{notice.textContent='Location permission needed: '+err.message;b.disabled=false;},{enableHighAccuracy:true,maximumAge:10000,timeout:15000});
       return;
     }
     if(b.matches('.ride-go-online')){
-      try{await api('/api/parcel-presence',{action:'online',online:true});notice.textContent='Online. Now share GPS to receive ride requests.';await poll();}
+      try{await api('/api/parcel-presence',{action:'online',online:true});notice.textContent='Online. Turn on GPS.';await poll();}
       catch(err){notice.textContent=err.message;}
       return;
     }
@@ -143,7 +178,7 @@ export function mountRides(root,role){
       let last=0;
       gpsWatch=navigator.geolocation.watchPosition(async pos=>{
         if(Date.now()-last<12000)return;last=Date.now();
-        try{await api('/api/parcel-presence',{action:'location',lat:pos.coords.latitude,lng:pos.coords.longitude});notice.textContent='GPS updated at '+new Date().toLocaleTimeString('en-IN');}
+        try{await api('/api/parcel-presence',{action:'location',lat:pos.coords.latitude,lng:pos.coords.longitude});notice.textContent='GPS updated '+new Date().toLocaleTimeString('en-IN');}
         catch(err){notice.textContent=err.message;}
       },err=>{notice.textContent=err.message;stopGps();b.textContent='Share my GPS';},{enableHighAccuracy:true,timeout:15000,maximumAge:5000});
     }
@@ -158,22 +193,47 @@ export function mountRides(root,role){
   },true);
   root.addEventListener('submit',e=>{
     const form=e.target;
+    if(!(form instanceof HTMLFormElement))return;
     if(form.matches('#ride-book-form')){
-      handleSubmit(e,async values=>{
-        await api('/api/ride-book',{...values,consent:form.elements.consent.checked});
-        customerDraft=null;
-        if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
-        notice.textContent='Ride requested. The nearest eligible Captain is being contacted.';
-        await poll();
-      });return;
+      submitForm(e,async values=>{
+        const lat=Number(values.pickupLat),lng=Number(values.pickupLng);
+        if(!values.pickupLat||!values.pickupLng||!Number.isFinite(lat)||!Number.isFinite(lng)){
+          throw new Error('First tap "Use current location" and allow location access. Then try again.');
+        }
+        bookingPending=true;
+        const existing=notice.querySelector('.ride-finding');
+        if(!existing)notice.innerHTML=findingVisual('Finding your Captain…');
+        try{
+          const created=await api('/api/ride-book',{...values,consent:form.elements.consent.checked});
+          customerDraft=null;
+          const active=document.activeElement;
+          if(active instanceof HTMLElement)active.blur();
+          form.remove(); // Prevent the prior form draft from overwriting the new booking view.
+          bookingPending=false;
+          await refresh().catch(()=>{notice.textContent='Ride booked ('+created.id+'). Tap Refresh to see matching status.';});
+          const result=view.querySelector('.ride-finding');
+          if(!result)notice.textContent='Searching. Ride ID: '+created.id;
+          else notice.textContent='';
+        }catch(error){
+          bookingPending=false;
+          notice.textContent='';
+          throw error;
+        }
+      });
+      return;
     }
     if(form.matches('.ride-settings-form')){
-      handleSubmit(e,async values=>{await api('/api/ride-settings',Object.fromEntries(Object.entries(values).map(([k,v])=>[k,Number(v)])));notice.textContent='Ride settings saved.';await refresh();});return;
+      submitForm(e,async values=>{
+        await api('/api/ride-settings',Object.fromEntries(Object.entries(values).map(([k,v])=>[k,Number(v)])));
+        notice.textContent='Ride settings saved.';
+        await refresh();
+      });return;
     }
     if(form.matches('.ride-action')){
-      handleSubmit(e,async values=>{
+      submitForm(e,async values=>{
         await api('/api/ride-action',{...values,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined});
-        notice.textContent='Ride updated.';await poll();
+        notice.textContent='Ride updated.';
+        await refresh();
       });
     }
   });
