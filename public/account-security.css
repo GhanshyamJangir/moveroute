@@ -1,0 +1,12 @@
+.recovery-form{display:grid;gap:12px;max-width:420px;margin-inline:auto}
+.recovery-form h2{font-size:1.3rem}
+.recovery-form .button{width:100%}
+.recovery-form .recovery-back{min-height:42px}
+.admin-user-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 14px}
+.admin-user-counts>div{background:#fff;border:1px solid var(--line,#dfe3e6);border-radius:12px;padding:10px 12px}
+.admin-user-counts strong{font-size:1.25rem;display:block}
+.admin-user-counts small{font-size:.78rem;color:#5d6875}
+@media(max-width:650px){.admin-user-counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* No redundant role label next to the MoveRoute logo inside either mobile panel. */
+.panel-bar:has(+ .panel-body .customer-app) .panel-role,
+.panel-bar:has(+ .panel-body .captain-app) .panel-role{display:none!important}

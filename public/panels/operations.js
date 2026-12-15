@@ -53,6 +53,28 @@ export function renderStaff(role) {
   const content=document.querySelector("#staff-content");
   const panel=content.closest(".panel-page");
   const notice=document.querySelector("#panel-notice");
+  /* ADMIN_USER_COUNTS */
+  if(admin){
+    const counter=document.createElement('div');counter.className='admin-user-counts';
+    counter.setAttribute('aria-label','Registered app accounts');
+    document.querySelector('#staff-nav')?.before(counter);
+    async function updateAccountCounts(){
+      if(!counter.isConnected)return;
+      try{
+        const res=await fetch('/api/admin-account-counts',{cache:'no-store'});
+        if(!res.ok)return;
+        const data=await res.json();
+        const items=[['Customers',data.customers],['Captains',data.captains],['Approved',data.approved_captains],['Pending',data.pending_captains]];
+        counter.replaceChildren(...items.map(([label,value])=>{
+          const card=document.createElement('div'),num=document.createElement('strong'),description=document.createElement('small');
+          num.textContent=String(value??0);description.textContent=label;card.append(num,description);return card;
+        }));
+      }catch{}
+    }
+    updateAccountCounts();
+    const interval=setInterval(updateAccountCounts,60000);
+    window.addEventListener('pagehide',()=>clearInterval(interval),{once:true});
+  }
   const title=document.querySelector("#staff-title");
   const nav=document.querySelector("#staff-nav");
   const logout=document.querySelector("#staff-logout");

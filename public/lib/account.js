@@ -1,4 +1,6 @@
 import { api,action,input,handleSubmit,playBrandAnimation } from "/lib/ui.js";
+import {mountPasswordRecovery} from "/lib/password-recovery.js";
+import {nativeDeviceToken} from "/lib/native-role-lock.js";
 
 const mobileLength=10;
 const photoFields=[
@@ -24,7 +26,7 @@ const mobileDigits=value=>value.trimStart().replace(/^\+91/,"").replace(/\D/g,""
 export function mountAuth(container,role,onSuccess) {
   const roleLabel=role==='picker'?'Captain':role==='customer'?'Customer':'Admin';
   function draw(register) {
-    container.innerHTML='<form class="card entry-card auth-card rapid-auth">'+ (register?'<h2>'+(role==='picker'?'Captain sign up':'Create account')+'</h2>':role==='admin'?'<h2>Admin sign in</h2>':'<h2>'+roleLabel+' sign in</h2>')+
+    container.innerHTML='<form class="card entry-card auth-card rapid-auth">'+ (register?'<h2>'+(role==='picker'?'Captain sign up':'Create account')+'</h2>':role==='admin'?'<h2>Admin sign in</h2>':'')+
       (register?input("name","Full name",'minlength="2" maxlength="80" autocomplete="name" required'):"")+
       input("phone","Mobile number",'type="tel" inputmode="numeric" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number" placeholder="10-digit mobile number" autocomplete="'+(register?"tel-national":"username")+'" required')+
       (register?input("email","Email for notifications",'type="email" maxlength="254" autocapitalize="none" autocomplete="email" required'):"")+
@@ -40,6 +42,13 @@ export function mountAuth(container,role,onSuccess) {
       container.insertAdjacentHTML("beforeend",'<dialog class="picker-camera-dialog" aria-label="Take document photo"><div class="picker-camera-content"><h3>Take photo</h3><video autoplay playsinline muted></video><div class="picker-camera-controls"><button class="button primary snap-photo" type="button">Capture</button><button class="button secondary close-camera" type="button">Cancel</button></div><p class="camera-error" role="alert"></p></div></dialog>');
     }
     const form=container.querySelector("form");
+    /* RECOVERY_TRIGGER */
+    if(!register && role!=='admin'){
+      const button=document.createElement('button');
+      button.type='button';button.className='text-link forgot-password-link';button.textContent='Forgot password?';
+      form.appendChild(button);
+      button.addEventListener('click',()=>mountPasswordRecovery(container,role,()=>draw(false)));
+    }
     // Password visibility toggle for login and registration (Customer/Captain).
     const passwordField=form.elements.password;
     if(passwordField && !passwordField.parentElement.querySelector('.password-eye-toggle')){
@@ -105,6 +114,7 @@ export function mountAuth(container,role,onSuccess) {
         if(!vehicleTypes.some(([value])=>value===String(data.vehicleType||'')))throw new Error('Choose a valid vehicle type.');
         const upload=new FormData(form);
         upload.set("role",role);
+        upload.set("deviceId",await nativeDeviceToken()||"");
         for(const [field] of photoFields){
           const file=upload.get(field);
           if(!(file instanceof File)||!file.size)throw new Error("All five required images must be provided.");
@@ -116,7 +126,7 @@ export function mountAuth(container,role,onSuccess) {
         await onSuccess(result.user);
         return;
       }
-      const result=await api(register?"/api/register":"/api/login",{...data,role});
+      const result=await api(register?"/api/register":"/api/login",{...data,role,deviceId:await nativeDeviceToken()});
       await onSuccess(result.user);
     }));
   }
