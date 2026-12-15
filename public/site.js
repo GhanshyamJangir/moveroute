@@ -35,3 +35,8 @@ if (['/customer','/picker'].includes(location.pathname)) {
 
 /* MR_RIDE_MOBILE_FIXES_V2 */
 if(['/customer','/picker'].includes(location.pathname)){import('/mr-ride-finishing.js').catch(error=>console.warn('Ride UI extension unavailable',error));}
+
+/* MR_PROFILE_TOOLS_UI_V1 */
+if (["/customer","/picker"].includes(location.pathname)) {
+  import("/mr-profile-tools.js").catch(error=>console.warn("Profile tools enhancement unavailable",error));
+}

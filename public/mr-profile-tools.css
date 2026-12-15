@@ -1,0 +1,17 @@
+/* Hide manual refresh controls on the Customer and Captain screens only.
+   Other buttons (including Admin Refresh, retry and Save) remain untouched. */
+html.mr-hide-manual-refresh .ride-refresh,
+html.mr-hide-manual-refresh .parcel-refresh,
+html.mr-hide-manual-refresh #refresh-jobs {display:none!important}
+/* The tools no longer float over rides, parcel forms or the Captain bottom nav. */
+#captain-profile > #mr-free-tools.mr-tools-in-profile {
+  position:static!important;inset:auto!important;right:auto!important;bottom:auto!important;
+  z-index:auto!important;display:block!important;width:100%!important;
+  max-width:100%!important;min-width:0!important;margin:14px 0 0!important;
+  box-sizing:border-box!important;box-shadow:none!important;border:1px solid #dce4ec!important;
+  border-radius:12px!important;padding:12px!important;
+}
+#captain-profile > #mr-free-tools .mr-tool-actions {display:flex;flex-wrap:wrap;gap:8px}
+#captain-profile > #mr-free-tools .mr-tool-actions button {flex:1 1 auto;min-width:100px}
+/* Avoid the inherited free-tools mobile fixed positioning at any screen size. */
+@media(max-width:430px){#captain-profile > #mr-free-tools.mr-tools-in-profile{padding:10px!important}}
