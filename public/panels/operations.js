@@ -1,4 +1,5 @@
 import {mountAppExperience} from '/lib/app-experience.js';
+import {mountCaptainUpiProfile} from '/lib/captain-upi.js';
 import {steps} from "/rates.js";
 import {mountAuth} from "/lib/account.js";
 import {mountParcelPanel} from "/lib/parcel.js";
@@ -60,6 +61,7 @@ export function renderStaff(role) {
   const captainNav=document.querySelector("#captain-nav");
   const profileRoot=document.querySelector('#captain-profile');
   let experienceMounted=false;
+  let upiProfile=null;
   const onlineToggle=document.querySelector('#captain-online-toggle');
   let captainOnline=false;
   let presenceTimer=null;
@@ -91,7 +93,7 @@ export function renderStaff(role) {
   const viewParcel=()=>{content.hidden=true;parcelRoot.hidden=false;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;if(!parcelMounted){parcelMounted=true;mountParcelPanel(parcelRoot,role);}};
   const viewRides=()=>{content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=false;if(profileRoot)profileRoot.hidden=true;if(!ridesMounted){ridesMounted=true;mountRides(ridesRoot,role);}};
   const viewMoving=()=>{content.hidden=false;parcelRoot.hidden=true;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;};
-  const viewProfile=()=>{content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=false;};
+  const viewProfile=()=>{content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=false;upiProfile?.refresh();};
   captainNav?.addEventListener("click",e=>{const b=e.target.closest("[data-captain-tab]");if(b){captainNav.querySelectorAll("[data-captain-tab]").forEach(tab=>tab.setAttribute("aria-current",tab===b?"page":"false"));if(b.dataset.captainTab==="profile")viewProfile();else if(b.dataset.captainTab==="parcels")viewParcel();else if(b.dataset.captainTab==="rides")viewRides();else viewMoving();}});
   let jobs=[],pickers=[],section=0, search="", statusFilter="", selectedId="";
   const matching=job=>sections[section].filter(job) &&
@@ -164,7 +166,7 @@ export function renderStaff(role) {
     jobs=data.jobs;
     pickers=data.pickers||[];
     if(!admin){document.querySelector('#captain-name').textContent=user.name||'Captain';await syncOnline();
-      if(!experienceMounted){experienceMounted=true;mountAppExperience('picker',profileRoot);}}
+      if(!experienceMounted){experienceMounted=true;mountAppExperience('picker',profileRoot);upiProfile=mountCaptainUpiProfile(profileRoot);}}
     if(nav)nav.hidden=false;
     if(captainNav)captainNav.hidden=false;
     showJobs();

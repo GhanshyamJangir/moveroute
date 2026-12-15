@@ -78,8 +78,7 @@ function rideActions(r,role){
   if(role==='picker'&&r.status==='completed'&&r.payment_status!=='collected')html+=`<form class="ride-action ride-payment-form" data-id="${id}" data-action="collect_payment">
     <div class="ride-payment-amount"><span>Collect fare</span><strong>${rupee(r.fare)}</strong></div>
     <label>Payment method<select name="paymentMethod" required><option value="">Choose</option><option value="cash">Cash</option><option value="upi">Direct UPI</option></select></label>
-    <label class="check"><input type="checkbox" name="paymentReceived" required> Payment received</label>
-    <button class="button primary" type="submit">Confirm payment</button><p class="ride-code-feedback" role="alert"></p>
+    <button class="button primary" type="submit">Payment received</button><p class="ride-code-feedback" role="alert"></p>
   </form>`;
   if(role!=='picker'&&['searching','offered','accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="cancel"><label>Cancellation reason<input name="reason" minlength="3" maxlength="300" required placeholder="Tell us why"></label><p class="muted">${r.cancellation_preview_fee?`Estimated cancellation fee: ${rupee(r.cancellation_preview_fee)} (provisional, no online charge). Admin can review valid reasons.`:'Cancellation is free at this stage.'}</p><button class="button secondary">Cancel ride</button></form>`;
   if(role==='admin'&&r.status==='cancelled'&&r.cancellation_fee_status==='provisional')html+=`<form class="ride-action" data-id="${id}" data-action="waive"><p>Provisional fee: ${rupee(r.cancellation_fee)}</p><button class="button secondary">Waive cancellation fee</button></form>`;
@@ -125,6 +124,47 @@ export function mountRides(root,role){
   let adminTab='requests';
   root.innerHTML='<section class="ride-workspace"><div class="section-title"><h2>Rides</h2><button class="button secondary ride-refresh" type="button">Refresh</button></div><div class="ride-message" role="status"></div><div class="ride-content"></div></section>';
   const view=root.querySelector('.ride-content'),notice=root.querySelector('.ride-message');
+  const upiDialog=role==='picker'?document.createElement('dialog'):null;
+  if(upiDialog){
+    upiDialog.className='ride-upi-dialog';
+    upiDialog.setAttribute('aria-label','Pay Captain by UPI');
+    upiDialog.innerHTML='<div class="ride-upi-popup"><button class="ride-upi-close" type="button" aria-label="Close">×</button><h3>Scan to pay</h3><strong class="ride-upi-fare"></strong><img class="ride-upi-qr" alt="Captain UPI QR code"><p class="ride-upi-id"></p><button type="button" class="button secondary ride-upi-copy">Copy UPI ID</button><p class="ride-upi-hint">Captain taps Payment received after payment arrives.</p></div>';
+    document.body.append(upiDialog);
+    upiDialog.querySelector('.ride-upi-close').addEventListener('click',()=>upiDialog.close());
+    upiDialog.querySelector('.ride-upi-copy').addEventListener('click',async()=>{
+      const id=upiDialog.querySelector('.ride-upi-id').textContent;
+      try{await navigator.clipboard.writeText(id);}catch{}
+    });
+  }
+  let selectedUpiId='';
+  const paymentMethodDraft=new Map();
+  async function showCaptainUpi(form){
+    const method=form.elements.paymentMethod;
+    try{
+      const info=await api('/api/captain-upi');
+      if(!info.upiId||!info.hasQr)throw new Error('Add your UPI ID and QR code in Profile first.');
+      selectedUpiId=info.upiId;
+      const card=form.closest('.ride-card');
+      const amount=card?.querySelector('.ride-payment-amount strong')?.textContent||'';
+      upiDialog.querySelector('.ride-upi-fare').textContent=amount;
+      upiDialog.querySelector('.ride-upi-id').textContent=info.upiId;
+      upiDialog.querySelector('.ride-upi-qr').src='/api/captain-upi?image=1&v='+Date.now();
+      if(!upiDialog.open)upiDialog.showModal();
+    }catch(err){
+      selectedUpiId='';
+      method.value='';
+      paymentMethodDraft.delete(form.dataset.id);
+      notice.textContent=err.message;
+    }
+  }
+  root.addEventListener('change',e=>{
+    const method=e.target.closest('.ride-payment-form select[name="paymentMethod"]');
+    if(!method)return;
+    const form=method.closest('form');
+    paymentMethodDraft.set(form.dataset.id,method.value);
+    if(method.value==='upi')showCaptainUpi(form);
+    else selectedUpiId='';
+  });
   // The delegated submit listener receives the workspace as currentTarget, not the form.
   // Always read FormData from event.target (the submitted HTMLFormElement).
   async function submitForm(event,callback){
@@ -153,7 +193,7 @@ export function mountRides(root,role){
 
   const refresh=async()=>{
     // Polling must not replace a booking form while the request is in flight.
-    if((role==='customer'&&bookingPending)||actionPending)return;
+    if((role==='customer'&&bookingPending)||actionPending||upiDialog?.open)return;
     const previous=view.querySelector('#ride-book-form');
     if(role==='customer'&&previous){
       customerDraft=Object.fromEntries(new FormData(previous));
@@ -208,6 +248,10 @@ export function mountRides(root,role){
     const shownRides=role==='admin'?rides:rides.filter(r=>activeStatuses.has(r.status)||(role==='picker'&&r.status==='completed'&&r.payment_status!=='collected')||(role==='customer'&&r.status==='completed'&&r.payment_status!=='collected'));
     if(role!=='admin'||adminTab==='requests')html+=`<h3>${role==='picker'?'Rides':role==='customer'?'My ride':'Ride requests'}</h3><div class="ride-cards">${shownRides.map(r=>rideCard(r,role)).join('')||'<p class="empty">No active rides</p>'}</div>`;
     view.innerHTML=html;
+    for(const paymentForm of view.querySelectorAll('.ride-payment-form')){
+      const stored=paymentMethodDraft.get(paymentForm.dataset.id);
+      if(stored)paymentForm.elements.paymentMethod.value=stored;
+    }
     for(const activeForm of view.querySelectorAll('.ride-action')){
       const message=actionErrors.get(`${activeForm.dataset.id}:${activeForm.dataset.action}`);
       if(message){
@@ -255,7 +299,7 @@ export function mountRides(root,role){
     finally{busy=false;}
   };
   const stopGps=()=>{if(gpsWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;};
-  const stop=()=>{if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;stopGps();buzzer?.close();};
+  const stop=()=>{if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;stopGps();buzzer?.close();upiDialog?.remove();};
   window.addEventListener('pagehide',stop,{once:true});
   pollTimer=setInterval(poll,5000);
   root.addEventListener('click',async e=>{
@@ -359,9 +403,16 @@ export function mountRides(root,role){
         actionPending=true;
         try{
         let extra={};
-        await api('/api/ride-action',{...values,...extra,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined,paymentReceived:form.dataset.action==='collect_payment'&&form.elements.paymentReceived?.checked===true});
+        const isPayment=form.dataset.action==='collect_payment';
+        if(isPayment&&values.paymentMethod==='upi'&&!selectedUpiId)throw new Error('Select UPI and display your saved QR before confirming payment.');
+        await api('/api/ride-action',{...values,...extra,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined,paymentReceived:isPayment});
         actionErrors.delete(`${form.dataset.id}:${form.dataset.action}`);
-        notice.textContent=form.dataset.action==='accept'?'Ride accepted. Go to pickup.':form.dataset.action==='decline'?'Ride declined.':form.dataset.action==='collect_payment'?'Payment recorded. You can now rate the trip.':form.dataset.action==='cancel'?'Ride cancelled.':'Ride updated.';
+        notice.textContent=form.dataset.action==='accept'?'Ride accepted. Go to pickup.':form.dataset.action==='decline'?'Ride declined.':isPayment?'Payment recorded.':'Ride updated.';
+        if(isPayment){
+          paymentMethodDraft.delete(form.dataset.id);
+          if(upiDialog?.open)upiDialog.close();
+          window.dispatchEvent(new CustomEvent('moveroute:payment-collected',{detail:{id:form.dataset.id}}));
+        }
         } finally {actionPending=false;}
         await refresh();
       });

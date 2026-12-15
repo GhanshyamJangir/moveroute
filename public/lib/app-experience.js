@@ -108,8 +108,16 @@ export function mountAppExperience(role,profileRoot){
     if(rating)bookingRating(rating.dataset.rateService,rating.dataset.rateId);
   });
   const updateHistory=()=>{if(!profileRoot.hidden)loadHistory().catch(()=>{});};
+  const onPaymentCollected=e=>{
+    if(role==='picker'&&e.detail?.id){
+      currentNotification=null;
+      bookingRating('rides',e.detail.id);
+      loadHistory().catch(()=>{});
+    }
+  };
+  window.addEventListener('moveroute:payment-collected',onPaymentCollected);
   const timer=setInterval(()=>{poll();updateHistory();},7000);
-  const cleanup=()=>{profileAlive=false;clearAutoClose();clearInterval(timer);dialog.remove();};
+  const cleanup=()=>{profileAlive=false;clearAutoClose();clearInterval(timer);window.removeEventListener('moveroute:payment-collected',onPaymentCollected);dialog.remove();};
   window.addEventListener('pagehide',cleanup,{once:true});
   poll();loadHistory().catch(()=>{});
   return {refreshHistory:loadHistory,stop:cleanup};
