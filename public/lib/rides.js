@@ -69,7 +69,7 @@ function rideActions(r,role){
   let html='';
   if(role==='picker'&&r.status==='offered')html+=`<div class="ride-callout"><strong>New ride request · Respond before ${new Date(r.offer_expires_at).toLocaleTimeString('en-IN')}</strong><div class="ride-action-row"><form class="ride-action" data-id="${id}" data-action="accept"><button class="button primary">Accept ride</button></form><form class="ride-action" data-id="${id}" data-action="decline"><button class="button secondary">Decline</button></form></div></div>`;
   if(role==='picker'&&r.status==='accepted')html+=`<form class="ride-action" data-id="${id}" data-action="arrive"><button class="button primary">I have arrived at pickup</button></form>`;
-  if(role==='picker'&&r.status==='arrived')html+=`<form class="ride-action" data-id="${id}" data-action="start"><label>Customer pickup code<input name="code" pattern="[0-9]{6}" inputmode="numeric" maxlength="6" required autocomplete="off"></label><button class="button primary">Verify code & start ride</button></form>`;
+  if(role==='picker'&&r.status==='arrived')html+=`<form class="ride-action" data-id="${id}" data-action="start"><label>6-digit pickup code<input name="code" type="text" pattern="[0-9]{6}" inputmode="numeric" minlength="6" maxlength="6" placeholder="Enter 6 digits" required autocomplete="one-time-code"></label><p class="ride-code-feedback" role="alert" aria-live="assertive"></p><button class="button primary">Verify & start</button></form>`;
   if(role==='picker'&&['accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="captain_cancel"><label>Cannot complete this ride? Enter a reason<input name="reason" minlength="3" maxlength="300" required></label><button class="button secondary">Cancel and reassign</button></form>`;
   if(role==='picker'&&r.status==='in_progress')html+=`<form class="ride-action" data-id="${id}" data-action="finish"><button class="button primary">Complete ride</button></form>`;
   if(role!=='picker'&&['searching','offered','accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="cancel"><label>Cancellation reason<input name="reason" minlength="3" maxlength="300" required placeholder="Tell us why"></label><p class="muted">${r.cancellation_preview_fee?`Estimated cancellation fee: ${rupee(r.cancellation_preview_fee)} (provisional, no online charge). Admin can review valid reasons.`:'Cancellation is free at this stage.'}</p><button class="button secondary">Cancel ride</button></form>`;
@@ -103,6 +103,8 @@ function captainAvailability(soundArmed){return `<section class="card ride-capta
 export function mountRides(root,role){
   let data=null,pollTimer=null,gpsWatch=null,busy=false,bookingPending=false,actionPending=false;
   let customerDraft=null;
+  const actionErrors=new Map();
+  let lastOfferSoundAt=0;
   const buzzer=role==='picker'?makeRideBuzzer():null;
   const alertedOffers=new Set();
   let offerBannerId=null;
@@ -125,6 +127,13 @@ export function mountRides(root,role){
       const message=error?.message||'Could not complete this action. Please try again.';
       if(alert)alert.textContent=message;
       if(alert!==notice)notice.textContent=message;
+      if(form.matches('.ride-action')){
+        actionErrors.set(`${form.dataset.id}:${form.dataset.action}`,message);
+        if(form.dataset.action==='start'&&/code|otp|attempt/i.test(message)){
+          const codeInput=form.querySelector('input[name="code"]');
+          if(codeInput){codeInput.setAttribute('aria-invalid','true');codeInput.value='';codeInput.focus({preventScroll:true});}
+        }
+      }
     }finally{if(button?.isConnected)button.disabled=false;}
   }
 
@@ -138,8 +147,10 @@ export function mountRides(root,role){
       customerDraft.gpsStatus=previous.querySelector('#ride-gps-status')?.textContent||'';
       if(previous.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,.ride-use-gps'))return;
     }
+    if(role==='picker'&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
     const incoming=await api('/api/ride-list');
     if(role==='customer'&&bookingPending)return;
+    if(role==='picker'&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
     data=incoming;
     const rides=data.rides||[];
     const count=rides.filter(r=>activeStatuses.has(r.status)).length;
@@ -170,6 +181,9 @@ export function mountRides(root,role){
       }
       // Limit retained offer IDs so an always-open page does not grow indefinitely.
       if(alertedOffers.size>80){const old=[...alertedOffers].slice(0,alertedOffers.size-40);old.forEach(id=>alertedOffers.delete(id));}
+      if(offers.length&&Date.now()-lastOfferSoundAt>12000&&buzzer.isArmed()){
+        buzzer.ring();lastOfferSoundAt=Date.now();
+      }
       if(!offers.length)offerBannerId=null;
     }
     if(role==='admin'){
@@ -179,6 +193,14 @@ export function mountRides(root,role){
     }
     if(role!=='admin'||adminTab==='requests')html+=`<h3>${role==='picker'?'Requests':role==='customer'?'History':'Ride requests'} (${rides.length})</h3><div class="ride-cards">${rides.map(r=>rideCard(r,role)).join('')||'<p class="empty">No rides yet</p>'}</div>`;
     view.innerHTML=html;
+    for(const activeForm of view.querySelectorAll('.ride-action')){
+      const message=actionErrors.get(`${activeForm.dataset.id}:${activeForm.dataset.action}`);
+      if(message){
+        const feedback=activeForm.querySelector('.ride-code-feedback')||activeForm.querySelector('[role="alert"]');
+        if(feedback)feedback.textContent=message;
+        else activeForm.insertAdjacentHTML('beforeend',`<p role="alert" class="ride-code-feedback">${clean(message)}</p>`);
+      }
+    }
     const form=view.querySelector('#ride-book-form');
     if(form){
       if(role==='customer'&&customerDraft){
@@ -309,6 +331,7 @@ export function mountRides(root,role){
         actionPending=true;
         try{
         await api('/api/ride-action',{...values,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined});
+        actionErrors.delete(`${form.dataset.id}:${form.dataset.action}`);
         notice.textContent=form.dataset.action==='accept'?'Ride accepted. Go to pickup.':form.dataset.action==='decline'?'Ride declined.':'Ride updated.';
         } finally {actionPending=false;}
         await refresh();
