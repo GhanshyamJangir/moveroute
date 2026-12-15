@@ -24,3 +24,8 @@ Promise.resolve().then(()=>renderers[page]?.()).catch(error=>{
 if (["/customer","/picker"].includes(location.pathname)) {
   import("/ride-mix-ui.js").catch(error=>console.warn("Ride UI enhancement unavailable",error));
 }
+
+/* MR_PILOT_UX_V1 */
+if (['/customer','/picker'].includes(location.pathname)) {
+  import('/mr-pilot-ux.js').catch(error=>console.warn('Pilot UI module unavailable',error));
+}
