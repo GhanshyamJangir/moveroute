@@ -118,8 +118,30 @@ export function renderStaff(role) {
     title.hidden=false;
     if(user.status==="pending"){
       if(nav)nav.hidden=true;
-      content.innerHTML='<article class="card entry-card"><h2>Approval pending</h2><p>Assigned moves appear after approval.</p><button type="button" class="button secondary">Check approval</button></article>';
-      content.querySelector("button").addEventListener("click",()=>refresh().catch(error=>{notice.textContent=error.message;}));
+      if(captainNav)captainNav.hidden=true;
+      parcelRoot.hidden=true;
+      ridesRoot.hidden=true;
+      content.hidden=false;
+      content.innerHTML='<article class="card entry-card"><h2>Approval pending</h2><p>Your Captain registration is awaiting Admin approval. Please ask Admin to approve your documents, then press Check approval.</p><button type="button" class="button secondary" id="check-captain-approval">Check approval</button><p class="approval-check-message" role="status"></p></article>';
+      content.querySelector("#check-captain-approval").addEventListener("click",async event=>{
+        const button=event.currentTarget;
+        const message=content.querySelector(".approval-check-message");
+        button.disabled=true;
+        message.textContent="Checking approval...";
+        try{
+          const result=await api("/api/session");
+          if(result.user?.role!==role){message.textContent="Your session has ended. Please sign in again.";return;}
+          if(result.user.status==="pending"){
+            message.textContent="Still pending. Admin has not approved this Captain account yet.";
+          }else if(result.user.status==="active"){
+            message.textContent="Approved! Opening your Captain dashboard...";
+            await refresh();
+          }else{
+            message.textContent="Account is not active. Contact Admin.";
+          }
+        }catch(error){message.textContent=error.message;}
+        finally{button.disabled=false;}
+      });
       return;
     }
     const data=await api("/api/jobs");
@@ -156,10 +178,18 @@ export function renderStaff(role) {
   content.addEventListener("submit",e=>{
     const form=e.target;
     if(form.matches(".approve-picker")){
-      handleSubmit(e,async()=>{
-        await api("/api/pickers",{id:form.dataset.id});
-        await refresh();
-      });
+      e.preventDefault();
+      const button=e.submitter||form.querySelector('button[type="submit"]');
+      if(button?.disabled)return;
+      notice.textContent="";
+      if(button)button.disabled=true;
+      api("/api/pickers",{id:form.dataset.id})
+        .then(async()=>{
+          await refresh();
+          notice.textContent="Captain approved successfully. Captain can now tap Check approval in their panel.";
+        })
+        .catch(error=>{notice.textContent=error.message;})
+        .finally(()=>{if(button?.isConnected)button.disabled=false;});
       return;
     }
     if(!form.matches(".job-form"))return;
