@@ -14,17 +14,21 @@ export function mountAppExperience(role,profileRoot){
   const dialog=document.createElement('dialog');
   dialog.className='experience-popup';
   dialog.setAttribute('aria-label','MoveRoute notification');
-  dialog.innerHTML='<div class="experience-popup-content"><div class="experience-popup-icon" aria-hidden="true">✓</div><h3 class="experience-popup-title"></h3><p class="experience-popup-text"></p><div class="experience-popup-extra"></div><button type="button" class="button primary experience-popup-close">OK</button></div>';
+  dialog.innerHTML='<div class="experience-popup-content"><div class="experience-popup-icon" aria-hidden="true">✓</div><h3 class="experience-popup-title"></h3><p class="experience-popup-text"></p><div class="experience-popup-extra"></div></div>';
   document.body.append(dialog);
-  let currentService='rides',history=null,visibleCount=5,notificationQueue=[],currentNotification=null,loading=false,ratingKey=null,profileAlive=true;
+  let currentService='rides',history=null,visibleCount=5,notificationQueue=[],currentNotification=null,loading=false,ratingKey=null,profileAlive=true,autoCloseTimer=null;
+  const clearAutoClose=()=>{if(autoCloseTimer!==null)clearTimeout(autoCloseTimer);autoCloseTimer=null;};
   const markRead=async n=>{try{await api('/api/app-notification-read',{id:n.id});}catch{}};
   const popup=(title,text,extra='')=>{
     dialog.querySelector('.experience-popup-title').textContent=title;
     dialog.querySelector('.experience-popup-text').textContent=text||'';
     dialog.querySelector('.experience-popup-extra').innerHTML=extra;
-    if(!dialog.open)dialog.showModal();
+    clearAutoClose();
+    if(!dialog.open){if(ratingKey)dialog.showModal();else dialog.show();}
+    if(!ratingKey)autoCloseTimer=setTimeout(()=>close(),5000);
   };
   const bookingRating=(service,bookingId,reviewed)=>{
+    if(dialog.open)dialog.close();
     ratingKey={service,bookingId};
     const message=role==='picker'?'Rate customer':'Rate Captain';
     popup(message,'How was the experience?',`<form class="experience-rating-form">
@@ -38,16 +42,17 @@ export function mountAppExperience(role,profileRoot){
     if(dialog.open||!notificationQueue.length||!profileAlive)return;
     currentNotification=notificationQueue.shift();
     const n=currentNotification;
-    const isDone=n.event_type===done[n.service];
-    popup(n.title,n.body||n.booking_id,isDone?'<button class="button secondary experience-rate-now" type="button">Rate now</button>':'');
+    const isDone=n.service==='rides'?n.event_type==='payment_collected':n.event_type===done[n.service];
+    popup(n.title,n.body||'',isDone?'<button class="button secondary experience-rate-now" type="button">Rate now</button>':'');
   };
   const close=async()=>{
+    clearAutoClose();
     if(dialog.open)dialog.close();
-    if(currentNotification){await markRead(currentNotification);currentNotification=null;}
+    if(currentNotification){const n=currentNotification;currentNotification=null;await markRead(n);}
     ratingKey=null;
     maybeShow();
   };
-  dialog.querySelector('.experience-popup-close').addEventListener('click',close);
+  document.addEventListener('pointerdown',e=>{if(currentNotification&&!ratingKey&&dialog.open&&!dialog.contains(e.target))close();},true);
   dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
   dialog.addEventListener('click',e=>{
     const button=e.target.closest('.experience-rate-now');
@@ -104,7 +109,7 @@ export function mountAppExperience(role,profileRoot){
   });
   const updateHistory=()=>{if(!profileRoot.hidden)loadHistory().catch(()=>{});};
   const timer=setInterval(()=>{poll();updateHistory();},7000);
-  const cleanup=()=>{profileAlive=false;clearInterval(timer);dialog.remove();};
+  const cleanup=()=>{profileAlive=false;clearAutoClose();clearInterval(timer);dialog.remove();};
   window.addEventListener('pagehide',cleanup,{once:true});
   poll();loadHistory().catch(()=>{});
   return {refreshHistory:loadHistory,stop:cleanup};

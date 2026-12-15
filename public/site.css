@@ -744,3 +744,28 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
 .ride-drop-verified{color:#136842!important;font-weight:750}
 @media(min-width:751px){.captain-bottom-nav{max-width:780px;left:50%;right:auto;width:100%;transform:translateX(-50%);border-radius:16px 16px 0 0}}
 @media(max-width:390px){.captain-bottom-nav button{font-size:11px;min-height:51px}.captain-bottom-nav svg{width:21px;height:21px}}
+
+/* Compact mobile trips + unobtrusive 5-second milestone notifications. */
+.experience-popup:not(:modal){position:fixed;inset:auto 12px auto 12px;top:calc(65px + env(safe-area-inset-top));width:min(440px,calc(100vw - 24px));margin:0 auto;border-radius:14px;box-shadow:0 10px 30px #0c23332b;max-height:180px;z-index:9999}
+.experience-popup:not(:modal) .experience-popup-content{display:flex;align-items:center;gap:10px;padding:12px 14px;text-align:left}
+.experience-popup:not(:modal) .experience-popup-icon{width:32px;height:32px;flex:none;margin:0;font-size:17px}
+.experience-popup:not(:modal) .experience-popup-title{font-size:.96rem;line-height:1.2}
+.experience-popup:not(:modal) .experience-popup-text{font-size:.77rem}
+.experience-popup:not(:modal) .experience-popup-extra{margin-left:auto}
+.experience-popup:not(:modal) .experience-rate-now{font-size:.79rem;min-height:34px;padding:5px 9px}
+.customer-app .ride-workspace,.captain-app .ride-workspace{gap:7px}
+.customer-app .ride-content,.captain-app .ride-content{gap:8px}
+.customer-app .ride-workspace>.section-title,.captain-app .ride-workspace>.section-title{margin:0}
+.customer-app .ride-workspace h2,.captain-app .ride-workspace h2{font-size:1.07rem}
+.customer-app .ride-workspace h3,.captain-app .ride-workspace h3{font-size:1rem}
+.customer-app .ride-card,.captain-app .ride-card{gap:7px;padding:12px;border-radius:12px}
+.customer-app .ride-card p,.captain-app .ride-card p{margin:0;font-size:.86rem;line-height:1.35}
+.customer-app .ride-card .parcel-meta,.captain-app .ride-card .parcel-meta{font-size:.82rem}
+.customer-app .ride-form,.captain-app .ride-form{gap:8px}
+.customer-app .ride-book-panel,.captain-app .ride-captain-presence{padding:12px;border-radius:13px}
+.customer-app .ride-map-actions,.captain-app .ride-map-actions{gap:5px}
+.customer-app .ride-map-actions .button,.captain-app .ride-map-actions .button{min-height:36px;padding:7px 9px;font-size:.79rem}
+.customer-app .ride-card details,.captain-app .ride-card details{padding:3px 0}
+.customer-app .ride-card .ride-action,.captain-app .ride-card .ride-action{gap:7px}
+.customer-app .ride-card .ride-action>.button,.captain-app .ride-card .ride-action>.button{min-height:40px}
+@media(max-width:750px){.customer-app .ride-cards,.captain-app .ride-cards{gap:7px}.customer-app .ride-workspace>.section-title,.captain-app .ride-workspace>.section-title{gap:6px}}
