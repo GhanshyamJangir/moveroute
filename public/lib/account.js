@@ -40,6 +40,32 @@ export function mountAuth(container,role,onSuccess) {
       container.insertAdjacentHTML("beforeend",'<dialog class="picker-camera-dialog" aria-label="Take document photo"><div class="picker-camera-content"><h3>Take photo</h3><video autoplay playsinline muted></video><div class="picker-camera-controls"><button class="button primary snap-photo" type="button">Capture</button><button class="button secondary close-camera" type="button">Cancel</button></div><p class="camera-error" role="alert"></p></div></dialog>');
     }
     const form=container.querySelector("form");
+    // Password visibility toggle for login and registration (Customer/Captain).
+    const passwordField=form.elements.password;
+    if(passwordField && !passwordField.parentElement.querySelector('.password-eye-toggle')){
+      const holder=passwordField.parentElement;
+      holder.classList.add('password-eye-field');
+      const eye=document.createElement('button');
+      eye.type='button';
+      eye.className='password-eye-toggle';
+      eye.setAttribute('aria-label','Show password');
+      eye.setAttribute('aria-pressed','false');
+      const drawEye=visible=>{
+        eye.innerHTML=visible
+          ? '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c5 0 9 4 10 7a12.8 12.8 0 0 1-3.2 4.7"/><path d="M6.5 6.6C4.4 8 2.8 10 2 12c1 3 5 7 10 7 1.6 0 3.1-.4 4.3-1"/></svg>'
+          : '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+        eye.setAttribute('aria-label',visible?'Hide password':'Show password');
+        eye.setAttribute('aria-pressed',String(visible));
+      };
+      drawEye(false);
+      holder.appendChild(eye);
+      eye.addEventListener('click',()=>{
+        const visible=passwordField.type==='password';
+        passwordField.type=visible?'text':'password';
+        drawEye(visible);
+      });
+    }
+
     const mobile=form.elements.phone;
     mobile.addEventListener("input",()=>{
       const value=mobileDigits(mobile.value).slice(0,mobileLength);
