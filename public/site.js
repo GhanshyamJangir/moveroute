@@ -29,3 +29,6 @@ if (["/customer","/picker"].includes(location.pathname)) {
 if (['/customer','/picker'].includes(location.pathname)) {
   import('/mr-pilot-ux.js').catch(error=>console.warn('Pilot UI module unavailable',error));
 }
+
+/* MR_RIDE_MOBILE_FIXES_V2 */
+if(['/customer','/picker'].includes(location.pathname)){import('/mr-ride-finishing.js').catch(error=>console.warn('Ride UI extension unavailable',error));}

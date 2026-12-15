@@ -1,0 +1,43 @@
+/* Guard every service panel against width overflow and invalid tall/vertical form flow. */
+html,body{max-width:100%;overflow-x:hidden}
+.customer-app,.captain-app,.customer-app .app-shell,.customer-app #customer-parcels,
+.customer-app #customer-rides,.captain-app #staff-rides{min-width:0;max-width:100%;box-sizing:border-box}
+#customer-parcels,#customer-parcels .parcel-panel,#customer-parcels .parcel-create,
+#customer-parcels #parcel-booking-form{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}
+#customer-parcels .parcel-create{display:block!important;overflow:hidden!important;padding:14px!important}
+#customer-parcels #parcel-booking-form{display:flex!important;flex-direction:column!important;gap:10px!important;align-items:stretch!important;margin-top:10px!important}
+#customer-parcels #parcel-booking-form>*{width:100%!important;max-width:100%!important;min-width:0!important;min-height:0;box-sizing:border-box!important;margin:0!important}
+#customer-parcels #parcel-booking-form label:not(.check){display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:5px!important;font-size:.86rem;overflow-wrap:normal!important;word-break:normal!important;white-space:normal!important}
+#customer-parcels #parcel-booking-form :is(input:not([type=checkbox]),select,textarea){width:100%!important;min-width:0!important;max-width:100%!important;min-height:44px!important;height:auto!important;box-sizing:border-box!important;padding:10px!important;font-size:16px!important}
+#customer-parcels #parcel-booking-form label.check{display:flex!important;flex-direction:row!important;align-items:flex-start!important;justify-content:flex-start!important;gap:9px!important;width:100%!important;height:auto!important;max-height:none!important;white-space:normal!important;word-break:normal!important;line-height:1.45!important}
+#customer-parcels #parcel-booking-form label.check input[type=checkbox]{width:18px!important;height:18px!important;min-width:18px!important;max-width:18px!important;min-height:18px!important;max-height:18px!important;flex:0 0 18px!important;margin-top:2px!important;appearance:auto!important;position:static!important;display:inline-block!important}
+#customer-parcels #parcel-booking-form .parcel-quote{min-height:44px!important;height:auto!important;padding:10px 12px!important;overflow-wrap:break-word!important;white-space:normal!important}
+#customer-parcels #parcel-booking-form small{font-size:.75rem!important;line-height:1.4!important}
+#customer-parcels #parcel-booking-form details{min-height:0!important;max-width:100%!important;overflow-wrap:anywhere}
+#customer-parcels .parcel-create>p.muted{display:none!important}
+#customer-parcels .parcel-create h2{font-size:1.12rem!important;margin:0!important}
+#customer-parcels .parcel-list,#customer-parcels .parcel-card,#customer-parcels .parcel-meta{min-width:0!important;max-width:100%!important}
+#customer-parcels .parcel-card{overflow-wrap:anywhere}
+/* Route preview stays within the available mobile viewport. */
+.customer-app #ride-book-form,.customer-app .mr-road-preview{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}
+.customer-app .mr-road-preview{height:200px!important;overflow:hidden!important;contain:layout paint}
+.customer-app .mr-road-preview .leaflet-container{height:100%!important;width:100%!important}
+.customer-app .ride-card .ride-map-actions[hidden]{display:none!important}
+.mr-peer-panel{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px;border-radius:12px;background:#f6f8fa;border:1px solid #e2e7ec;padding:10px;margin:5px 0;min-width:0}
+.mr-peer-panel strong{font-size:.92rem;min-width:0;overflow-wrap:anywhere}
+.mr-peer-buttons{display:flex;gap:8px;margin-left:auto}
+.mr-peer-buttons :is(a,button){font:inherit;text-decoration:none;font-size:.85rem;font-weight:700;padding:8px 16px;min-width:62px;text-align:center;border-radius:9px;border:1px solid #ced8e3;background:white;color:#142e49;cursor:pointer}
+.mr-peer-buttons .mr-peer-chat{background:#162f4c;color:white;border-color:#162f4c}
+.mr-peer-dialog{border:0;padding:0;width:min(94vw,430px);max-width:430px;height:min(75dvh,620px);max-height:75dvh;border-radius:18px;box-shadow:0 15px 55px #001c3460;color:#132b44;overflow:hidden}
+.mr-peer-dialog::backdrop{background:#001d38a3}
+.mr-peer-dialog[open]{display:flex;flex-direction:column}
+.mr-peer-chat-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e2e7ed;padding:15px;flex:0 0 auto}
+.mr-chat-close{font-size:27px;line-height:1;border:0;background:transparent;min-width:36px;min-height:36px}
+.mr-chat-messages{display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding:14px;min-height:50px;flex:1 1 auto;background:#f7f9fb}
+.mr-chat-bubble{padding:10px 12px;border-radius:12px;max-width:85%;font-size:.9rem;line-height:1.35;overflow-wrap:anywhere}
+.mr-chat-bubble.mine{align-self:flex-end;background:#e9f3dc}.mr-chat-bubble.theirs{align-self:flex-start;background:white;border:1px solid #e3e7eb}
+.mr-chat-send{display:flex;align-items:stretch;gap:8px;padding:10px;border-top:1px solid #e2e7ed;flex:0 0 auto;margin:0}
+.mr-chat-send input{flex:1;min-width:0;width:100%;border:1px solid #cbd5df;border-radius:10px;padding:10px;min-height:44px;font-size:16px}
+.mr-chat-send button{border:0;border-radius:10px;background:#162f4c;color:white;padding:8px 14px;font-weight:700}
+.mr-chat-error{font-size:.8rem;color:#b42318;padding:0 11px;flex:0 0 auto;margin:0}
+@media(max-width:600px){#customer-parcels .parcel-create{padding:12px!important}.mr-peer-panel{align-items:stretch}.mr-peer-buttons{width:100%;margin-left:0}.mr-peer-buttons :is(a,button){flex:1}}

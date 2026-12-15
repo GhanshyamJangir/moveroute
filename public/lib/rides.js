@@ -260,6 +260,7 @@ export function mountRides(root,role){
     }
     const shownRides=role==='admin'?rides:rides.filter(r=>activeStatuses.has(r.status)||(role==='picker'&&r.status==='completed'&&r.payment_status!=='collected')||(role==='customer'&&r.status==='completed'&&r.payment_status!=='collected'));
     if(role!=='admin'||adminTab==='requests')html+=`<h3>${role==='picker'?'Rides':role==='customer'?'My ride':'Ride requests'}</h3><div class="ride-cards">${shownRides.map(r=>rideCard(r,role)).join('')||'<p class="empty">No active rides</p>'}</div>`;
+    if(role==='customer'&&count===0&&data.enabled&&view.querySelector('#ride-book-form'))return; // MR_STABLE_CUSTOMER_FORM
     view.innerHTML=html;
     for(const paymentForm of view.querySelectorAll('.ride-payment-form')){
       const stored=paymentMethodDraft.get(paymentForm.dataset.id);

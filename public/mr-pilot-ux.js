@@ -48,29 +48,46 @@
         requestAnimationFrame(()=>routeMap?.invalidateSize());
       }catch{mapBox.hidden=true;}
     };
+    /* MR_STABLE_ROUTE_V2: one routing lookup per unchanged GPS + destination. */
     let seq=0,timer=null,routeKey='',inFlight=false;
+    const routeStorageKey='mrRouteEstimateV2';
+    const keyFor=()=>[pickup.value.trim().toLowerCase(),drop.value.trim().toLowerCase(),form.elements.namedItem('pickupLat')?.value,form.elements.namedItem('pickupLng')?.value].join('|');
+    const readRoute=key=>{
+      try{const info=JSON.parse(sessionStorage.getItem(routeStorageKey)||'null');return info?.key===key&&Date.now()-info.savedAt<30*60*1000?info.value:null;}catch{return null;}
+    };
+    const saveRoute=(key,value)=>{try{sessionStorage.setItem(routeStorageKey,JSON.stringify({key,value,savedAt:Date.now()}));}catch{}};
+    const useRoute=async(key,value)=>{
+      if(!form.isConnected||key!==keyFor())return;
+      distance.value=String(value.distanceKm);routeKey=key;
+      display.textContent=value.distanceKm+' km · '+value.etaMinutes+' min';
+      form.dispatchEvent(new Event('input',{bubbles:false}));
+      if(value.routeCoordinates?.length>1)void drawRoute(value.routeCoordinates);
+    };
     const update=async()=>{
       const from=pickup.value.trim(),to=drop.value.trim(),lat=form.elements.namedItem('pickupLat')?.value,lng=form.elements.namedItem('pickupLng')?.value;
-      const key=`${from}|${to}|${lat}|${lng}`;
-      if(!from||!to||!lat||!lng){distance.value='';routeKey='';display.textContent='Allow pickup GPS to calculate road distance';return;}
+      const key=keyFor();
+      if(!from||!to||!lat||!lng){distance.value='';routeKey='';display.textContent='Set pickup GPS and destination';mapBox.hidden=true;return;}
       if(key===routeKey&&Number(distance.value)>0)return;
-      const mySeq=++seq;inFlight=true;distance.value='';display.textContent='Calculating road distance…';
+      const cached=readRoute(key);
+      if(cached){await useRoute(key,cached);return;}
+      const mySeq=++seq;inFlight=true;distance.value='';display.textContent='Calculating route…';
       try{
         const res=await fetch('/api/ride-road-estimate',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({pickupLat:lat,pickupLng:lng,destination:to})});
-        const result=await res.json();if(mySeq!==seq||!form.isConnected)return;
-        if(!res.ok)throw Error(result.error||'Could not calculate route');
-        distance.value=String(result.distanceKm);routeKey=key;
-        display.textContent=`${result.distanceKm} km · ~${result.etaMinutes} min · ${result.destinationMatch}`;
-        form.dispatchEvent(new Event('input',{bubbles:false}));
-        void drawRoute(result.routeCoordinates);
-      }catch(err){if(mySeq===seq&&form.isConnected){distance.value='';display.textContent=err.message||'Route unavailable';}}
+        const value=await res.json();if(mySeq!==seq||!form.isConnected||key!==keyFor())return;
+        if(!res.ok)throw Error(value.error||'Route unavailable');
+        if(!Number.isFinite(Number(value.distanceKm))||Number(value.distanceKm)<=0)throw Error('Invalid road distance');
+        saveRoute(key,value);await useRoute(key,value);
+      }catch(err){if(mySeq===seq&&form.isConnected&&key===keyFor()){distance.value='';display.textContent=err.message||'Route unavailable';mapBox.hidden=true;}}
       finally{if(mySeq===seq)inFlight=false;}
     };
-    const schedule=()=>{clearTimeout(timer);distance.value='';routeKey='';mapBox.hidden=true;timer=setTimeout(update,750);};
-    // blur avoids making requests for every keystroke.
-    pickup.addEventListener('blur',schedule);drop.addEventListener('blur',schedule);
-    drop.addEventListener('change',schedule);
-    form.querySelector('.ride-use-gps')?.addEventListener('click',()=>setTimeout(schedule,1800));
+    const schedule=()=>{
+      clearTimeout(timer);
+      const key=keyFor();if(key===routeKey&&Number(distance.value)>0)return;
+      if(key!==routeKey){distance.value='';mapBox.hidden=true;}
+      timer=setTimeout(update,350);
+    };
+    pickup.addEventListener('blur',schedule);drop.addEventListener('blur',schedule);drop.addEventListener('change',schedule);
+    form.querySelector('.ride-use-gps')?.addEventListener('click',()=>setTimeout(schedule,1600));
     form.addEventListener('submit',e=>{
       if(Number(distance.value)>0&&!inFlight)return;
       e.preventDefault();e.stopImmediatePropagation();display.textContent='Road distance not ready. Allow GPS, enter destination and try again.';
