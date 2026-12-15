@@ -1,3 +1,6 @@
+
+/* MoveRoute free trip tools */
+import '/mr-free-tools.js';
 import {page,renderShell,heading} from "/lib/ui.js";
 import {renderHome,renderServices,renderEstimate,renderSurvey,renderTrack} from "/panels/website.js";
 import {renderCustomer} from "/panels/customer.js";

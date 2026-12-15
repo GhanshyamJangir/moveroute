@@ -1,0 +1,10 @@
+#mr-free-tools{position:fixed;right:12px;bottom:86px;z-index:18;max-width:min(335px,calc(100vw - 24px));width:max-content;min-width:235px;background:#fff;border:1px solid #d7e0e9;border-radius:16px;padding:10px;box-shadow:0 10px 30px #13253b21;color:#102942;font:inherit;box-sizing:border-box}
+#mr-free-tools *{box-sizing:border-box}
+#mr-free-tools .mr-tool-head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
+#mr-free-tools .mr-tool-close{border:0;background:transparent;cursor:pointer;font-size:22px;line-height:1;color:#516172}
+#mr-free-tools .mr-tool-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+#mr-free-tools .mr-tool-actions button,#mr-free-tools .mr-tool-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:7px 10px;font-weight:650;font-size:12px;border:1px solid #ccd5de;border-radius:9px;color:#132b43;background:#f7f9fb;text-decoration:none;cursor:pointer}
+#mr-free-tools .mr-tool-actions .mr-tool-emergency{background:#fff2f0;color:#9a201a;border-color:#f1b9b3}
+#mr-free-tools .mr-tool-actions button:disabled{opacity:.5;cursor:not-allowed}
+#mr-free-tools .mr-tool-info{font-size:11px;color:#5f6d7d;margin-top:7px}
+@media(max-width:430px){#mr-free-tools{bottom:84px;right:8px;padding:8px;min-width:0}#mr-free-tools .mr-tool-info{max-width:260px}}
