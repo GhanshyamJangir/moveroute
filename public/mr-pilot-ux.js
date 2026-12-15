@@ -49,7 +49,7 @@
       }catch{mapBox.hidden=true;}
     };
     /* MR_STABLE_ROUTE_V2: one routing lookup per unchanged GPS + destination. */
-    let seq=0,timer=null,routeKey='',inFlight=false;
+    let seq=0,timer=null,routeKey='',inFlight=false,pendingKey='';
     const routeStorageKey='mrRouteEstimateV2';
     const keyFor=()=>[pickup.value.trim().toLowerCase(),drop.value.trim().toLowerCase(),form.elements.namedItem('pickupLat')?.value,form.elements.namedItem('pickupLng')?.value].join('|');
     const readRoute=key=>{
@@ -68,9 +68,10 @@
       const key=keyFor();
       if(!from||!to||!lat||!lng){distance.value='';routeKey='';display.textContent='Set pickup GPS and destination';mapBox.hidden=true;return;}
       if(key===routeKey&&Number(distance.value)>0)return;
+      if(inFlight&&pendingKey===key)return;
       const cached=readRoute(key);
       if(cached){await useRoute(key,cached);return;}
-      const mySeq=++seq;inFlight=true;distance.value='';display.textContent='Calculating route…';
+      const mySeq=++seq;inFlight=true;pendingKey=key;distance.value='';display.textContent='Calculating route…';
       try{
         const res=await fetch('/api/ride-road-estimate',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({pickupLat:lat,pickupLng:lng,destination:to})});
         const value=await res.json();if(mySeq!==seq||!form.isConnected||key!==keyFor())return;
@@ -78,7 +79,7 @@
         if(!Number.isFinite(Number(value.distanceKm))||Number(value.distanceKm)<=0)throw Error('Invalid road distance');
         saveRoute(key,value);await useRoute(key,value);
       }catch(err){if(mySeq===seq&&form.isConnected&&key===keyFor()){distance.value='';display.textContent=err.message||'Route unavailable';mapBox.hidden=true;}}
-      finally{if(mySeq===seq)inFlight=false;}
+      finally{if(mySeq===seq){inFlight=false;pendingKey='';}}
     };
     const schedule=()=>{
       clearTimeout(timer);

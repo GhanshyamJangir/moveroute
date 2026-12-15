@@ -222,6 +222,28 @@ export function renderStaff(role) {
     if(admin&&section===7)viewRides();
     if(!admin){captainNav.querySelector('[data-captain-tab="rides"]')?.click();}
   }
+  // Silent moves polling. Do not call the top-level refresh() here: it recreates
+  // the entire Captain page and forces the Rides tab again.
+  let movesFingerprint='';
+  const silentMovesPoll=async()=>{
+    if(document.hidden||!content.isConnected||content.hidden||!document.querySelector('#job-list'))return;
+    if(content.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,button'))return;
+    try{
+      const result=await api('/api/jobs');
+      const fingerprint=JSON.stringify([result.jobs,result.pickers]);
+      if(fingerprint===movesFingerprint)return;
+      movesFingerprint=fingerprint;
+      jobs=result.jobs||[];pickers=result.pickers||[];
+      // Repaint only the Moves list, preserving filters, active panel and scroll.
+      rows();
+      const count=content.querySelector('.picker-banner > span');
+      if(count)count.textContent=jobs.length+' '+(jobs.length===1?'move':'moves');
+    }catch{/* Preserve the last working view if the network is unavailable. */}
+  };
+  if(!admin){
+    const movesPollTimer=setInterval(silentMovesPoll,15000);
+    window.addEventListener('pagehide',()=>clearInterval(movesPollTimer),{once:true});
+  }
   logout.addEventListener("click",async()=>{
     logout.disabled=true;
     try{await api("/api/logout",{});login();}

@@ -154,8 +154,26 @@ function mainPanel(role,root){
       button.classList.toggle('is-active',active);
     });
   }
-  async function refresh(){
-    data=await api('/api/parcel-list');
+  let refreshing=false,lastSnapshot='',pollId=null;
+  async function refresh({background=false}={}){
+    if(refreshing)return;
+    if(background){
+      if(document.hidden||root.hidden||!root.isConnected||!contents.isConnected)return;
+      // Never steal input focus or close any expanded parcel details while polling.
+      if(contents.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,button'))return;
+      if(contents.querySelector('details[open],dialog[open]'))return;
+      // Keep an unfinished parcel booking form intact even after the user blurs a field.
+      const draft=contents.querySelector('#parcel-booking-form');
+      if(draft&&[...draft.querySelectorAll('input:not([type=hidden]),textarea')].some(el=>el.value?.trim() && !['checkbox','radio'].includes(el.type)))return;
+    }
+    refreshing=true;
+    try{
+    const incoming=await api('/api/parcel-list');
+    const snapshot=JSON.stringify([incoming.parcels,incoming.settings,incoming.captain?.captain_online,incoming.disputes]);
+    if(background&&snapshot===lastSnapshot)return;
+    if(background&&contents.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,button'))return;
+    lastSnapshot=snapshot;
+    data=incoming;
     if(role==='picker'&&data.captain?.captain_online){
       await api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});
       startHeartbeat();
@@ -186,6 +204,7 @@ function mainPanel(role,root){
       };
       book.addEventListener('input',quote);quote();
     }
+    } finally { refreshing=false; }
   }
   panel.addEventListener('click',async e=>{
     const tabButton=e.target.closest('[data-parcel-tab]');
@@ -280,6 +299,10 @@ function mainPanel(role,root){
     }
   });
   refresh().catch(error=>{notice.textContent=error.message;});
+  if(role==='customer'||role==='picker'){
+    pollId=setInterval(()=>{void refresh({background:true}).catch(()=>{});},15000);
+    window.addEventListener('pagehide',()=>{clearInterval(pollId);stopHeartbeat();stopGps();stopCaptainGps();},{once:true});
+  }
   return {refresh};
 }
 export function mountParcelPanel(root,role){return mainPanel(role,root);}
