@@ -520,3 +520,28 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
   .parcel-tab-panel .parcel-settings-form{grid-template-columns:1fr}
   .parcel-tab-panel #parcel-fare-simulator{grid-template-columns:1fr}
 }
+
+/* Passenger ride booking - self-contained layout, distinct from parcel controls. */
+.ride-workspace{display:grid;gap:14px;min-width:0}
+.ride-workspace>.section-title{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.ride-workspace h2{font-size:1.4rem;margin:0}
+.ride-content{display:grid;gap:14px;min-width:0}
+.ride-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.ride-card{min-width:0;display:flex;flex-direction:column;gap:10px}
+.ride-card h3{font-size:1rem;margin:0;overflow-wrap:anywhere}
+.ride-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.ride-form>label{min-width:0}
+.ride-form input,.ride-form select{min-width:0}
+.ride-form>.ride-gps-row,.ride-form>.ride-quote,.ride-form>.muted,.ride-form>.check,.ride-form>button,.ride-form>.form-error{grid-column:1/-1}
+.ride-gps-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ride-gps-row span{font-size:.9rem;color:var(--soft)}
+.ride-callout{border:1px solid #c4d6e8;border-radius:10px;padding:12px;background:#f2f7fc}
+.ride-disabled-note{padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--soft)}
+.ride-action-row,.ride-admin-tabs{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.ride-action{display:grid;gap:9px;align-items:end;margin-top:6px}
+.ride-card .parcel-codes p{margin:4px 0}
+.ride-card details{padding:9px 0;border-top:1px solid var(--line)}
+.ride-card summary{cursor:pointer;font-weight:600}
+.ride-settings-form{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ride-settings-form>p,.ride-settings-form>button{grid-column:1/-1}
+@media(max-width:750px){.ride-form,.ride-settings-form{grid-template-columns:1fr}}

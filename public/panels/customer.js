@@ -1,6 +1,7 @@
 import { api,action,badge,escape,heading,renderShell,showDate } from "/lib/ui.js";
 import {bookingLink,mountAuth} from "/lib/account.js";
 import {mountParcelPanel} from "/lib/parcel.js";
+import {mountRides} from "/lib/rides.js";
 
 export function showCustomerSignIn(returnTo,title) {
   const customerPage=returnTo==="/customer";
@@ -18,14 +19,16 @@ export async function renderCustomer(){
   }
   const {jobs}=await api("/api/jobs");
   renderShell('<section class="wrap page panel-page"><div class="panel-title"><h1>My bookings</h1><button class="button secondary" id="customer-logout" type="button">Sign out</button></div>'+
-    '<div class="panel-actions">'+action("Book a survey","/survey")+action("Get estimate","/estimate","secondary")+'</div><div class="parcel-switcher"><button type="button" data-customer-tab="parcel" class="button secondary">Small Parcel Service</button><button type="button" data-customer-tab="moving" class="button secondary">Moving Bookings</button></div><p class="form-error" id="customer-notice" role="alert"></p><div id="customer-moving">'+
+    '<div class="panel-actions">'+action("Book a survey","/survey")+action("Get estimate","/estimate","secondary")+'</div><div class="parcel-switcher"><button type="button" data-customer-tab="parcel" class="button secondary">Small Parcel Service</button><button type="button" data-customer-tab="moving" class="button secondary">Moving Bookings</button><button type="button" data-customer-tab="rides" class="button secondary">Passenger Rides</button></div><p class="form-error" id="customer-notice" role="alert"></p><div id="customer-moving">'+
     '<div class="panel-cards">'+jobs.map(j=>'<article class="card job-detail"><div class="section-title"><h2>'+escape(j.pickup)+' to '+escape(j.destination)+'</h2>'+badge(j.status)+'</div><p class="booking-date">'+showDate(j.move_date)+'</p><p class="booking-id">'+escape(j.id)+'</p><div class="panel-actions">'+bookingLink(j.id)+'</div></article>').join("")+
-    (jobs.length?"":'<p class="empty">No bookings yet.</p>')+'</div></div><div id="customer-parcels" hidden></div></section>');
+    (jobs.length?"":'<p class="empty">No bookings yet.</p>')+'</div></div><div id="customer-parcels" hidden></div><div id="customer-rides" hidden></div></section>');
   const moving=document.querySelector('#customer-moving'),parcels=document.querySelector('#customer-parcels');
-  let parcelMounted=false;
+  const rides=document.querySelector('#customer-rides');
+  let parcelMounted=false,ridesMounted=false;
   document.querySelectorAll('[data-customer-tab]').forEach(button=>button.addEventListener('click',()=>{
-    const show=button.dataset.customerTab==='parcel';moving.hidden=show;parcels.hidden=!show;
-    if(show&&!parcelMounted){parcelMounted=true;mountParcelPanel(parcels,'customer');}
+    const selected=button.dataset.customerTab;moving.hidden=selected!=='moving';parcels.hidden=selected!=='parcel';rides.hidden=selected!=='rides';
+    if(selected==='parcel'&&!parcelMounted){parcelMounted=true;mountParcelPanel(parcels,'customer');}
+    if(selected==='rides'&&!ridesMounted){ridesMounted=true;mountRides(rides,'customer');}
   }));
   // Default to parcel booking, while keeping existing moving bookings available.
   document.querySelector('[data-customer-tab="parcel"]')?.click();

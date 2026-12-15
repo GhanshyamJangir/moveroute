@@ -11,6 +11,7 @@ const photoFields=[
 const vehicleTypes=[
   ['bike','Bike'],
   ['auto','Auto'],
+  ['cab','Cab (car / taxi)'],
   ['tuktuk','Tuk Tuk / Loader'],
   ['mini_truck','Mini truck'],
   ['big_truck','Big truck']
