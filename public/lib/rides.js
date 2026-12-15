@@ -113,7 +113,8 @@ function adminSettings(s){
     
     <button class="button primary">Save ride settings</button></form></section>`;
 }
-function captainAvailability(soundArmed,online){return `<section class="card ride-captain-presence"><div class="ride-presence-top"><strong>${online?'Online':'Offline'}</strong><span class="ride-sound-status">${soundArmed?'Sound on':'Sound off'}</span></div><div class="ride-action-row"><button type="button" class="button secondary ride-location-start">Share GPS</button><button type="button" class="button secondary ride-sound-enable">${soundArmed?'Test buzzer':'Enable buzzer'}</button></div></section>`;}
+/* MR_COMPACT_CAPTAIN_2026 */
+function captainAvailability(soundArmed,online){return `<details class="ride-captain-presence"><summary aria-label="Location and sound settings">⚙ Location & sound</summary><div class="ride-presence-top"><span>${online?'Online':'Offline'}</span><span class="ride-sound-status">${soundArmed?'Sound on':'Sound off'}</span></div><div class="ride-action-row"><button type="button" class="button secondary ride-location-start">Share GPS</button><button type="button" class="button secondary ride-sound-enable">${soundArmed?'Test buzzer':'Enable buzzer'}</button></div></details>`;}
 export function mountRides(root,role){
   let data=null,pollTimer=null,gpsWatch=null,busy=false,bookingPending=false,actionPending=false;
   let customerDraft=null;
@@ -121,6 +122,7 @@ export function mountRides(root,role){
   let lastOfferSoundAt=0;
   const buzzer=role==='picker'?makeRideBuzzer():null;
   if(role==='picker')window.addEventListener('moveroute:captain-online-tap',()=>{void buzzer.arm();});
+  if(role==='picker')root.addEventListener('pointerdown',()=>{if(!buzzer?.isArmed())void buzzer?.arm();},{once:true});
   const alertedOffers=new Set();
   let offerBannerId=null;
   let adminTab='requests';
@@ -343,7 +345,7 @@ export function mountRides(root,role){
     if(b.matches('.ride-sound-enable')){
       rememberCaptainPref('buzzer',true);
       const armed=await buzzer?.arm();
-      if(armed){buzzer.ring();notice.textContent='Buzzer ready. Keep this page open for alerts.';}
+      if(armed){buzzer.ring();notice.textContent='';}
       else notice.textContent='Sound blocked. Check phone media volume, and tap Enable buzzer again.';
       const status=view.querySelector('.ride-sound-status');
       if(status)status.textContent=armed?'🔔 Sound on':'🔕 Sound off';
@@ -373,7 +375,7 @@ export function mountRides(root,role){
       rememberCaptainPref('buzzer',true);
       rememberCaptainPref('gps',true);
       const armPromise=buzzer?.arm();
-      try{await api('/api/parcel-presence',{action:'online',online:true});await armPromise;notice.textContent=buzzer?.isArmed()?'Online · Buzzer ready. Share GPS.':'Online. Enable buzzer and share GPS.';await poll();}
+      try{await api('/api/parcel-presence',{action:'online',online:true});await armPromise;notice.textContent=buzzer?.isArmed()?'':'Sound is unavailable. Open Location & sound.';await poll();}
       catch(err){notice.textContent=err.message;}
       return;
     }

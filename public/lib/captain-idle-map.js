@@ -1,3 +1,4 @@
+/* MR_CRISP_MAP_2026 */
 /* Idle Captain map. No paid map key needed for pilot; OSM tile server use is
  * subject to https://operations.osmfoundation.org/policies/tiles/ .
  * This is NOT Google Maps. Open Google Maps for turn-by-turn navigation.
@@ -22,7 +23,7 @@ export function mountCaptainIdleMap(root){
   const workspace=root.querySelector('.ride-workspace');
   if(!workspace)return {update(){},location(){},destroy(){}};
   const panel=document.createElement('section');panel.className='captain-idle-map';panel.hidden=true;
-  panel.innerHTML=`<div class="captain-map-head"><strong>Nearby map</strong><a href="https://www.google.com/maps" target="_blank" rel="noopener">Open Google Maps</a></div>
+  panel.innerHTML=`<div class="captain-map-head"><strong>Nearby map</strong><a href="https://www.google.com/maps" target="_blank" rel="noopener">Google Maps ↗</a></div>
     <div class="captain-map-canvas" aria-label="Map of your approximate current location"></div>
     <p class="captain-map-caption">Loading map…</p>`;
   workspace.insertBefore(panel,workspace.querySelector('.ride-content'));
@@ -35,13 +36,13 @@ export function mountCaptainIdleMap(root){
     try{
       leaflet=await loadLeaflet();
       if(!active||!panel.isConnected)return;
-      map=leaflet.map(canvas,{zoomControl:true,attributionControl:true}).setView([26.9124,75.7873],12);
+      map=leaflet.map(canvas,{zoomControl:true,attributionControl:true}).setView(cacheLocation?[cacheLocation.lat,cacheLocation.lng]:[26.9124,75.7873],cacheLocation?16:13);
       leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
-        attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',maxZoom:18
+        attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',maxZoom:19
       }).addTo(map);
       zoneLayer=leaflet.layerGroup().addTo(map);
       if(cacheLocation)location(cacheLocation.lat,cacheLocation.lng);
-      caption.textContent='Location on · Showing observed pickup demand (last 7 days).';
+      caption.textContent='';
       await loadDemand();
       requestAnimationFrame(()=>map?.invalidateSize());
     }catch{caption.textContent='Map unavailable. Use Open Google Maps.';ready=false;}
@@ -59,11 +60,11 @@ export function mountCaptainIdleMap(root){
       for(const z of zones){
         const ratio=z.rides/peak;
         const color=ratio>=.7?'#db5337':ratio>=.4?'#ec9e30':'#e5c95f';
-        leaflet.circle([z.lat,z.lng],{radius:850,color,weight:2,fillColor:color,fillOpacity:.27})
+        leaflet.circle([z.lat,z.lng],{radius:550,color,weight:2,fillColor:color,fillOpacity:.12})
           .bindPopup(`${z.rides} completed or accepted pickup requests here in the past 7 days`)
           .addTo(zoneLayer);
       }
-      caption.textContent=zones.length?'Colour circles = past 7-day pickups (3+ per area), not a future-demand guarantee.':'No verified high-demand zones yet. Map shows your location.';
+      caption.textContent='';
     }catch{caption.textContent='Demand indicators temporarily unavailable.';}
   }
   function location(lat,lng){
@@ -71,7 +72,7 @@ export function mountCaptainIdleMap(root){
     if(!valid(lat,lng))return;
     cacheLocation={lat,lng};
     if(!map||!leaflet)return;
-    if(!marker){marker=leaflet.circleMarker([lat,lng],{radius:8,color:'#ffffff',weight:3,fillColor:'#176ce0',fillOpacity:1}).addTo(map).bindPopup('Your location');map.setView([lat,lng],13);}
+    if(!marker){marker=leaflet.circleMarker([lat,lng],{radius:8,color:'#ffffff',weight:3,fillColor:'#176ce0',fillOpacity:1}).addTo(map).bindPopup('Your location');map.setView([lat,lng],16);}
     else marker.setLatLng([lat,lng]);
   }
   return {
