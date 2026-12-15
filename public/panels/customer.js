@@ -1,3 +1,4 @@
+import {mountAppExperience} from '/lib/app-experience.js';
 import {api,action,badge,escape,heading,renderShell,showDate} from '/lib/ui.js';
 import {bookingLink,mountAuth} from '/lib/account.js';
 import {mountParcelPanel} from '/lib/parcel.js';
@@ -24,7 +25,7 @@ export async function renderCustomer(){
     return;
   }
   const {jobs}=await api('/api/jobs');
-  const movingCards=jobs.map(j=>'<article class="card job-detail"><div class="section-title"><h2>'+escape(j.pickup)+' to '+escape(j.destination)+'</h2>'+badge(j.status)+'</div><p class="booking-date">'+showDate(j.move_date)+'</p><p class="booking-id">'+escape(j.id)+'</p><div class="panel-actions">'+bookingLink(j.id)+'</div></article>').join('')||'<p class="empty">No moving bookings yet.</p>';
+
 
   renderShell('<section class="wrap page panel-page customer-app"><div class="app-shell">'+
     '<div class="app-header"><div><p class="app-kicker">MoveRoute</p><h1 id="customer-view-title">Book a ride</h1></div></div>'+
@@ -34,8 +35,7 @@ export async function renderCustomer(){
     '<div id="customer-profile" class="app-section" hidden><section class="card customer-profile-card">'+
       '<div class="profile-avatar" aria-hidden="true">'+escape((user.name||'C').trim().charAt(0).toUpperCase())+'</div>'+
       '<h2>'+escape(user.name||'Customer')+'</h2><p class="profile-status">Customer account</p>'+
-      '<div class="profile-actions"><button class="button secondary" id="profile-moves-toggle" type="button">Moving bookings ('+jobs.length+')</button>'+action('New moving survey','/survey','secondary')+action('Get moving estimate','/estimate','secondary')+'</div>'+
-      '<div id="customer-moving" hidden><h3>Moving history</h3><div class="panel-cards">'+movingCards+'</div></div>'+
+      '<div class="profile-actions">'+action('New moving survey','/survey','secondary')+action('Get moving estimate','/estimate','secondary')+'</div>'+ 
       '<button class="button secondary profile-signout" id="customer-logout" type="button">Sign out</button></section></div>'+
     '</div><nav class="customer-bottom-nav" aria-label="Customer navigation">'+
       '<button type="button" data-customer-tab="rides" aria-current="page">'+icons.rides+'<span>Rides</span></button>'+
@@ -55,10 +55,7 @@ export async function renderCustomer(){
     window.scrollTo({top:0,behavior:'instant'});
   }
   document.querySelectorAll('[data-customer-tab]').forEach(button=>button.addEventListener('click',()=>selectTab(button.dataset.customerTab)));
-  document.querySelector('#profile-moves-toggle').addEventListener('click',()=>{
-    const section=document.querySelector('#customer-moving');
-    section.hidden=!section.hidden;
-  });
+  mountAppExperience('customer',views.profile.querySelector('.customer-profile-card'));
   document.querySelector('#customer-logout').addEventListener('click',async event=>{
     const button=event.currentTarget;
     button.disabled=true;

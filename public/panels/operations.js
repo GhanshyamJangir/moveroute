@@ -1,3 +1,4 @@
+import {mountAppExperience} from '/lib/app-experience.js';
 import {steps} from "/rates.js";
 import {mountAuth} from "/lib/account.js";
 import {mountParcelPanel} from "/lib/parcel.js";
@@ -53,6 +54,7 @@ export function renderStaff(role) {
   const ridesRoot=document.querySelector("#staff-rides");
   const captainNav=document.querySelector("#captain-nav");
   const profileRoot=document.querySelector('#captain-profile');
+  let experienceMounted=false;
   const onlineToggle=document.querySelector('#captain-online-toggle');
   let captainOnline=false;
   let presenceTimer=null;
@@ -90,7 +92,7 @@ export function renderStaff(role) {
   const matching=job=>sections[section].filter(job) &&
     (!statusFilter || job.status===statusFilter) && ([job.customer,job.phone,job.pickup,job.destination,job.id].join(" ").toLowerCase().includes(search));
   function rows() {
-    const visible=jobs.filter(matching);
+    const visible=jobs.filter(matching).filter(j=>admin||j.status!==steps[6]);
     const list=document.querySelector("#job-list");
     if(admin && sections[section].name==="Pickers"){
       list.innerHTML=pickers.length?'<div class="table-wrap panel-table"><table role="table" aria-label="Registered pickers"><thead role="rowgroup"><tr role="row"><th scope="col">Picker</th><th scope="col">Service city</th><th scope="col">Vehicle / Aadhaar</th><th scope="col">Documents</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody role="rowgroup">'+
@@ -156,7 +158,8 @@ export function renderStaff(role) {
     const data=await api("/api/jobs");
     jobs=data.jobs;
     pickers=data.pickers||[];
-    if(!admin){document.querySelector('#captain-name').textContent=user.name||'Captain';await syncOnline();}
+    if(!admin){document.querySelector('#captain-name').textContent=user.name||'Captain';await syncOnline();
+      if(!experienceMounted){experienceMounted=true;mountAppExperience('picker',profileRoot);}}
     if(nav)nav.hidden=false;
     if(captainNav)captainNav.hidden=false;
     showJobs();

@@ -689,3 +689,44 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
  .captain-app .ride-payment-form{padding:12px}
 }
 @media(max-width:390px){.captain-app .app-tab{font-size:.79rem}.ride-map-actions .button{font-size:.8rem}}
+
+/* Compact Profile history + reliable foreground customer/Captain event popup. */
+.experience-history{margin:14px 0;min-width:0}
+.experience-history h3{font-size:1.03rem;margin-bottom:10px}
+.experience-history-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.experience-history-tab{min-width:0;padding:10px 4px;border:1px solid var(--line);background:#fff;border-radius:11px;color:var(--ink);font-size:.88rem;font-weight:750}
+.experience-history-tab.selected{background:var(--navy);color:#fff;border-color:var(--navy)}
+.experience-history-tab small{font-size:.71rem;opacity:.75;margin-left:3px}
+.experience-history-list{display:grid;gap:7px}
+.experience-history-item{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 12px;min-width:0}
+.experience-history-row{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.experience-history-row strong{font-size:.86rem;font-weight:700;min-width:0;overflow-wrap:anywhere;line-height:1.38}
+.experience-history-row span{flex:none;color:var(--soft);font-size:.72rem;text-transform:capitalize;border:1px solid var(--line);border-radius:12px;padding:2px 7px;max-width:40%;text-align:center}
+.experience-history-meta{display:flex;justify-content:space-between;gap:10px;margin-top:5px;font-size:.76rem;color:var(--soft)}
+.experience-history-rate{width:100%;margin-top:9px;min-height:39px!important;font-size:.82rem!important}
+.experience-more{width:100%;min-height:40px}
+.experience-empty{padding:14px;color:var(--soft);text-align:center;font-size:.87rem}
+.experience-popup{width:min(430px,calc(100% - 28px));border:0;border-radius:19px;padding:0;max-height:calc(100dvh - 30px);overflow:auto;box-shadow:0 22px 60px rgba(5,27,44,.24);color:var(--ink)}
+.experience-popup::backdrop{background:rgba(13,28,43,.54)}
+.experience-popup-content{display:grid;gap:11px;text-align:center;padding:25px 21px 21px}
+.experience-popup-icon{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:#e3f4ea;color:#137546;margin:0 auto;font-size:25px;font-weight:800}
+.experience-popup-title{font-size:1.3rem;letter-spacing:-.02em}
+.experience-popup-text{color:var(--soft);font-size:.93rem;overflow-wrap:anywhere}
+.experience-popup-extra{display:grid;gap:9px}
+.experience-popup-extra:empty{display:none}
+.experience-popup-close{width:100%;min-height:46px}
+.experience-rating-form{display:grid;gap:12px;text-align:left}
+.experience-rating-stars{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
+.experience-rating-stars label{display:block}
+.experience-rating-stars input{position:absolute;opacity:0;width:1px;height:1px}
+.experience-rating-stars span{display:block;padding:6px 8px;border:1px solid var(--line);border-radius:9px;font-size:.79rem;cursor:pointer}
+.experience-rating-stars input:checked+span{background:#fff2d5;border-color:#d6a14e;font-weight:750}
+.experience-rating-form>button{width:100%}
+.experience-rating-error{color:#af2929;font-size:.83rem}
+.customer-profile-card,.captain-profile{max-width:600px;margin-inline:auto}
+@media(max-width:550px){
+  .experience-popup{border-radius:20px}
+  .experience-popup-content{padding:23px 17px 17px}
+  .experience-history-row span{max-width:37%}
+  .customer-profile-card,.captain-profile{padding:13px!important}
+}

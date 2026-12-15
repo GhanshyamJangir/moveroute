@@ -160,7 +160,8 @@ function mainPanel(role,root){
       await api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});
       startHeartbeat();
     }else if(role==='picker'){stopHeartbeat();}
-    const orders=`<h3>Parcel ${role==='admin'?'orders':'history'} (${data.parcels.length})</h3><div class="parcel-list">${data.parcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No parcel bookings yet.</p>'}</div>`;
+    const activeParcels=role==='admin'?data.parcels:data.parcels.filter(p=>!['delivered','cancelled'].includes(p.status));
+    const orders=`<h3>${role==='admin'?'Parcel orders':'Current parcels'} (${activeParcels.length})</h3><div class="parcel-list">${activeParcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No active parcels</p>'}</div>`;
     contents.innerHTML=role==='admin'
       ?adminView(data)+`<section class="parcel-tab-panel card" data-parcel-panel="orders">${renderNotes(data)}${orders}</section>`
       :renderNotes(data)+(role==='customer'?renderBookingForm(data.settings):'')+(role==='picker'?captainView(data):'')+orders;

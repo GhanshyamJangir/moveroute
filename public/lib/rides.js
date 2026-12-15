@@ -203,7 +203,8 @@ export function mountRides(root,role){
       html+=`<nav class="ride-admin-tabs"><button type="button" class="button ${adminTab==='requests'?'primary':'secondary'}" data-ride-tab="requests">Ride Requests</button><button type="button" class="button ${adminTab==='pricing'?'primary':'secondary'}" data-ride-tab="pricing">Pricing & Dispatch</button></nav>`;
       if(adminTab==='pricing')html+=adminSettings(data.settings);
     }
-    if(role!=='admin'||adminTab==='requests')html+=`<h3>${role==='picker'?'Requests':role==='customer'?'History':'Ride requests'} (${rides.length})</h3><div class="ride-cards">${rides.map(r=>rideCard(r,role)).join('')||'<p class="empty">No rides yet</p>'}</div>`;
+    const shownRides=role==='admin'?rides:rides.filter(r=>activeStatuses.has(r.status));
+    if(role!=='admin'||adminTab==='requests')html+=`<h3>${role==='picker'?'Active requests':role==='customer'?'Current ride':'Ride requests'} (${shownRides.length})</h3><div class="ride-cards">${shownRides.map(r=>rideCard(r,role)).join('')||'<p class="empty">No active rides</p>'}</div>`;
     view.innerHTML=html;
     for(const activeForm of view.querySelectorAll('.ride-action')){
       const message=actionErrors.get(`${activeForm.dataset.id}:${activeForm.dataset.action}`);
