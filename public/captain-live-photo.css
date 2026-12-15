@@ -1,0 +1,10 @@
+.mr-live-dialog{border:0;border-radius:18px;padding:0;max-width:min(92vw,430px);box-shadow:0 15px 50px #0005;color:#162d48}
+.mr-live-dialog::backdrop{background:#071b33aa}
+.mr-live-card{display:grid;gap:14px;padding:22px}
+.mr-live-card h3{margin:0;font-size:1.25rem}
+.mr-live-card p{margin:0;line-height:1.4}
+.mr-live-card input{width:100%;max-width:100%;font-size:16px}
+.mr-live-actions{display:flex;gap:10px}
+.mr-live-actions button{flex:1;padding:12px 8px;border-radius:12px;border:1px solid #bdcbd6;background:white;font-weight:700;color:#142e49}
+.mr-live-actions button:last-child{background:#142e49;color:white}
+.mr-live-actions button:disabled{opacity:.45}
