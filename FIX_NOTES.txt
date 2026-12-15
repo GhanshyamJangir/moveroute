@@ -1,0 +1,27 @@
+MoveRoute - Ride Accept + Incoming Ride Buzzer Fix
+
+Modified files:
+- public/lib/rides.js
+- public/panels/operations.js
+- public/site.css
+
+Changes:
+1. Ride Accept/Decline and other ride actions use the actual submitted form. FormData is never constructed from an outer section.
+2. In-flight action is protected from polling replacing the form.
+3. Captain ride offer polling interval is 5 seconds while the ride section is visible and the browser page is active.
+4. When a fresh ride offer is seen, the Captain gets a highlighted New Ride alert, a 3-tone Web Audio buzzer, and vibration if the phone/browser supports it.
+5. Captain can tap Enable buzzer (or Go Online) to unlock sound, then Test buzzer.
+6. Restores the corrected Admin Approve picker submission handler that an earlier combined UI ZIP could have overwritten.
+
+Important limitations:
+- Browser audio requires an initial tap/gesture and media volume on. Silent mode and browser restrictions may block sound.
+- This browser-based buzzer works only with the Captain page open/active. It cannot deliver alerts when the browser/app is closed or backgrounded.
+- Captain must Go Online and Share GPS for ride matching. Matching also requires an approved account and suitable vehicle.
+- No DB migration or new environment variable is needed.
+- This does not include Android native background notifications or Firebase.
+
+PowerShell deployment commands (run from MoveRoute repository root):
+Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\MoveRoute_Captain_Ride_Buzzer_Accept_Fix.zip" -DestinationPath . -Force
+git add public/lib/rides.js public/panels/operations.js public/site.css
+git commit -m "Fix ride acceptance and add Captain incoming request buzzer"
+git push origin main

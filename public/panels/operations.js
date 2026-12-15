@@ -43,6 +43,7 @@ export function renderStaff(role) {
   renderShell('<section class="wrap page panel-page'+(admin?'':' captain-app')+'">'+
     '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden>'+(admin?'<h1>Dashboard</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button>':'<div class="captain-status-head"><span class="captain-heading">MoveRoute Captain</span><button type="button" class="captain-online-toggle" id="captain-online-toggle" role="switch" aria-checked="false"><span class="captain-online-dot" aria-hidden="true"></span><span class="captain-online-label">Offline</span></button></div>')+'</div>'+
     (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
+    (admin?'':'<section class="captain-earnings-strip" id="captain-earnings-strip" hidden aria-label="Captain earnings"><div><small>Today’s earnings</small><strong id="captain-earnings-total">₹0</strong></div><div><small>Completed</small><strong id="captain-earnings-trips">0 rides</strong></div><button type="button" id="captain-earnings-details" aria-label="Open earnings report">Details ↗</button></section>')+
     '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div>'+
     (admin?'':'<section class="card captain-profile" id="captain-profile" hidden><h2>Profile</h2><p id="captain-name"></p><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+
     (admin?'':'<nav class="captain-bottom-nav" id="captain-nav" aria-label="Captain navigation" hidden>'+
@@ -82,6 +83,29 @@ export function renderStaff(role) {
   const ridesRoot=document.querySelector("#staff-rides");
   const captainNav=document.querySelector("#captain-nav");
   const profileRoot=document.querySelector('#captain-profile');
+  const earningsStrip=document.querySelector('#captain-earnings-strip');
+  const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n);
+  const localDay=date=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+  async function refreshCaptainEarnings(){
+    if(admin||!earningsStrip||earningsStrip.hidden||document.hidden)return;
+    try{
+      const data=await api('/api/ride-list');
+      const today=localDay(new Date());
+      const completed=(data.rides||[]).filter(r=>r.status==='completed'&&r.payment_status==='collected'&&r.updated_at&&localDay(new Date(r.updated_at))===today);
+      const amount=completed.reduce((sum,r)=>sum+Math.max(0,(Number(r.fare)||0)-(Number(r.commission)||0)),0);
+      earningsStrip.querySelector('#captain-earnings-total').textContent=money(amount);
+      earningsStrip.querySelector('#captain-earnings-trips').textContent=completed.length+(completed.length===1?' ride':' rides');
+    }catch{/* Preserve last confirmed result if the network temporarily drops. */}
+  }
+  if(!admin){
+    const earningTimer=setInterval(refreshCaptainEarnings,30000);
+    window.addEventListener('pagehide',()=>clearInterval(earningTimer),{once:true});
+    document.querySelector('#captain-earnings-details')?.addEventListener('click',()=>{
+      const report=document.querySelector('#mr-free-tools .mr-tool-earnings');
+      if(report)report.click();
+      else document.querySelector('[data-captain-tab="profile"]')?.click();
+    });
+  }
   let experienceMounted=false;
   let upiProfile=null;
   const onlineToggle=document.querySelector('#captain-online-toggle');
@@ -162,6 +186,7 @@ export function renderStaff(role) {
   }
   function login() {
     title.hidden=true;
+    if(earningsStrip)earningsStrip.hidden=true;
     if(nav)nav.hidden=true;
     if(captainNav)captainNav.hidden=true;
     parcelRoot.hidden=true;content.hidden=false;
@@ -177,6 +202,7 @@ export function renderStaff(role) {
     panel.classList.remove("panel-auth-page");
     content.classList.remove("panel-auth");
     title.hidden=false;
+    if(earningsStrip){earningsStrip.hidden=user.status!=="active";if(!earningsStrip.hidden)void refreshCaptainEarnings();}
     if(onlineToggle)onlineToggle.hidden=user.status!=="active";
     if(user.status==="pending"){
       if(nav)nav.hidden=true;

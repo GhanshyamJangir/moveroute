@@ -22,6 +22,7 @@ export default function Layout({ children }) {
       {children}
       <noscript>MoveRoute needs JavaScript for bookings, account access and tracking.</noscript>
       <Script src="/site.js" strategy="afterInteractive" type="module" />
+    <script src="/native-bridge.js" defer></script>
     </body>
   </html>;
 }

@@ -1,0 +1,22 @@
+MoveRoute Compact Parcel Admin UI update
+
+Only these modified files are included:
+- public/lib/parcel.js
+- public/site.css
+
+What changed:
+- Removed long vertical Admin parcel management layout.
+- Added compact four metric cards and horizontal tabs: Orders, Pricing, Fare test, Captains, GPS, Disputes.
+- Only one content tab displays at a time.
+- Orders tab is selected by default.
+- Pricing form uses a compact responsive grid.
+- Selected tab remains selected after refresh/saving.
+- No backend, database or booking logic changed.
+
+Deployment (VS Code PowerShell in repo root):
+Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\MoveRoute_Compact_Parcel_Admin_Tabs.zip" -DestinationPath . -Force
+git add public/lib/parcel.js public/site.css
+git commit -m "Make parcel admin dashboard compact with tabs"
+git push origin main
+
+No database migration is needed.

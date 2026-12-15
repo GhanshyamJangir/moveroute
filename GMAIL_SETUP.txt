@@ -1,0 +1,33 @@
+MoveRoute Gmail App Password email update
+
+Changed files:
+  lib/mailer.js
+  package.json
+
+Required Vercel Production Environment Variables:
+  GMAIL_USER = your Gmail address
+  GMAIL_APP_PASSWORD = 16-character Google App Password (not normal login password)
+  NOTIFY_FROM_EMAIL = same as GMAIL_USER
+  PUBLIC_BASE_URL = https://moveroute.vercel.app
+Optional:
+  ADMIN_NOTIFICATION_EMAIL = your inbox for admin notifications
+
+Generate Google App Password:
+1. Enable 2-step verification on your Google Account.
+2. Visit https://myaccount.google.com/apppasswords
+3. Create an App Password for MoveRoute.
+4. Paste the generated value ONLY into Vercel and local .env.local if needed.
+
+Deployment (PowerShell from project root after extracting ZIP):
+  npm install
+  git add lib/mailer.js package.json package-lock.json
+  git commit -m "Use Gmail SMTP for MoveRoute notifications"
+  git push origin main
+
+If there is no package-lock.json, omit it from git add.
+
+Security:
+- Do not commit .env.local, API keys or App Passwords.
+- Gmail may impose rate limits, require account checks, or block unusual automated mail.
+- Gmail SMTP from serverless hosting needs outbound TCP 465; verify email delivery on a real deployment.
+- MoveRoute booking functions continue even if email delivery fails; failures are logged server-side.

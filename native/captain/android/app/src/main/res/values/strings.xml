@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MoveRoute Captain</string>
+    <string name="title_activity_main">MoveRoute Captain</string>
+    <string name="package_name">in.moveroute.captain</string>
+    <string name="custom_url_scheme">in.moveroute.captain</string>
+</resources>

@@ -847,3 +847,11 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
 .captain-app .ride-content>h3{margin:6px 0;font-size:1rem}
 .captain-app .ride-content>.ride-cards{gap:8px}
 @media(max-width:600px){.captain-app .captain-map-canvas{height:calc(100dvh - 270px);min-height:330px;max-height:680px}}
+
+/* Compact Captain dashboard earnings, always near the top of the Rides screen. */
+.captain-earnings-strip{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto;align-items:center;gap:12px;margin:0 0 12px;padding:11px 14px;background:#fff;border:1px solid #dce5ec;border-radius:14px;box-shadow:0 3px 12px #13253b10}
+.captain-earnings-strip>div{display:grid;gap:2px;min-width:0}
+.captain-earnings-strip small{font-size:.72rem;color:#56697b;font-weight:600;line-height:1.3}
+.captain-earnings-strip strong{font-size:1.28rem;line-height:1.2;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums;color:#112c45}
+.captain-earnings-strip button{border:0;background:#eff5f8;border-radius:9px;font-size:.8rem;font-weight:750;min-height:36px;padding:7px 11px;color:#17324b}
+@media(max-width:420px){.captain-earnings-strip{padding:10px;gap:7px}.captain-earnings-strip strong{font-size:1.08rem}.captain-earnings-strip button{padding:6px 8px;font-size:.72rem}}

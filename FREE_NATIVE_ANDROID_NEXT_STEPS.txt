@@ -1,0 +1,93 @@
+MoveRoute — FREE ANDROID + FIREBASE + CAPTAIN GPS NEXT STEP
+============================================================
+Scope: Separate Android scaffold projects and optional Firebase Cloud Messaging / duty GPS integration.
+Does NOT add a paid SDK, change booking/payment/OTP/pricing, or overwrite Customer/Captain UI.
+Requires user's current complete MoveRoute repo and Firebase/Android Studio account setup.
+
+WHAT'S INCLUDED
+- native/customer: Capacitor Android project scaffold, remote HTTPS Customer panel.
+- native/captain: Capacitor Android project scaffold, remote HTTPS Captain panel, open-source background geolocation plugin.
+- app/api/native-device/route.js: signed-in app device-token registration only.
+- db/native-devices.sql + scripts/migrate-native-push.mjs: device-token storage.
+- lib/native-push.js: optional Firebase-admin sender. No Firebase credentials included.
+- public/native-bridge.js: buttons only in native apps' Profile; enable notifications; Captain start/stop duty GPS.
+- scripts/enable-native-notifications.mjs: idempotently inserts the bridge script into current app/layout.js
+  and adds push after existing app notification inserts in lib/app-experience-api.js.
+- scripts/check-native-free.mjs: basic static config checks.
+
+PRECONDITIONS: DO NOT SKIP
+- Previous ride/parcel/payment and app-experience migrations must have been applied successfully.
+- A signed-in, approved Captain for duty GPS. Captain must use existing Go Online separately.
+- Latest project must be in the VS Code folder; these files are a patch, not full project.
+- Never upload .env.local, Firebase SERVICE ACCOUNT JSON, google-services.json, Android keystore,
+  or Aadhaar documents to GitHub/public ZIP.
+
+INSTALL FROM PROJECT ROOT (POWERSHELL)
+Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\MoveRoute_Free_Native_Android_FCM_GPS_Phase1.zip" -DestinationPath . -Force
+node scripts/check-native-free.mjs
+node scripts/enable-native-notifications.mjs
+npm install firebase-admin
+node --env-file-if-exists=.env.local scripts/migrate-native-push.mjs
+npm run build
+
+FIREBASE SETUP — FREE FCM
+1. Firebase Console > Add project; enable Cloud Messaging.
+2. Create two Android apps in the SAME Firebase project:
+      Customer package: in.moveroute.app
+      Captain package:  in.moveroute.captain
+3. Put their respective google-services.json into their native/*/android/app/ folders
+   AFTER `npx cap add android` (not into public/, and DO NOT commit).
+4. Firebase Console > Project settings > Service accounts > Generate private key.
+   Store JSON securely as Vercel env variable FIREBASE_SERVICE_ACCOUNT_JSON (entire JSON string).
+   Do not commit or print it.
+5. Re-deploy the backend after adding Firebase env.
+
+CUSTOMER AND CAPTAIN BUILD SETUP — FREE ANDROID STUDIO
+Install Android Studio 2024.2.1 or newer (bundled Java JDK 21) + Android SDK for Capacitor 7.
+In PowerShell from PROJECT ROOT:
+  cd native/customer
+  npm install
+  npx cap add android
+  npx cap sync android
+  npx cap open android
+  cd ../captain
+  npm install
+  npx cap add android
+  npx cap sync android
+  npx cap open android
+On Android Studio, first run each project in DEBUG on real devices.
+Install correct google-services.json AFTER each android project is generated, then sync/rebuild.
+If app ID/package changes, register the matching Android Firebase app again.
+After real-device verification, Android Studio > Build > Generate Signed Bundle / APK > AAB.
+Keep signing key in secure backup. Play Console account is paid even though tools are free.
+
+TEST SCENARIOS
+- Captain Profile > Enable ride alerts; grant Notifications; confirm success.
+- Customer Profile > Enable ride alerts; grant Notifications; confirm success.
+- Create one test ride: Customer / Captain should receive push from database event actions
+  once FIREBASE_SERVICE_ACCOUNT_JSON is configured and device registration succeeded.
+- Captain Profile > Start duty GPS; grant location; verify persistent system notification.
+- Move to background / lock screen; check actual server-side presence update on second device.
+- Captain Profile > Stop duty GPS on shift end; verify service notification disappears.
+- Repeat on Android 13/14/15/16: background policies and battery restrictions vary.
+- Confirm ride accept, cancel, OTP, payment and ratings continue unchanged.
+
+REMAINING, HONEST LIMITATIONS
+- This is a SOURCE-CODE / CONFIG phase, not a compiled APK or guaranteed working native build.
+- Browser/PWA may not expose Capacitor plugins; native buttons only appear inside Capacitor apps.
+- Background location is opt-in and may be suspended by OS/battery restrictions. No guaranteed 24/7 operation.
+- Google Android's Silent/DND cannot be bypassed by a web app or universally by native alerts.
+- A notification sound for each incoming ride when backgrounded must be validated on real phones;
+  app-specific notification categories/importance and OEM behavior need device checks.
+- Play Store may require background-location prominent disclosure, privacy policy, permission
+  declaration, video evidence, user data deletion, safety/licensing and thorough store review.
+- Maps inside app + road ETA needs a map/route provider and usage-limited billing, not included.
+- Native project uses hosted site (server.url); it needs an internet connection.
+- Firebase projects/service account and user Android phone are essential to complete live push.
+- Do not enable Firebase push in production before staging a test and reviewing notification privacy.
+
+GIT STAGING (after npm install/build and testing)
+  git add native/customer/package.json native/customer/capacitor.config.json native/customer/.gitignore native/customer/www native/captain/package.json native/captain/capacitor.config.json native/captain/.gitignore native/captain/www public/native-bridge.js public/native-app.css app/api/native-device/route.js db/native-devices.sql scripts/migrate-native-push.mjs scripts/enable-native-notifications.mjs scripts/check-native-free.mjs lib/native-push.js lib/app-experience-api.js app/layout.js package.json package-lock.json FREE_NATIVE_ANDROID_NEXT_STEPS.txt
+  git commit -m "Prepare free native apps Firebase notifications and Captain GPS"
+  git push origin main
+Note: native/*/android from cap add should eventually be committed minus secrets; include after Android Studio validation.
