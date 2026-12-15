@@ -4,6 +4,44 @@ const labels={bike:'Bike',auto:'Auto / Tuk Tuk',cab:'Cab'};
 const statuses={searching:'Finding Captain',offered:'Request sent to Captain',accepted:'Captain accepted',arrived:'Captain arrived',in_progress:'Ride in progress',completed:'Ride completed',cancelled:'Cancelled'};
 const activeStatuses=new Set(['searching','offered','accepted','arrived','in_progress']);
 const mapLink=(lat,lng)=>`https://www.openstreetmap.org/?mlat=${encodeURIComponent(lat)}&mlon=${encodeURIComponent(lng)}#map=16/${encodeURIComponent(lat)}/${encodeURIComponent(lng)}`;
+// Audio on mobile browsers can be played only after a user gesture.
+// Keep the sound short and self-contained; never include downloaded audio or third-party services.
+function makeRideBuzzer(){
+  let context=null,armed=false;
+  async function arm(){
+    const Constructor=window.AudioContext||window.webkitAudioContext;
+    if(!Constructor)return false;
+    try{
+      context ||= new Constructor();
+      await context.resume();
+      armed=context.state==='running';
+    }catch{armed=false;}
+    return armed;
+  }
+  function ring(){
+    if(!armed||!context||context.state!=='running')return false;
+    try{
+      const now=context.currentTime;
+      for(let i=0;i<3;i++){
+        const start=now+i*.42;
+        const oscillator=context.createOscillator();
+        const gain=context.createGain();
+        oscillator.type='sine';
+        oscillator.frequency.setValueAtTime(i===1?740:940,start);
+        gain.gain.setValueAtTime(.0001,start);
+        gain.gain.exponentialRampToValueAtTime(.15,start+.025);
+        gain.gain.exponentialRampToValueAtTime(.0001,start+.30);
+        oscillator.connect(gain);gain.connect(context.destination);
+        oscillator.start(start);oscillator.stop(start+.33);
+        oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();};
+      }
+      if(navigator.vibrate)navigator.vibrate([220,130,220,130,220]);
+      return true;
+    }catch{return false;}
+  }
+  function close(){if(context){context.close().catch(()=>{});context=null;}armed=false;}
+  return {arm,ring,close,isArmed:()=>armed};
+}
 
 function findingVisual(label='Finding your Captain…',subtitle=''){
   return `<div class="ride-finding" role="status" aria-live="polite">
@@ -61,10 +99,13 @@ function adminSettings(s){
     
     <button class="button primary">Save ride settings</button></form></section>`;
 }
-function captainAvailability(){return `<section class="card ride-captain-presence"><h3>Ready for rides?</h3><div class="ride-action-row"><button type="button" class="button primary ride-go-online">Go Online</button><button type="button" class="button secondary ride-location-start">Share my GPS</button></div><small>Keep app open for GPS.</small></section>`;}
+function captainAvailability(soundArmed){return `<section class="card ride-captain-presence"><div class="ride-presence-top"><h3>Ride requests</h3><span class="ride-sound-status">${soundArmed?"🔔 Sound on":"🔕 Sound off"}</span></div><div class="ride-action-row"><button type="button" class="button primary ride-go-online">Go Online</button><button type="button" class="button secondary ride-location-start">Share GPS</button><button type="button" class="button secondary ride-sound-enable">${soundArmed?"Test buzzer":"Enable buzzer"}</button></div><small>Keep this page open for ride alerts.</small></section>`;}
 export function mountRides(root,role){
-  let data=null,pollTimer=null,gpsWatch=null,busy=false,bookingPending=false;
+  let data=null,pollTimer=null,gpsWatch=null,busy=false,bookingPending=false,actionPending=false;
   let customerDraft=null;
+  const buzzer=role==='picker'?makeRideBuzzer():null;
+  const alertedOffers=new Set();
+  let offerBannerId=null;
   let adminTab='requests';
   root.innerHTML='<section class="ride-workspace"><div class="section-title"><h2>Rides</h2><button class="button secondary ride-refresh" type="button">Refresh</button></div><div class="ride-message" role="status"></div><div class="ride-content"></div></section>';
   const view=root.querySelector('.ride-content'),notice=root.querySelector('.ride-message');
@@ -89,7 +130,7 @@ export function mountRides(root,role){
 
   const refresh=async()=>{
     // Polling must not replace a booking form while the request is in flight.
-    if(role==='customer'&&bookingPending)return;
+    if((role==='customer'&&bookingPending)||actionPending)return;
     const previous=view.querySelector('#ride-book-form');
     if(role==='customer'&&previous){
       customerDraft=Object.fromEntries(new FormData(previous));
@@ -113,7 +154,24 @@ export function mountRides(root,role){
         }else html+='<p class="ride-callout">Ride in progress</p>';
       }
     }
-    if(role==='picker')html+=captainAvailability();
+    if(role==='picker'){
+      html+=captainAvailability(buzzer.isArmed());
+      const offers=rides.filter(r=>r.status==='offered');
+      if(offers.length){
+        const current=offers[0];
+        html+=`<div class="ride-incoming-offer" role="alert"><span class="ride-incoming-pulse" aria-hidden="true">🔔</span><div><strong>New ride request!</strong><small>${clean(labels[current.vehicle_type])} · ${clean(current.pickup_address)} → ${clean(current.drop_address)}</small></div><button type="button" class="button primary ride-go-to-offer" data-offer-id="${clean(current.id)}">View request</button></div>`;
+      }
+      for(const item of offers){
+        if(!alertedOffers.has(item.id)){
+          alertedOffers.add(item.id);
+          buzzer.ring();
+          offerBannerId=item.id;
+        }
+      }
+      // Limit retained offer IDs so an always-open page does not grow indefinitely.
+      if(alertedOffers.size>80){const old=[...alertedOffers].slice(0,alertedOffers.size-40);old.forEach(id=>alertedOffers.delete(id));}
+      if(!offers.length)offerBannerId=null;
+    }
     if(role==='admin'){
       html+=`<div class="parcel-admin-meta"><div class="card"><strong>${rides.length}</strong><small>Total ride bookings</small></div><div class="card"><strong>${count}</strong><small>Active requests</small></div><div class="card"><strong>${data.onlineCaptains}</strong><small>Captains online</small></div><div class="card"><strong>${rupee(rides.filter(r=>r.status==='completed').reduce((t,r)=>t+Number(r.commission),0))}</strong><small>Recorded commission</small></div></div>`;
       html+=`<nav class="ride-admin-tabs"><button type="button" class="button ${adminTab==='requests'?'primary':'secondary'}" data-ride-tab="requests">Ride Requests</button><button type="button" class="button ${adminTab==='pricing'?'primary':'secondary'}" data-ride-tab="pricing">Pricing & Dispatch</button></nav>`;
@@ -140,19 +198,33 @@ export function mountRides(root,role){
     }
   };
   const poll=async()=>{
-    if(busy||document.hidden||root.hidden||!root.isConnected)return;
+    if(busy||actionPending||document.hidden||root.hidden||!root.isConnected)return;
     busy=true;
     try{if(data?.enabled)await api('/api/ride-dispatch',{});await refresh();}
     catch(error){notice.textContent=error.message;}
     finally{busy=false;}
   };
   const stopGps=()=>{if(gpsWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;};
-  const stop=()=>{if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;stopGps();};
+  const stop=()=>{if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;stopGps();buzzer?.close();};
   window.addEventListener('pagehide',stop,{once:true});
-  pollTimer=setInterval(poll,10000);
+  pollTimer=setInterval(poll,5000);
   root.addEventListener('click',async e=>{
     const b=e.target.closest('button');if(!b)return;
     if(b.matches('.ride-refresh')){customerDraft=null;await poll();return;}
+    if(b.matches('.ride-sound-enable')){
+      const armed=await buzzer?.arm();
+      if(armed){buzzer.ring();notice.textContent='Buzzer ready. Keep this page open for alerts.';}
+      else notice.textContent='Sound blocked. Check phone media volume, and tap Enable buzzer again.';
+      const status=view.querySelector('.ride-sound-status');
+      if(status)status.textContent=armed?'🔔 Sound on':'🔕 Sound off';
+      b.textContent=armed?'Test buzzer':'Enable buzzer';
+      return;
+    }
+    if(b.matches('.ride-go-to-offer')){
+      const target=[...view.querySelectorAll('.ride-card')].find(card=>card.querySelector(`.ride-action[data-id="${b.dataset.offerId}"]`));
+      target?.scrollIntoView({behavior:'smooth',block:'center'});
+      return;
+    }
     if(b.dataset.rideTab){adminTab=b.dataset.rideTab;await refresh();return;}
     if(b.matches('.ride-use-gps')){
       const form=view.querySelector('#ride-book-form');
@@ -167,7 +239,9 @@ export function mountRides(root,role){
       return;
     }
     if(b.matches('.ride-go-online')){
-      try{await api('/api/parcel-presence',{action:'online',online:true});notice.textContent='Online. Turn on GPS.';await poll();}
+      // Arm sound synchronously from this user gesture where possible.
+      const armPromise=buzzer?.arm();
+      try{await api('/api/parcel-presence',{action:'online',online:true});await armPromise;notice.textContent=buzzer?.isArmed()?'Online · Buzzer ready. Share GPS.':'Online. Enable buzzer and share GPS.';await poll();}
       catch(err){notice.textContent=err.message;}
       return;
     }
@@ -194,6 +268,7 @@ export function mountRides(root,role){
   root.addEventListener('submit',e=>{
     const form=e.target;
     if(!(form instanceof HTMLFormElement))return;
+    e.stopPropagation();
     if(form.matches('#ride-book-form')){
       submitForm(e,async values=>{
         const lat=Number(values.pickupLat),lng=Number(values.pickupLng);
@@ -231,8 +306,11 @@ export function mountRides(root,role){
     }
     if(form.matches('.ride-action')){
       submitForm(e,async values=>{
+        actionPending=true;
+        try{
         await api('/api/ride-action',{...values,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined});
-        notice.textContent='Ride updated.';
+        notice.textContent=form.dataset.action==='accept'?'Ride accepted. Go to pickup.':form.dataset.action==='decline'?'Ride declined.':'Ride updated.';
+        } finally {actionPending=false;}
         await refresh();
       });
     }

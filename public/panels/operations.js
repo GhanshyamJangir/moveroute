@@ -157,10 +157,15 @@ export function renderStaff(role) {
   content.addEventListener("submit",e=>{
     const form=e.target;
     if(form.matches(".approve-picker")){
-      handleSubmit(e,async()=>{
-        await api("/api/pickers",{id:form.dataset.id});
-        await refresh();
-      });
+      e.preventDefault();
+      const button=e.submitter||form.querySelector('button[type="submit"]');
+      if(button?.disabled)return;
+      notice.textContent="";
+      if(button)button.disabled=true;
+      api("/api/pickers",{id:form.dataset.id})
+        .then(async()=>{await refresh();notice.textContent="Captain approved successfully.";})
+        .catch(error=>{notice.textContent=error.message;})
+        .finally(()=>{if(button?.isConnected)button.disabled=false;});
       return;
     }
     if(!form.matches(".job-form"))return;
