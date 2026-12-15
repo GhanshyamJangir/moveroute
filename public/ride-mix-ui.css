@@ -1,0 +1,47 @@
+/* MoveRoute: original ride-first UI styling, influenced by familiar ride-app usability patterns. */
+@media (max-width: 900px) {
+  html.mr-ride-mix{--mr-ink:#142b43;--mr-gold:#efb23b;--mr-stroke:#e4e9ec}
+  html.mr-ride-mix body{background:#f6f8fa;overflow-x:hidden}
+  html.mr-ride-mix :is(.customer-app,.captain-app){padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));padding-bottom:calc(88px + env(safe-area-inset-bottom));max-width:100%;min-width:0}
+  html.mr-ride-mix :is(.app-shell,.ride-workspace,.ride-content,#customer-rides,#staff-rides,.parcel-panel){min-width:0;max-width:100%;gap:10px}
+  html.mr-ride-mix :is(.app-header,#staff-title){padding:5px 2px;margin:3px 0 10px;min-height:46px}
+  html.mr-ride-mix :is(.app-header h1,#staff-title h1){font-size:1.17rem;letter-spacing:-.02em;margin:0}
+  html.mr-ride-mix .app-kicker{font-size:.65rem;margin-bottom:1px;letter-spacing:.05em}
+  html.mr-ride-mix :is(.app-tabs,.customer-bottom-nav,.captain-bottom-nav,#captain-nav){position:fixed!important;bottom:0!important;top:auto!important;left:0;right:0;z-index:990!important;margin:0!important;padding:8px 9px calc(9px + env(safe-area-inset-bottom))!important;display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;background:#fff!important;border-top:1px solid var(--mr-stroke);box-shadow:0 -5px 20px #17273a12;max-width:none!important;border-radius:0!important;min-height:64px}
+  html.mr-ride-mix :is(.app-tabs,.customer-bottom-nav,.captain-bottom-nav,#captain-nav) [hidden]{display:none!important}
+  html.mr-ride-mix :is(.app-tabs,.customer-bottom-nav,.captain-bottom-nav,#captain-nav) button{min-height:54px!important;min-width:0!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:5px 2px!important;border:none!important;border-radius:13px!important;box-shadow:none!important;background:transparent!important;color:#667483!important;font-size:.73rem!important;font-weight:700;line-height:1.15;white-space:nowrap}
+  html.mr-ride-mix :is(.app-tabs,.customer-bottom-nav,.captain-bottom-nav,#captain-nav) button[aria-current="page"],html.mr-ride-mix :is(.app-tabs,.customer-bottom-nav,.captain-bottom-nav,#captain-nav) button.is-active{background:#fff4dd!important;color:var(--mr-ink)!important}
+  html.mr-ride-mix .mr-tab-icon{display:block;font-size:1.3rem;font-weight:400;line-height:1.1}
+  html.mr-ride-mix :is(.ride-workspace>.section-title,.parcel-panel>.section-title){margin:0;gap:7px}
+  html.mr-ride-mix .ride-workspace>.section-title h2{font-size:1.05rem}
+  html.mr-ride-mix .ride-workspace>.section-title button{font-size:.8rem;min-height:36px;padding:7px 10px}
+  html.mr-ride-mix :is(.card,.ride-card,.ride-book-panel,.parcel-create,.job-detail){border:1px solid var(--mr-stroke);border-radius:18px;padding:14px;box-shadow:0 3px 10px #102b4010;min-width:0}
+  html.mr-ride-mix .ride-form{grid-template-columns:1fr!important;gap:9px!important}
+  html.mr-ride-mix :is(.ride-form,.parcel-form) label{margin:0;font-size:.85rem;font-weight:650;min-width:0}
+  html.mr-ride-mix :is(.ride-form,.parcel-form) :is(input,select,textarea){min-height:45px;border-radius:12px;padding:10px 12px;width:100%;min-width:0;font-size:1rem}
+  html.mr-ride-mix :is(.ride-form,.parcel-form) button.primary{min-height:49px;border-radius:13px;font-weight:800}
+  html.mr-ride-mix .ride-gps-row{gap:7px}
+  html.mr-ride-mix .ride-gps-row span{font-size:.76rem}
+  html.mr-ride-mix :is(.ride-content,.ride-cards,.panel-cards){gap:9px!important}
+  html.mr-ride-mix .ride-content>h3{font-size:.98rem;margin:4px 0}
+  html.mr-ride-mix .ride-card h3{font-size:.96rem;overflow-wrap:anywhere}
+  html.mr-ride-mix .ride-card .ride-action-row{gap:6px}
+  html.mr-ride-mix .ride-card :is(button,a.button){min-height:40px;border-radius:11px}
+  html.mr-ride-mix .ride-card .ride-action{gap:6px}
+  html.mr-ride-mix :is(.ride-book-panel,.ride-card,.parcel-panel) .muted{font-size:.8rem;line-height:1.35}
+  html.mr-ride-mix .mr-empty-notice{display:none!important}
+  html.mr-ride-mix .mr-quick-places{display:flex;align-items:center;flex-wrap:wrap;gap:8px;grid-column:1/-1;margin:0}
+  html.mr-ride-mix .mr-quick-title{font-size:.7rem;font-weight:700;color:#607081}
+  html.mr-ride-mix .mr-quick-controls{display:flex;gap:6px;flex:1;flex-wrap:wrap}
+  html.mr-ride-mix .mr-quick-controls button{border:1px solid #e2e8ee;border-radius:99px;min-height:32px;background:#fff;padding:6px 12px;font-size:.74rem;font-weight:750;color:var(--mr-ink)}
+  html.mr-ride-mix .mr-quick-controls .mr-save-place{margin-left:auto;color:#8a651c}
+  html.mr-ride-mix .captain-idle-map{margin:0;border:0;overflow:hidden;border-radius:18px}
+  html.mr-ride-mix .captain-map-canvas{min-height:360px;height:min(59dvh,630px)!important;border-radius:18px}
+  html.mr-ride-mix .captain-map-caption{display:none!important}
+  html.mr-ride-mix .captain-app .ride-captain-presence{margin:0}
+  html.mr-ride-mix .captain-app .ride-workspace>.section-title{display:none}
+  html.mr-ride-mix .ride-finding{border-radius:15px}
+  html.mr-ride-mix .ride-callout{border-radius:14px}
+  html.mr-ride-mix :is(.panel-title .app-signout,.app-header .app-signout){font-size:.75rem}
+}
+@media(min-width:901px){html.mr-ride-mix .mr-quick-places{display:flex;align-items:center;gap:12px;grid-column:1/-1}html.mr-ride-mix .mr-quick-controls{display:flex;gap:8px}html.mr-ride-mix .mr-quick-controls button{padding:7px 12px;border:1px solid #dae1e6;border-radius:20px;background:#fff}}

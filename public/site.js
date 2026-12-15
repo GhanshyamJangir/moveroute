@@ -19,3 +19,8 @@ Promise.resolve().then(()=>renderers[page]?.()).catch(error=>{
   renderShell('<section class="wrap page">'+heading("MoveRoute","This page couldn’t load","Please try again shortly.")+'</section>');
   document.querySelector(".page").append(errorText);
 });
+
+/* MR_RIDE_MIX_UI_2026 */
+if (["/customer","/picker"].includes(location.pathname)) {
+  import("/ride-mix-ui.js").catch(error=>console.warn("Ride UI enhancement unavailable",error));
+}
