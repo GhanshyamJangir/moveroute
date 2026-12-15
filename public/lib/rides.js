@@ -1,4 +1,6 @@
 import {api,escape,rupee} from '/lib/ui.js';
+/* MR_CAPTAIN_IDLE_MAP */
+import {mountCaptainIdleMap} from '/lib/captain-idle-map.js';
 const clean=value=>escape(value??'');
 const labels={bike:'Bike',auto:'Auto / Tuk Tuk',cab:'Cab'};
 const statuses={searching:'Finding Captain',offered:'Request sent to Captain',accepted:'Captain accepted',arrived:'Captain arrived',in_progress:'Ride in progress',completed:'Ride completed',cancelled:'Cancelled'};
@@ -118,12 +120,16 @@ export function mountRides(root,role){
   const actionErrors=new Map();
   let lastOfferSoundAt=0;
   const buzzer=role==='picker'?makeRideBuzzer():null;
-  if(role==='picker')window.addEventListener('moveroute:captain-online-tap',()=>buzzer.arm());
+  if(role==='picker')window.addEventListener('moveroute:captain-online-tap',()=>{void buzzer.arm();});
   const alertedOffers=new Set();
   let offerBannerId=null;
   let adminTab='requests';
   root.innerHTML='<section class="ride-workspace"><div class="section-title"><h2>Rides</h2><button class="button secondary ride-refresh" type="button">Refresh</button></div><div class="ride-message" role="status"></div><div class="ride-content"></div></section>';
   const view=root.querySelector('.ride-content'),notice=root.querySelector('.ride-message');
+  const idleMap=role==='picker'?mountCaptainIdleMap(root):null;
+  const captainPrefs=role==='picker'&&(()=>{try{return JSON.parse(localStorage.getItem('mrCaptainPrefsV1')||'{}')}catch{return {}}})();
+  const rememberCaptainPref=(key,value)=>{if(!captainPrefs)return;captainPrefs[key]=value;try{localStorage.setItem('mrCaptainPrefsV1',JSON.stringify(captainPrefs))}catch{}};
+  let gpsStarting=false;
   const upiDialog=role==='picker'?document.createElement('dialog'):null;
   if(upiDialog){
     upiDialog.className='ride-upi-dialog';
@@ -207,6 +213,10 @@ export function mountRides(root,role){
     if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
     data=incoming;
     const rides=data.rides||[];
+    if(role==='picker') {
+      const hasActive=rides.some(r=>['offered','accepted','arrived','in_progress'].includes(r.status));
+      idleMap?.update(!hasActive);
+    }
     const count=rides.filter(r=>activeStatuses.has(r.status)||(r.status==='completed'&&r.payment_status!=='collected')).length;
     let html='';
     if(!data.enabled)html+='<p class="ride-disabled-note">Ride booking is currently unavailable.</p>';
@@ -220,6 +230,7 @@ export function mountRides(root,role){
       }
     }
     if(role==='picker'){
+      if(data.captainOnline&&captainPrefs?.gps!==false&&gpsWatch===null){void startGpsSharing(false);}
       html+=captainAvailability(buzzer.isArmed(),data.captainOnline);
       const offers=rides.filter(r=>r.status==='offered');
       if(offers.length){
@@ -298,14 +309,39 @@ export function mountRides(root,role){
     catch(error){notice.textContent=error.message;}
     finally{busy=false;}
   };
+  function startGpsSharing(manual=true){
+    if(gpsWatch!==null||gpsStarting)return Promise.resolve();
+    if(!navigator.geolocation){if(manual)notice.textContent='GPS not supported.';return Promise.resolve();}
+    gpsStarting=true;
+    if(manual)rememberCaptainPref('gps',true);
+    let last=0;
+    gpsWatch=navigator.geolocation.watchPosition(async pos=>{
+      idleMap?.location(pos.coords.latitude,pos.coords.longitude);
+      if(Date.now()-last<12000)return;last=Date.now();
+      try{await api('/api/parcel-presence',{action:'location',lat:pos.coords.latitude,lng:pos.coords.longitude});}
+      catch(err){notice.textContent=err.message;}
+    },err=>{
+      gpsStarting=false;
+      const msg=err?.code===1?'GPS permission denied. Enable location in phone settings.':'GPS temporarily unavailable.';
+      notice.textContent=msg;
+      stopGps();
+      const gpsButton=view.querySelector('.ride-location-start');if(gpsButton)gpsButton.textContent='Share GPS';
+      // Do not keep prompting on every polling cycle when permission is denied.
+      if(err?.code===1)rememberCaptainPref('gps',false);
+    },{enableHighAccuracy:true,timeout:15000,maximumAge:5000});
+    gpsStarting=false;
+    const gpsButton=view.querySelector('.ride-location-start');if(gpsButton)gpsButton.textContent='Stop GPS';
+    return Promise.resolve();
+  }
   const stopGps=()=>{if(gpsWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;};
-  const stop=()=>{if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;stopGps();buzzer?.close();upiDialog?.remove();};
+  const stop=()=>{if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;stopGps();buzzer?.close();upiDialog?.remove();idleMap?.destroy();};
   window.addEventListener('pagehide',stop,{once:true});
   pollTimer=setInterval(poll,5000);
   root.addEventListener('click',async e=>{
     const b=e.target.closest('button');if(!b)return;
     if(b.matches('.ride-refresh')){customerDraft=null;await poll();return;}
     if(b.matches('.ride-sound-enable')){
+      rememberCaptainPref('buzzer',true);
       const armed=await buzzer?.arm();
       if(armed){buzzer.ring();notice.textContent='Buzzer ready. Keep this page open for alerts.';}
       else notice.textContent='Sound blocked. Check phone media volume, and tap Enable buzzer again.';
@@ -334,21 +370,16 @@ export function mountRides(root,role){
     }
     if(b.matches('.ride-go-online')){
       // Arm sound synchronously from this user gesture where possible.
+      rememberCaptainPref('buzzer',true);
+      rememberCaptainPref('gps',true);
       const armPromise=buzzer?.arm();
       try{await api('/api/parcel-presence',{action:'online',online:true});await armPromise;notice.textContent=buzzer?.isArmed()?'Online · Buzzer ready. Share GPS.':'Online. Enable buzzer and share GPS.';await poll();}
       catch(err){notice.textContent=err.message;}
       return;
     }
     if(b.matches('.ride-location-start')){
-      if(gpsWatch!==null){stopGps();b.textContent='Share my GPS';notice.textContent='GPS sharing stopped.';return;}
-      if(!navigator.geolocation){notice.textContent='GPS not supported.';return;}
-      b.textContent='Stop GPS';
-      let last=0;
-      gpsWatch=navigator.geolocation.watchPosition(async pos=>{
-        if(Date.now()-last<12000)return;last=Date.now();
-        try{await api('/api/parcel-presence',{action:'location',lat:pos.coords.latitude,lng:pos.coords.longitude});notice.textContent='GPS updated '+new Date().toLocaleTimeString('en-IN');}
-        catch(err){notice.textContent=err.message;}
-      },err=>{notice.textContent=err.message;stopGps();b.textContent='Share my GPS';},{enableHighAccuracy:true,timeout:15000,maximumAge:5000});
+      if(gpsWatch!==null){stopGps();rememberCaptainPref('gps',false);b.textContent='Share GPS';notice.textContent='GPS paused.';return;}
+      rememberCaptainPref('gps',true);await startGpsSharing(true);
     }
   });
   root.addEventListener('toggle',async e=>{
