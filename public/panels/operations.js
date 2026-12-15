@@ -39,10 +39,10 @@ function jobActions(job, admin, pickers) {
 export function renderStaff(role) {
   const admin=role==="admin";
   renderShell('<section class="wrap page panel-page'+(admin?'':' captain-app')+'">'+
-    '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden><div>'+(admin?'<h1>Dashboard</h1>':'<p class="app-kicker">MoveRoute Captain</p><h1>Captain app</h1>')+'</div><button class="button secondary app-signout" id="staff-logout" type="button">Sign out</button></div>'+
+    '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden>'+(admin?'<h1>Dashboard</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button>':'<div class="captain-status-head"><span class="captain-heading">MoveRoute Captain</span><button type="button" class="captain-online-toggle" id="captain-online-toggle" role="switch" aria-checked="false"><span class="captain-online-dot" aria-hidden="true"></span><span class="captain-online-label">Offline</span></button></div>')+'</div>'+
     (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
-    (admin?'':'<nav class="app-tabs" id="captain-nav" hidden><button type="button" class="app-tab" data-captain-tab="rides" aria-current="false">Rides</button><button type="button" class="app-tab" data-captain-tab="parcels" aria-current="false">Parcel</button><button type="button" class="app-tab" data-captain-tab="moving" aria-current="false">Moves</button></nav>')+
-    '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div></section>');
+    (admin?'':'<nav class="app-tabs" id="captain-nav" hidden><button type="button" class="app-tab" data-captain-tab="rides" aria-current="false">Rides</button><button type="button" class="app-tab" data-captain-tab="parcels" aria-current="false">Parcel</button><button type="button" class="app-tab" data-captain-tab="moving" aria-current="false">Moves</button><button type="button" class="app-tab" data-captain-tab="profile" aria-current="false">Profile</button></nav>')+
+    '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div>'+(admin?'':'<section class="card captain-profile" id="captain-profile" hidden><h2>Profile</h2><p id="captain-name"></p><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+'</section>');
   const content=document.querySelector("#staff-content");
   const panel=content.closest(".panel-page");
   const notice=document.querySelector("#panel-notice");
@@ -52,11 +52,40 @@ export function renderStaff(role) {
   const parcelRoot=document.querySelector("#staff-parcels");
   const ridesRoot=document.querySelector("#staff-rides");
   const captainNav=document.querySelector("#captain-nav");
+  const profileRoot=document.querySelector('#captain-profile');
+  const onlineToggle=document.querySelector('#captain-online-toggle');
+  let captainOnline=false;
+  let presenceTimer=null;
+  if(!admin){presenceTimer=setInterval(()=>{if(captainOnline&&!document.hidden){api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});}},30000);window.addEventListener('pagehide',()=>clearInterval(presenceTimer),{once:true});}
+  function paintOnline(value){
+    captainOnline=Boolean(value);
+    if(!onlineToggle)return;
+    onlineToggle.setAttribute('aria-checked',String(captainOnline));
+    onlineToggle.querySelector('.captain-online-label').textContent=captainOnline?'Online':'Offline';
+  }
+  async function syncOnline(){
+    if(admin)return;
+    try{const state=await api('/api/ride-list');paintOnline(state.captainOnline);}catch{}
+  }
+  onlineToggle?.addEventListener('click',async()=>{
+    if(onlineToggle.disabled)return;
+    const online=!captainOnline;
+    if(online)window.dispatchEvent(new Event('moveroute:captain-online-tap'));
+    onlineToggle.disabled=true;
+    try{
+      await api('/api/parcel-presence',{action:'online',online});
+      paintOnline(online);
+      notice.textContent=online?'Online':'Offline';
+      if(!online)window.dispatchEvent(new Event('moveroute:captain-offline'));
+    }catch(error){notice.textContent=error.message;}
+    finally{onlineToggle.disabled=false;}
+  });
   let parcelMounted=false,ridesMounted=false;
-  const viewParcel=()=>{content.hidden=true;parcelRoot.hidden=false;ridesRoot.hidden=true;if(!parcelMounted){parcelMounted=true;mountParcelPanel(parcelRoot,role);}};
-  const viewRides=()=>{content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=false;if(!ridesMounted){ridesMounted=true;mountRides(ridesRoot,role);}};
-  const viewMoving=()=>{content.hidden=false;parcelRoot.hidden=true;ridesRoot.hidden=true;};
-  captainNav?.addEventListener("click",e=>{const b=e.target.closest("[data-captain-tab]");if(b){captainNav.querySelectorAll("[data-captain-tab]").forEach(tab=>tab.setAttribute("aria-current",tab===b?"page":"false"));if(b.dataset.captainTab==="parcels")viewParcel();else if(b.dataset.captainTab==="rides")viewRides();else viewMoving();}});
+  const viewParcel=()=>{content.hidden=true;parcelRoot.hidden=false;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;if(!parcelMounted){parcelMounted=true;mountParcelPanel(parcelRoot,role);}};
+  const viewRides=()=>{content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=false;if(profileRoot)profileRoot.hidden=true;if(!ridesMounted){ridesMounted=true;mountRides(ridesRoot,role);}};
+  const viewMoving=()=>{content.hidden=false;parcelRoot.hidden=true;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;};
+  const viewProfile=()=>{content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=false;};
+  captainNav?.addEventListener("click",e=>{const b=e.target.closest("[data-captain-tab]");if(b){captainNav.querySelectorAll("[data-captain-tab]").forEach(tab=>tab.setAttribute("aria-current",tab===b?"page":"false"));if(b.dataset.captainTab==="profile")viewProfile();else if(b.dataset.captainTab==="parcels")viewParcel();else if(b.dataset.captainTab==="rides")viewRides();else viewMoving();}});
   let jobs=[],pickers=[],section=0, search="", statusFilter="", selectedId="";
   const matching=job=>sections[section].filter(job) &&
     (!statusFilter || job.status===statusFilter) && ([job.customer,job.phone,job.pickup,job.destination,job.id].join(" ").toLowerCase().includes(search));
@@ -105,6 +134,7 @@ export function renderStaff(role) {
     if(nav)nav.hidden=true;
     if(captainNav)captainNav.hidden=true;
     parcelRoot.hidden=true;content.hidden=false;
+    if(profileRoot)profileRoot.hidden=true;
     panel.classList.add("panel-auth-page");
     content.classList.add("panel-auth");
     mountAuth(content,role,refresh);
@@ -116,6 +146,7 @@ export function renderStaff(role) {
     panel.classList.remove("panel-auth-page");
     content.classList.remove("panel-auth");
     title.hidden=false;
+    if(onlineToggle)onlineToggle.hidden=user.status!=="active";
     if(user.status==="pending"){
       if(nav)nav.hidden=true;
       content.innerHTML='<article class="card entry-card compact-pending"><h2>Approval pending</h2><p>Your account is under review.</p><button type="button" class="button secondary">Check approval</button></article>';
@@ -125,6 +156,7 @@ export function renderStaff(role) {
     const data=await api("/api/jobs");
     jobs=data.jobs;
     pickers=data.pickers||[];
+    if(!admin){document.querySelector('#captain-name').textContent=user.name||'Captain';await syncOnline();}
     if(nav)nav.hidden=false;
     if(captainNav)captainNav.hidden=false;
     showJobs();

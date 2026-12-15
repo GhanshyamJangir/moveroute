@@ -653,15 +653,39 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
 @media(max-width:480px){.ride-finding{gap:13px;padding:15px}.ride-finding-radar{width:64px;height:64px;flex-basis:64px}.ride-finding-copy strong{font-size:.98rem}}
 @media(prefers-reduced-motion:reduce){.ride-radar-ring,.ride-finding-dots i{animation:none}.ride-radar-ring{width:56px;height:56px;opacity:.3}}
 
-/* Captain incoming ride alert; self-contained, no third-party media */
-.ride-presence-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
-.ride-sound-status{font-size:.78rem;font-weight:700;color:var(--navy);white-space:nowrap}
-.ride-incoming-offer{display:flex;align-items:center;gap:12px;padding:14px;border:2px solid #e8a72e;border-radius:15px;background:#fff8e7;box-shadow:0 8px 25px #9d711f20;position:sticky;top:8px;z-index:6}
-.ride-incoming-offer>div{min-width:0;flex:1;display:grid;gap:4px}
-.ride-incoming-offer strong{font-size:1rem}
-.ride-incoming-offer small{display:block;overflow-wrap:anywhere;line-height:1.4}
-.ride-incoming-pulse{font-size:1.5rem;animation:incomingBell 1s ease-in-out infinite}
-.ride-incoming-offer .button{flex:0 0 auto;min-width:105px}
-@keyframes incomingBell{0%,100%{transform:rotate(0) scale(1)}20%{transform:rotate(-12deg) scale(1.1)}45%{transform:rotate(12deg) scale(1.1)}70%{transform:rotate(-5deg)}}
-@media(max-width:520px){.ride-incoming-offer{flex-wrap:wrap}.ride-incoming-offer .button{width:100%;flex:1 1 100%}.ride-presence-top{flex-wrap:wrap}.ride-captain-presence .ride-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ride-captain-presence .ride-action-row button{width:100%;min-width:0;padding-inline:8px}.ride-captain-presence .ride-sound-enable{grid-column:1/-1}}
-@media(prefers-reduced-motion:reduce){.ride-incoming-pulse{animation:none}}
+/* MoveRoute Captain: compact app-like layout (original brand colors). */
+.captain-app .app-header{display:flex;justify-content:center;align-items:center;margin:0 0 10px;padding:2px 0 6px}
+.captain-status-head{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}
+.captain-heading{font-size:.83rem;letter-spacing:.06em;font-weight:800;color:var(--soft)}
+.captain-online-toggle{min-width:164px;min-height:45px;display:inline-flex;align-items:center;justify-content:center;gap:12px;border:1px solid #d5dee6;border-radius:100px;background:#e9edf1;color:#334155;font-size:1rem;font-weight:800;padding:6px 18px}
+.captain-online-dot{width:26px;height:26px;border-radius:100px;box-shadow:0 2px 6px #1112;background:#94a3b8;border:5px solid white;transition:transform .18s ease}
+.captain-online-toggle[aria-checked=true]{background:#d8f1df;border-color:#74b88e;color:#175c36}
+.captain-online-toggle[aria-checked=true] .captain-online-dot{background:#1a9f58;transform:translateX(4px)}
+.captain-app .app-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0 13px}
+.captain-app .app-tab{min-height:43px;padding:7px 4px;font-size:.88rem;border-radius:12px}
+.captain-app .panel-title{margin-bottom:7px}
+.captain-profile{text-align:center;max-width:580px;margin:8px auto}
+.captain-profile h2{font-size:1.4rem;margin-bottom:12px}
+.captain-profile .button{width:100%;margin-top:20px}
+.captain-app .ride-workspace>.section-title h2{font-size:1.16rem}
+.captain-app .ride-content{gap:10px}
+.captain-app .ride-cards{gap:10px}
+.captain-app .ride-captain-presence{padding:12px}
+.captain-app .ride-captain-presence .ride-presence-top{display:flex;justify-content:space-between}
+.captain-app .ride-captain-presence .ride-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.captain-app .ride-captain-presence button{width:100%;font-size:.86rem;padding:8px}
+.ride-payment-form{display:grid;gap:10px;padding:14px;border:1px solid #dfd4bd;background:#fffaf2;border-radius:14px}
+.ride-payment-amount{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ride-payment-amount strong{font-size:1.4rem;color:var(--ink)}
+.ride-payment-summary{border-radius:10px;padding:9px 12px;background:#e7f4e9;color:#1c6d3c!important}
+.ride-map-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ride-map-actions .button{min-height:39px;font-size:.85rem;flex:1 1 auto}
+@media(max-width:750px){
+ .captain-app{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+ .captain-app .panel-page{padding-inline:0}
+ .captain-app .card{border-radius:15px}
+ .captain-app .ride-card{padding:14px}
+ .captain-app .ride-form{grid-template-columns:1fr}
+ .captain-app .ride-payment-form{padding:12px}
+}
+@media(max-width:390px){.captain-app .app-tab{font-size:.79rem}.ride-map-actions .button{font-size:.8rem}}

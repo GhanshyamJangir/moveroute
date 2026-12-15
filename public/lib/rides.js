@@ -3,7 +3,10 @@ const clean=value=>escape(value??'');
 const labels={bike:'Bike',auto:'Auto / Tuk Tuk',cab:'Cab'};
 const statuses={searching:'Finding Captain',offered:'Request sent to Captain',accepted:'Captain accepted',arrived:'Captain arrived',in_progress:'Ride in progress',completed:'Ride completed',cancelled:'Cancelled'};
 const activeStatuses=new Set(['searching','offered','accepted','arrived','in_progress']);
-const mapLink=(lat,lng)=>`https://www.openstreetmap.org/?mlat=${encodeURIComponent(lat)}&mlon=${encodeURIComponent(lng)}#map=16/${encodeURIComponent(lat)}/${encodeURIComponent(lng)}`;
+const mapLink=(lat,lng)=>`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lat+','+lng)}`;
+const routeLink=(from,to)=>`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}&travelmode=driving`;
+const pickupNavigation=(pickup)=>`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(pickup)}&travelmode=driving&dir_action=navigate`;
+
 // Audio on mobile browsers can be played only after a user gesture.
 // Keep the sound short and self-contained; never include downloaded audio or third-party services.
 function makeRideBuzzer(){
@@ -60,7 +63,7 @@ function customerForm(s){return `<section class="card ride-book-panel"><h3>Book 
    <input type="hidden" name="pickupLat"><input type="hidden" name="pickupLng">
    <label>Distance (km)<input name="distance" type="number" min="0.1" max="100" step="0.1" required placeholder="Enter approximate road km"></label>
    <div class="parcel-quote ride-quote" aria-live="polite">Enter distance</div>
-   <small class="ride-compact-note">Fare estimate uses entered distance. No online payment.</small>
+   <a class="button secondary ride-preview-route" href="https://www.google.com/maps" target="_blank" rel="noopener">Check route in Google Maps</a>
    <label class="check"><input type="checkbox" name="consent" required> I confirm trip details</label>
    <button class="button primary" type="submit">Find my Captain</button><p role="alert" class="form-error"></p>
   </form></section>`;}
@@ -71,7 +74,12 @@ function rideActions(r,role){
   if(role==='picker'&&r.status==='accepted')html+=`<form class="ride-action" data-id="${id}" data-action="arrive"><button class="button primary">I have arrived at pickup</button></form>`;
   if(role==='picker'&&r.status==='arrived')html+=`<form class="ride-action" data-id="${id}" data-action="start"><label>6-digit pickup code<input name="code" type="text" pattern="[0-9]{6}" inputmode="numeric" minlength="6" maxlength="6" placeholder="Enter 6 digits" required autocomplete="one-time-code"></label><p class="ride-code-feedback" role="alert" aria-live="assertive"></p><button class="button primary">Verify & start</button></form>`;
   if(role==='picker'&&['accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="captain_cancel"><label>Cannot complete this ride? Enter a reason<input name="reason" minlength="3" maxlength="300" required></label><button class="button secondary">Cancel and reassign</button></form>`;
-  if(role==='picker'&&r.status==='in_progress')html+=`<form class="ride-action" data-id="${id}" data-action="finish"><button class="button primary">Complete ride</button></form>`;
+  if(role==='picker'&&r.status==='in_progress')html+=`<form class="ride-action ride-payment-form" data-id="${id}" data-action="finish">
+     <div class="ride-payment-amount"><span>Collect fare</span><strong>${rupee(r.fare)}</strong></div>
+     <label>Payment<select name="paymentMethod" required><option value="">Choose method</option><option value="cash">Cash</option><option value="upi">Direct UPI</option></select></label>
+     <label class="check"><input type="checkbox" name="paymentReceived" required> Payment received</label>
+     <button class="button primary" type="submit">Complete ride</button><p class="ride-code-feedback" role="alert"></p>
+   </form>`;
   if(role!=='picker'&&['searching','offered','accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="cancel"><label>Cancellation reason<input name="reason" minlength="3" maxlength="300" required placeholder="Tell us why"></label><p class="muted">${r.cancellation_preview_fee?`Estimated cancellation fee: ${rupee(r.cancellation_preview_fee)} (provisional, no online charge). Admin can review valid reasons.`:'Cancellation is free at this stage.'}</p><button class="button secondary">Cancel ride</button></form>`;
   if(role==='admin'&&r.status==='cancelled'&&r.cancellation_fee_status==='provisional')html+=`<form class="ride-action" data-id="${id}" data-action="waive"><p>Provisional fee: ${rupee(r.cancellation_fee)}</p><button class="button secondary">Waive cancellation fee</button></form>`;
   if(role==='customer'&&r.status==='completed')html+=`<form class="ride-action" data-id="${id}" data-action="rate"><label>Captain rating<select name="rating">${[5,4,3,2,1].map(x=>`<option value="${x}">${x} stars</option>`).join('')}</select></label><label>Comment<input name="comment" maxlength="400"></label><button class="button secondary">Submit rating</button></form>`;
@@ -86,7 +94,10 @@ function rideCard(r,role){
    <p>Captain: ${clean(r.captain_name||'Searching nearby Captains')}</p>
    ${r.captain_vehicle_no?`<p>Vehicle number: ${clean(r.captain_vehicle_no)}</p>`:''}
    ${role==='customer'&&activeStatuses.has(r.status)?`<div class="parcel-codes"><strong>Ride pickup code: ${clean(r.pickup_code)}</strong><p>Share only when Captain arrives.</p></div>`:''}
-   ${role==='customer'&&r.captain_lat!=null&&r.captain_lng!=null?`<a href="${mapLink(r.captain_lat,r.captain_lng)}" target="_blank" rel="noopener">View Captain location</a>`:''}
+   <div class="ride-map-actions"><a class="button secondary" href="${routeLink(r.pickup_address,r.drop_address)}" target="_blank" rel="noopener">Google Maps · Route</a>
+   ${role==='customer'&&r.captain_lat!=null&&r.captain_lng!=null?`<a class="button secondary" href="${mapLink(r.captain_lat,r.captain_lng)}" target="_blank" rel="noopener">Captain location</a>`:''}
+   ${role==='picker'?`<a class="button secondary" href="${['accepted','arrived'].includes(r.status)?pickupNavigation(r.pickup_address):routeLink(r.pickup_address,r.drop_address)}" target="_blank" rel="noopener">${['accepted','arrived'].includes(r.status)?'Navigate to pickup':'Navigate to drop'}</a>`:''}</div>
+   ${r.status==='completed'?`<p class="ride-payment-summary">Payment: <strong>${rupee(r.fare)}</strong> · ${r.payment_status==='collected'?`Received (${r.payment_method==='upi'?'Direct UPI':'Cash'})`:'Not confirmed'}</p>`:''}
    ${rideActions(r,role)}
    <details class="ride-detail" data-ride-id="${clean(r.id)}"><summary>Details & support</summary><div class="ride-detail-content"></div><form class="ride-action" data-id="${clean(r.id)}" data-action="message"><label>Support message<input name="message" maxlength="1000" required></label><button class="button secondary">Send message</button></form></details>
   </article>`;
@@ -99,13 +110,14 @@ function adminSettings(s){
     
     <button class="button primary">Save ride settings</button></form></section>`;
 }
-function captainAvailability(soundArmed){return `<section class="card ride-captain-presence"><div class="ride-presence-top"><h3>Ride requests</h3><span class="ride-sound-status">${soundArmed?"🔔 Sound on":"🔕 Sound off"}</span></div><div class="ride-action-row"><button type="button" class="button primary ride-go-online">Go Online</button><button type="button" class="button secondary ride-location-start">Share GPS</button><button type="button" class="button secondary ride-sound-enable">${soundArmed?"Test buzzer":"Enable buzzer"}</button></div><small>Keep this page open for ride alerts.</small></section>`;}
+function captainAvailability(soundArmed,online){return `<section class="card ride-captain-presence"><div class="ride-presence-top"><strong>${online?'Online':'Offline'}</strong><span class="ride-sound-status">${soundArmed?'Sound on':'Sound off'}</span></div><div class="ride-action-row"><button type="button" class="button secondary ride-location-start">Share GPS</button><button type="button" class="button secondary ride-sound-enable">${soundArmed?'Test buzzer':'Enable buzzer'}</button></div></section>`;}
 export function mountRides(root,role){
   let data=null,pollTimer=null,gpsWatch=null,busy=false,bookingPending=false,actionPending=false;
   let customerDraft=null;
   const actionErrors=new Map();
   let lastOfferSoundAt=0;
   const buzzer=role==='picker'?makeRideBuzzer():null;
+  if(role==='picker')window.addEventListener('moveroute:captain-online-tap',()=>buzzer.arm());
   const alertedOffers=new Set();
   let offerBannerId=null;
   let adminTab='requests';
@@ -166,7 +178,7 @@ export function mountRides(root,role){
       }
     }
     if(role==='picker'){
-      html+=captainAvailability(buzzer.isArmed());
+      html+=captainAvailability(buzzer.isArmed(),data.captainOnline);
       const offers=rides.filter(r=>r.status==='offered');
       if(offers.length){
         const current=offers[0];
@@ -216,11 +228,24 @@ export function mountRides(root,role){
         const d=Number(form.elements.distance.value),type=form.elements.vehicleType.value;
         form.querySelector('.ride-quote').textContent=d>0&&d<=100?`Estimated fare: ${rupee(quote(data.settings,type,d))}`:'Enter distance';
       };
-      form.addEventListener('input',showPrice);showPrice();
+      form.addEventListener('input',()=>{
+        showPrice();
+        const link=form.querySelector('.ride-preview-route');
+        if(link){
+          const from=form.elements.pickup.value.trim(),to=form.elements.drop.value.trim();
+          link.href=from&&to?routeLink(from,to):'https://www.google.com/maps';
+        }
+      });
+      form.dispatchEvent(new Event('input',{bubbles:false}));
     }
   };
+  let lastHeartbeat=0;
   const poll=async()=>{
     if(busy||actionPending||document.hidden||root.hidden||!root.isConnected)return;
+    if(role==='picker'&&data?.captainOnline&&Date.now()-lastHeartbeat>30000){
+      lastHeartbeat=Date.now();
+      await api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});
+    }
     busy=true;
     try{if(data?.enabled)await api('/api/ride-dispatch',{});await refresh();}
     catch(error){notice.textContent=error.message;}
@@ -330,7 +355,7 @@ export function mountRides(root,role){
       submitForm(e,async values=>{
         actionPending=true;
         try{
-        await api('/api/ride-action',{...values,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined});
+        await api('/api/ride-action',{...values,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined,paymentReceived:form.dataset.action==='finish'&&form.elements.paymentReceived?.checked===true});
         actionErrors.delete(`${form.dataset.id}:${form.dataset.action}`);
         notice.textContent=form.dataset.action==='accept'?'Ride accepted. Go to pickup.':form.dataset.action==='decline'?'Ride declined.':'Ride updated.';
         } finally {actionPending=false;}

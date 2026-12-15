@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS rides (
   fare INTEGER NOT NULL CHECK(fare > 0),
   commission INTEGER NOT NULL CHECK(commission >= 0),
   status TEXT NOT NULL CHECK(status IN ('searching','offered','accepted','arrived','in_progress','completed','cancelled')),
+  payment_method TEXT CHECK(payment_method IN ('cash','upi')),
+  payment_status TEXT NOT NULL DEFAULT 'pending' CHECK(payment_status IN ('pending','collected')),
+  paid_at TIMESTAMPTZ,
   pickup_code_encrypted TEXT NOT NULL,
   code_attempts INTEGER NOT NULL DEFAULT 0,
   offer_expires_at TIMESTAMPTZ,
@@ -98,3 +101,8 @@ ALTER TABLE rides ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ;
 ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancellation_fee INTEGER NOT NULL DEFAULT 0 CHECK (cancellation_fee BETWEEN 0 AND 100);
 ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancellation_fee_status TEXT NOT NULL DEFAULT 'none' CHECK (cancellation_fee_status IN ('none','provisional','waived'));
 -- Intentionally preserve any existing custom included_km value. Admin can set it to 3 in Pricing.
+
+-- Cash/direct UPI record (Captain confirmation, not a payment gateway).
+ALTER TABLE rides ADD COLUMN IF NOT EXISTS payment_method TEXT;
+ALTER TABLE rides ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'pending';
+ALTER TABLE rides ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
