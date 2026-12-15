@@ -38,10 +38,10 @@ function jobActions(job, admin, pickers) {
 }
 export function renderStaff(role) {
   const admin=role==="admin";
-  renderShell('<section class="wrap page panel-page">'+
-    '<div class="panel-title" id="staff-title" hidden><h1>'+(admin?"Dashboard":"Assigned moves")+'</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button></div>'+
+  renderShell('<section class="wrap page panel-page'+(admin?'':' captain-app')+'">'+
+    '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden><div>'+(admin?'<h1>Dashboard</h1>':'<p class="app-kicker">MoveRoute Captain</p><h1>Captain app</h1>')+'</div><button class="button secondary app-signout" id="staff-logout" type="button">Sign out</button></div>'+
     (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
-    (admin?'':'<nav class="panel-nav" id="captain-nav" hidden><button type="button" data-captain-tab="moving">Moving jobs</button><button type="button" data-captain-tab="parcels">Small parcels</button><button type="button" data-captain-tab="rides">Passenger Rides</button></nav>')+
+    (admin?'':'<nav class="app-tabs" id="captain-nav" hidden><button type="button" class="app-tab" data-captain-tab="rides" aria-current="false">Rides</button><button type="button" class="app-tab" data-captain-tab="parcels" aria-current="false">Parcel</button><button type="button" class="app-tab" data-captain-tab="moving" aria-current="false">Moves</button></nav>')+
     '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div></section>');
   const content=document.querySelector("#staff-content");
   const panel=content.closest(".panel-page");
@@ -56,7 +56,7 @@ export function renderStaff(role) {
   const viewParcel=()=>{content.hidden=true;parcelRoot.hidden=false;ridesRoot.hidden=true;if(!parcelMounted){parcelMounted=true;mountParcelPanel(parcelRoot,role);}};
   const viewRides=()=>{content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=false;if(!ridesMounted){ridesMounted=true;mountRides(ridesRoot,role);}};
   const viewMoving=()=>{content.hidden=false;parcelRoot.hidden=true;ridesRoot.hidden=true;};
-  captainNav?.addEventListener("click",e=>{const b=e.target.closest("[data-captain-tab]");if(b){if(b.dataset.captainTab==="parcels")viewParcel();else if(b.dataset.captainTab==="rides")viewRides();else viewMoving();}});
+  captainNav?.addEventListener("click",e=>{const b=e.target.closest("[data-captain-tab]");if(b){captainNav.querySelectorAll("[data-captain-tab]").forEach(tab=>tab.setAttribute("aria-current",tab===b?"page":"false"));if(b.dataset.captainTab==="parcels")viewParcel();else if(b.dataset.captainTab==="rides")viewRides();else viewMoving();}});
   let jobs=[],pickers=[],section=0, search="", statusFilter="", selectedId="";
   const matching=job=>sections[section].filter(job) &&
     (!statusFilter || job.status===statusFilter) && ([job.customer,job.phone,job.pickup,job.destination,job.id].join(" ").toLowerCase().includes(search));
@@ -90,7 +90,7 @@ export function renderStaff(role) {
       ["Active moves",jobs.filter(j=>steps.indexOf(j.status)>=3 && j.status!==steps[6]).length]
     ];
     content.innerHTML=(admin?'<div class="metrics">'+metrics.map(([name,value])=>'<article class="card"><strong>'+value+'</strong><span>'+name+'</span></article>').join("")+'</div><div class="filters"><label>Search<input type="search" id="job-search" placeholder="Name, route or booking ID"></label><label>Status<select id="job-filter"><option value="">All statuses</option>'+options(steps,statusFilter)+'</select></label><button class="button secondary" id="refresh-jobs" type="button">Refresh</button></div>':
-      '<div class="picker-banner"><span>'+jobs.length+' '+(jobs.length===1?'move':'moves')+'</span><button class="button secondary" id="refresh-jobs" type="button">Refresh</button></div>')+'<div id="job-list"></div>';
+      '<div class="picker-banner"><span>'+jobs.length+' '+(jobs.length===1?'move':'moves')+'</span><button class="button secondary" id="refresh-jobs" type="button">Refresh</button></div>')+'<div id="job-list" class="captain-list"></div>';
     if(admin){
       const box=document.querySelector("#job-search");
       box.value=search;
@@ -118,30 +118,8 @@ export function renderStaff(role) {
     title.hidden=false;
     if(user.status==="pending"){
       if(nav)nav.hidden=true;
-      if(captainNav)captainNav.hidden=true;
-      parcelRoot.hidden=true;
-      ridesRoot.hidden=true;
-      content.hidden=false;
-      content.innerHTML='<article class="card entry-card"><h2>Approval pending</h2><p>Your Captain registration is awaiting Admin approval. Please ask Admin to approve your documents, then press Check approval.</p><button type="button" class="button secondary" id="check-captain-approval">Check approval</button><p class="approval-check-message" role="status"></p></article>';
-      content.querySelector("#check-captain-approval").addEventListener("click",async event=>{
-        const button=event.currentTarget;
-        const message=content.querySelector(".approval-check-message");
-        button.disabled=true;
-        message.textContent="Checking approval...";
-        try{
-          const result=await api("/api/session");
-          if(result.user?.role!==role){message.textContent="Your session has ended. Please sign in again.";return;}
-          if(result.user.status==="pending"){
-            message.textContent="Still pending. Admin has not approved this Captain account yet.";
-          }else if(result.user.status==="active"){
-            message.textContent="Approved! Opening your Captain dashboard...";
-            await refresh();
-          }else{
-            message.textContent="Account is not active. Contact Admin.";
-          }
-        }catch(error){message.textContent=error.message;}
-        finally{button.disabled=false;}
-      });
+      content.innerHTML='<article class="card entry-card compact-pending"><h2>Approval pending</h2><p>Your account is under review.</p><button type="button" class="button secondary">Check approval</button></article>';
+      content.querySelector("button").addEventListener("click",()=>refresh().catch(error=>{notice.textContent=error.message;}));
       return;
     }
     const data=await api("/api/jobs");
@@ -152,6 +130,7 @@ export function renderStaff(role) {
     showJobs();
     if(admin&&section===6)viewParcel();
     if(admin&&section===7)viewRides();
+    if(!admin){captainNav.querySelector('[data-captain-tab="rides"]')?.click();}
   }
   logout.addEventListener("click",async()=>{
     logout.disabled=true;
@@ -178,18 +157,10 @@ export function renderStaff(role) {
   content.addEventListener("submit",e=>{
     const form=e.target;
     if(form.matches(".approve-picker")){
-      e.preventDefault();
-      const button=e.submitter||form.querySelector('button[type="submit"]');
-      if(button?.disabled)return;
-      notice.textContent="";
-      if(button)button.disabled=true;
-      api("/api/pickers",{id:form.dataset.id})
-        .then(async()=>{
-          await refresh();
-          notice.textContent="Captain approved successfully. Captain can now tap Check approval in their panel.";
-        })
-        .catch(error=>{notice.textContent=error.message;})
-        .finally(()=>{if(button?.isConnected)button.disabled=false;});
+      handleSubmit(e,async()=>{
+        await api("/api/pickers",{id:form.dataset.id});
+        await refresh();
+      });
       return;
     }
     if(!form.matches(".job-form"))return;

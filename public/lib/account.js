@@ -16,27 +16,28 @@ const vehicleTypes=[
   ['mini_truck','Mini truck'],
   ['big_truck','Big truck']
 ];
-const imagePicker=([name,label])=>`<div class="picker-image-field"><label for="picker-${name}">${label} (required)</label><div class="picker-image-actions"><input id="picker-${name}" name="${name}" type="file" accept="image/jpeg,image/png,image/webp" required aria-label="Upload ${label}"><button type="button" class="button secondary take-photo" data-camera="${name}">Take photo with camera</button></div><small class="picker-file-status" data-file-status="${name}">Choose an image or take a new photo. Maximum 1 MB.</small></div>`;
-const vehiclePicker=()=>`<label>Vehicle type<select name="vehicleType" required>${vehicleTypes.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label><fieldset class="vehicle-entry"><legend>Vehicle number (required)</legend><div class="vehicle-parts"><input aria-label="State letters" name="vehicleState" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="RJ" required><input aria-label="District digits" name="vehicleDistrict" maxlength="2" minlength="2" pattern="[0-9]{2}" inputmode="numeric" placeholder="14" required><input aria-label="Series letters" name="vehicleSeries" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="AB" required><input aria-label="Last four digits" name="vehicleDigits" maxlength="4" minlength="4" pattern="[0-9]{4}" inputmode="numeric" placeholder="1234" required></div><input type="hidden" name="vehicleNo"><small>Format: RJ14AB1234</small></fieldset>`;
+const imagePicker=([name,label])=>`<div class="picker-image-field"><label for="picker-${name}">${label}</label><div class="picker-image-actions"><input id="picker-${name}" name="${name}" type="file" accept="image/jpeg,image/png,image/webp" required aria-label="Upload ${label}"><button type="button" class="button secondary take-photo" data-camera="${name}">Use camera</button></div><small class="picker-file-status" data-file-status="${name}">Max 1 MB</small></div>`;
+const vehiclePicker=()=>`<label>Vehicle type<select name="vehicleType" required>${vehicleTypes.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label><fieldset class="vehicle-entry"><legend>Vehicle number</legend><div class="vehicle-parts"><input aria-label="State letters" name="vehicleState" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="RJ" required><input aria-label="District digits" name="vehicleDistrict" maxlength="2" minlength="2" pattern="[0-9]{2}" inputmode="numeric" placeholder="14" required><input aria-label="Series letters" name="vehicleSeries" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="AB" required><input aria-label="Last four digits" name="vehicleDigits" maxlength="4" minlength="4" pattern="[0-9]{4}" inputmode="numeric" placeholder="1234" required></div><input type="hidden" name="vehicleNo"></fieldset>`;
 
 const mobileDigits=value=>value.trimStart().replace(/^\+91/,"").replace(/\D/g,"");
 
 export function mountAuth(container,role,onSuccess) {
+  const roleLabel=role==='picker'?'Captain':role==='customer'?'Customer':'Admin';
   function draw(register) {
-    container.innerHTML='<form class="card entry-card auth-card">'+ (register?'<h2>Create account</h2>':role==='admin'?'<h2>Admin sign in</h2>':'')+
+    container.innerHTML='<form class="card entry-card auth-card rapid-auth">'+ (register?'<h2>'+(role==='picker'?'Captain sign up':'Create account')+'</h2>':role==='admin'?'<h2>Admin sign in</h2>':'<h2>'+roleLabel+' sign in</h2>')+
       (register?input("name","Full name",'minlength="2" maxlength="80" autocomplete="name" required'):"")+
       input("phone","Mobile number",'type="tel" inputmode="numeric" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number" placeholder="10-digit mobile number" autocomplete="'+(register?"tel-national":"username")+'" required')+
       (register?input("email","Email for notifications",'type="email" maxlength="254" autocapitalize="none" autocomplete="email" required'):"")+
-      (register&&role==="picker"?input("city","Service city",'minlength="2" maxlength="75" required')+
+      (register&&role==="picker"?input("city","City",'minlength="2" maxlength="75" required')+
         vehiclePicker()+
-        input("aadhaarNo","Aadhaar number",'type="text" inputmode="numeric" minlength="12" maxlength="12" pattern="[0-9]{12}" autocomplete="off" placeholder="12-digit Aadhaar number" required')+
+        input("aadhaarNo","Aadhaar no.",'type="text" inputmode="numeric" minlength="12" maxlength="12" pattern="[0-9]{12}" autocomplete="off" placeholder="12-digit Aadhaar number" required')+
         photoFields.map(imagePicker).join(""):"")+
       input("password","Password",'type="password" minlength="10" maxlength="128" autocomplete="'+(register?"new-password":"current-password")+'" required')+
-      (register?'<p class="auth-hint">Use at least 10 characters.'+(role==="picker"?' Approval is required. Vehicle type will be visible to Admin for assignment.':'')+'</p>':"")+
+      (register?'<p class="auth-hint">'+(role==="picker"?'All fields are required.':'Use at least 10 characters.')+'</p>':"")+
       '<p class="form-error" role="alert"></p><button class="button primary" type="submit">'+(register?"Register":"Sign in")+'</button>'+
       (role==="admin"?"":'<p class="auth-toggle"><button class="text-link" type="button">'+(register?"Back to sign in":"Create an account")+'</button></p>')+'</form>';
     if(register&&role==="picker"){
-      container.insertAdjacentHTML("beforeend",'<dialog class="picker-camera-dialog" aria-label="Take document photo"><div class="picker-camera-content"><h3>Take a photo</h3><video autoplay playsinline muted></video><p>Keep the image straight and clearly visible. Preview is not mirrored.</p><div class="picker-camera-controls"><button class="button primary snap-photo" type="button">Capture</button><button class="button secondary close-camera" type="button">Cancel</button></div><p class="camera-error" role="alert"></p></div></dialog>');
+      container.insertAdjacentHTML("beforeend",'<dialog class="picker-camera-dialog" aria-label="Take document photo"><div class="picker-camera-content"><h3>Take photo</h3><video autoplay playsinline muted></video><div class="picker-camera-controls"><button class="button primary snap-photo" type="button">Capture</button><button class="button secondary close-camera" type="button">Cancel</button></div><p class="camera-error" role="alert"></p></div></dialog>');
     }
     const form=container.querySelector("form");
     const mobile=form.elements.phone;

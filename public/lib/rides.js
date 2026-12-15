@@ -56,10 +56,19 @@ function adminSettings(s){
 function captainAvailability(){return `<section class="card ride-captain-presence"><h3>Before accepting rides</h3><p>Go online, then enable GPS. Without recent GPS the system cannot find you for ride requests.</p><div class="ride-action-row"><button type="button" class="button primary ride-go-online">Go Online</button><button type="button" class="button secondary ride-location-start">Share my GPS</button></div><p class="muted">Keep this page open. Background location is not supported by this web version.</p></section>`;}
 export function mountRides(root,role){
   let data=null,pollTimer=null,gpsWatch=null,busy=false;
+  let customerDraft=null;
   let adminTab='requests';
   root.innerHTML='<section class="ride-workspace"><div class="section-title"><h2>Passenger Rides</h2><button class="button secondary ride-refresh" type="button">Refresh</button></div><p class="ride-message" role="status"></p><div class="ride-content"></div></section>';
   const view=root.querySelector('.ride-content'),notice=root.querySelector('.ride-message');
   const refresh=async()=>{
+    // Periodic polling must not destroy an input while the customer is typing.
+    const previous=view.querySelector('#ride-book-form');
+    if(role==='customer'&&previous){
+      customerDraft=Object.fromEntries(new FormData(previous));
+      customerDraft.consent=previous.elements.consent.checked;
+      customerDraft.gpsStatus=previous.querySelector('#ride-gps-status')?.textContent||'';
+      if(previous.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,.ride-use-gps'))return;
+    }
     data=await api('/api/ride-list');
     const rides=data.rides||[];
     const count=rides.filter(r=>activeStatuses.has(r.status)).length;
@@ -79,6 +88,15 @@ export function mountRides(root,role){
     view.innerHTML=html;
     const form=view.querySelector('#ride-book-form');
     if(form){
+      if(role==='customer'&&customerDraft){
+        for(const [name,value] of Object.entries(customerDraft)){
+          const field=form.elements.namedItem(name);
+          if(!field||name==='gpsStatus')continue;
+          if(field.type==='checkbox')field.checked=Boolean(value);
+          else field.value=String(value??'');
+        }
+        if(customerDraft.gpsStatus)form.querySelector('#ride-gps-status').textContent=customerDraft.gpsStatus;
+      }
       const showPrice=()=>{
         const d=Number(form.elements.distance.value),type=form.elements.vehicleType.value;
         form.querySelector('.ride-quote').textContent=d>0&&d<=100?`Estimated fare: ${rupee(quote(data.settings,type,d))}`:'Enter estimated distance to see the fare.';
@@ -99,7 +117,7 @@ export function mountRides(root,role){
   pollTimer=setInterval(poll,10000);
   root.addEventListener('click',async e=>{
     const b=e.target.closest('button');if(!b)return;
-    if(b.matches('.ride-refresh')){await poll();return;}
+    if(b.matches('.ride-refresh')){customerDraft=null;await poll();return;}
     if(b.dataset.rideTab){adminTab=b.dataset.rideTab;await refresh();return;}
     if(b.matches('.ride-use-gps')){
       const form=view.querySelector('#ride-book-form');
@@ -143,6 +161,8 @@ export function mountRides(root,role){
     if(form.matches('#ride-book-form')){
       handleSubmit(e,async values=>{
         await api('/api/ride-book',{...values,consent:form.elements.consent.checked});
+        customerDraft=null;
+        if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
         notice.textContent='Ride requested. The nearest eligible Captain is being contacted.';
         await poll();
       });return;

@@ -545,3 +545,89 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
 .ride-settings-form{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ride-settings-form>p,.ride-settings-form>button{grid-column:1/-1}
 @media(max-width:750px){.ride-form,.ride-settings-form{grid-template-columns:1fr}}
+
+
+/* Compact ride-app style for customer and captain panels */
+.customer-app .app-shell,.captain-app{max-width:780px;margin-inline:auto}
+.app-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.app-kicker{font-size:.76rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--amber-dark);margin-bottom:4px}
+.app-header h1{font-size:clamp(1.6rem,5vw,2.2rem);line-height:1.1}
+.app-signout{min-width:92px}
+.app-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 14px}
+.app-tab{min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--white);font-weight:800;color:var(--ink)}
+.app-tab[aria-current=page]{background:var(--navy);border-color:var(--navy);color:#fff;box-shadow:0 6px 14px rgba(20,43,67,.16)}
+.app-section{display:grid;gap:12px}
+.app-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.customer-app .panel-cards,.captain-app .panel-cards{grid-template-columns:1fr;gap:10px}
+.customer-app .job-detail,.captain-app .job-detail{border-radius:16px;padding:16px 16px 14px;box-shadow:0 8px 18px rgba(20,43,67,.07)}
+.customer-app .job-detail .section-title,.captain-app .job-detail .section-title{align-items:flex-start}
+.customer-app .job-detail h2,.captain-app .job-detail h2{font-size:1.06rem}
+.customer-app .badge,.captain-app .badge{font-size:.8rem}
+.captain-app .picker-banner{padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:12px}
+.captain-app #staff-content>.card,.captain-app #staff-content>.panel-cards{margin-top:0}
+.compact-pending{text-align:center}
+.compact-pending p{margin-top:6px}
+.rapid-auth{border-radius:18px;box-shadow:0 14px 28px rgba(20,43,67,.08)}
+.rapid-auth h2{margin-bottom:12px!important}
+.rapid-auth .auth-hint{font-size:.8rem;color:var(--soft)}
+.rapid-auth .button.primary{border-radius:12px;font-size:1rem}
+.rapid-auth .text-link{font-weight:700}
+.customer-app .entry-card,.captain-app .entry-card{max-width:440px}
+@media(max-width:750px){
+  .app-header{align-items:flex-start;flex-wrap:wrap}
+  .app-signout{width:100%}
+  .app-tabs{position:sticky;top:8px;z-index:3;background:#f5f7fa;padding-top:4px}
+  .app-actions{grid-template-columns:1fr}
+  .customer-app .job-detail,.captain-app .job-detail{padding:14px}
+  .captain-app .picker-banner{display:grid;grid-template-columns:1fr;gap:8px}
+  .vehicle-parts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .picker-image-actions{display:grid;grid-template-columns:1fr}
+  .picker-image-actions input,.picker-image-actions button{width:100%}
+}
+@media(max-width:430px){
+  .app-tab{font-size:.88rem;padding-inline:6px}
+  .panel-page .auth-card{padding:16px}
+}
+
+/* Mobile customer experience: fixed bottom navigation, separate ride/parcel/profile pages. */
+.customer-app{padding-bottom:100px!important}
+.customer-app .app-shell{width:min(100%,780px);margin-inline:auto;min-width:0}
+.customer-app .app-header{margin-bottom:12px}
+.customer-app .app-section{min-width:0;max-width:100%}
+.customer-app .app-section>*,.customer-app .ride-workspace,.customer-app .ride-content,.customer-app .parcel-panel{min-width:0;max-width:100%}
+.customer-app .ride-book-panel,.customer-app .parcel-create{width:100%;max-width:none}
+.customer-app .ride-book-panel h3,.customer-app .parcel-create h2{font-size:1.18rem}
+.customer-app .ride-form,.customer-app .parcel-form{min-width:0}
+.customer-app label,.customer-app input,.customer-app select{max-width:100%;min-width:0}
+.customer-app input:not([type=checkbox]),.customer-app select{font-size:16px}
+.customer-app .ride-form input[name=pickup],.customer-app .ride-form input[name=drop],
+.customer-app .parcel-form input[name=pickup],.customer-app .parcel-form input[name=drop]{touch-action:manipulation;pointer-events:auto;user-select:text;-webkit-user-select:text}
+.customer-app .ride-book-panel>.muted,.customer-app .parcel-create>.muted{font-size:.86rem}
+.customer-app .ride-cards,.customer-app .parcel-list{grid-template-columns:minmax(0,1fr);min-width:0}
+.customer-bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:50;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:4px;padding:9px max(12px,env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:#fff;border-top:1px solid #e2e5ea;box-shadow:0 -8px 24px rgba(20,43,67,.08)}
+.customer-bottom-nav button{min-height:55px;border:0;border-radius:12px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#617087;font:700 12px Inter,system-ui,sans-serif;cursor:pointer}
+.customer-bottom-nav button[aria-current=page]{background:#fff2d9;color:#122f4b}
+.customer-bottom-nav svg{width:23px;height:23px;flex:none}
+.customer-profile-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:24px 18px}
+.customer-profile-card h2{font-size:1.3rem}
+.customer-profile-card .profile-status{margin-top:0;color:#68798a}
+.profile-avatar{width:64px;height:64px;display:grid;place-items:center;border-radius:50%;background:#142b43;color:#fff;font-size:1.7rem;font-weight:800}
+.profile-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;width:100%;margin-top:10px}
+.profile-actions .button{width:100%;min-height:45px}
+.profile-signout{width:100%;margin-top:8px}
+#customer-moving{width:100%;text-align:left;border-top:1px solid var(--line);padding-top:15px;margin-top:10px}
+#customer-moving h3{font-size:1.04rem;margin-bottom:12px}
+.customer-app .ride-workspace>.section-title h2{font-size:1.12rem}
+@media(max-width:750px){
+  .customer-app{padding-bottom:105px!important}
+  .customer-app .app-shell{max-width:540px}
+  .customer-app .ride-form,.customer-app .parcel-form{grid-template-columns:minmax(0,1fr)}
+  .customer-app .ride-book-panel,.customer-app .parcel-create{padding:16px;border-radius:16px}
+  .customer-app .ride-workspace>.section-title{gap:6px}
+  .customer-app .ride-workspace>.section-title .button{min-height:40px;padding:7px 10px}
+  .customer-app .ride-gps-row{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+  .customer-app .ride-gps-row .button{width:100%}
+  .customer-app .ride-form>button[type=submit],.customer-app .parcel-form>button[type=submit]{min-height:50px;width:100%}
+  .customer-app .parcel-action-form,.customer-app .ride-action{max-width:100%}
+}
+@media(min-width:751px){.customer-bottom-nav{max-width:780px;left:50%;right:auto;width:100%;transform:translateX(-50%);border-radius:16px 16px 0 0}}
