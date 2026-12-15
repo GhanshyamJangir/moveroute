@@ -730,3 +730,17 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
   .experience-history-row span{max-width:37%}
   .customer-profile-card,.captain-profile{padding:13px!important}
 }
+
+/* Captain navigation: fixed bottom home bar, matching Customer interaction. */
+.captain-app{padding-bottom:calc(110px + env(safe-area-inset-bottom))!important}
+.captain-bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:50;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:4px;padding:9px max(10px,env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:#fff;border-top:1px solid #e2e5ea;box-shadow:0 -8px 24px rgba(20,43,67,.08)}
+.captain-bottom-nav button{min-height:55px;border:0;border-radius:12px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#617087;font:700 12px Inter,system-ui,sans-serif;cursor:pointer;min-width:0}
+.captain-bottom-nav button[aria-current=page]{background:#fff2d9;color:#122f4b}
+.captain-bottom-nav svg{width:23px;height:23px;flex:none}
+.captain-app .ride-drop-pin-details{min-width:0;border-top:1px solid var(--line);padding-top:10px}
+.ride-drop-pin-details summary{cursor:pointer;font-size:.87rem;font-weight:750}
+.ride-drop-pin-details .ride-action{margin-top:8px}
+.ride-drop-pin-label small,.ride-drop-check-note{font-size:.81rem;color:var(--soft);line-height:1.4}
+.ride-drop-verified{color:#136842!important;font-weight:750}
+@media(min-width:751px){.captain-bottom-nav{max-width:780px;left:50%;right:auto;width:100%;transform:translateX(-50%);border-radius:16px 16px 0 0}}
+@media(max-width:390px){.captain-bottom-nav button{font-size:11px;min-height:51px}.captain-bottom-nav svg{width:21px;height:21px}}

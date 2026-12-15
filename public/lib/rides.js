@@ -1,4 +1,5 @@
 import {api,escape,rupee} from '/lib/ui.js';
+import {parseDropPin} from '/lib/ride-drop-pin.js';
 const clean=value=>escape(value??'');
 const labels={bike:'Bike',auto:'Auto / Tuk Tuk',cab:'Cab'};
 const statuses={searching:'Finding Captain',offered:'Request sent to Captain',accepted:'Captain accepted',arrived:'Captain arrived',in_progress:'Ride in progress',completed:'Ride completed',cancelled:'Cancelled'};
@@ -59,6 +60,7 @@ function customerForm(s){return `<section class="card ride-book-panel"><h3>Book 
    <label>Vehicle<select name="vehicleType" required>${Object.entries(labels).map(([type,label])=>`<option value="${type}">${label}</option>`).join('')}</select></label>
    <label>Pickup<input name="pickup" placeholder="e.g. Jaipur Railway Station" minlength="5" maxlength="240" required></label>
    <label>Destination<input name="drop" placeholder="Enter destination" minlength="5" maxlength="240" required></label>
+   <label class="ride-drop-pin-label">Drop pin (latitude, longitude or Google Maps link)<input name="dropPin" placeholder="26.9124, 75.7873" maxlength="2000" required autocomplete="off"><small>In Google Maps, copy the destination GPS coordinates or its full pin link.</small></label>
    <div class="ride-gps-row"><button type="button" class="button secondary ride-use-gps">Use current location</button><span id="ride-gps-status">GPS required</span></div>
    <input type="hidden" name="pickupLat"><input type="hidden" name="pickupLng">
    <label>Distance (km)<input name="distance" type="number" min="0.1" max="100" step="0.1" required placeholder="Enter approximate road km"></label>
@@ -78,10 +80,12 @@ function rideActions(r,role){
      <div class="ride-payment-amount"><span>Collect fare</span><strong>${rupee(r.fare)}</strong></div>
      <label>Payment<select name="paymentMethod" required><option value="">Choose method</option><option value="cash">Cash</option><option value="upi">Direct UPI</option></select></label>
      <label class="check"><input type="checkbox" name="paymentReceived" required> Payment received</label>
-     <button class="button primary" type="submit">Complete ride</button><p class="ride-code-feedback" role="alert"></p>
+     <p class="ride-drop-check-note">${r.drop_lat==null||r.drop_lng==null?'Customer must set the drop pin first.':'Drop GPS will be checked before completion.'}</p>
+     <button class="button primary" type="submit">Verify drop GPS & complete</button><p class="ride-code-feedback" role="alert"></p>
    </form>`;
   if(role!=='picker'&&['searching','offered','accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="cancel"><label>Cancellation reason<input name="reason" minlength="3" maxlength="300" required placeholder="Tell us why"></label><p class="muted">${r.cancellation_preview_fee?`Estimated cancellation fee: ${rupee(r.cancellation_preview_fee)} (provisional, no online charge). Admin can review valid reasons.`:'Cancellation is free at this stage.'}</p><button class="button secondary">Cancel ride</button></form>`;
   if(role==='admin'&&r.status==='cancelled'&&r.cancellation_fee_status==='provisional')html+=`<form class="ride-action" data-id="${id}" data-action="waive"><p>Provisional fee: ${rupee(r.cancellation_fee)}</p><button class="button secondary">Waive cancellation fee</button></form>`;
+  if(role==='customer'&&activeStatuses.has(r.status))html+=`<details class="ride-drop-pin-details" ${r.drop_lat==null?'open':''}><summary>${r.drop_lat==null?'Set destination pin (required)':'Change destination pin'}</summary><form class="ride-action ride-drop-pin-form" data-id="${id}" data-action="set_drop_pin"><label>Google Maps pin or latitude,longitude<input name="dropPin" maxlength="2000" required placeholder="26.9124, 75.7873" autocomplete="off"></label><button class="button secondary" type="submit">Save destination pin</button><p role="alert" class="ride-code-feedback"></p></form></details>`;
   if(role==='customer'&&r.status==='completed')html+=`<form class="ride-action" data-id="${id}" data-action="rate"><label>Captain rating<select name="rating">${[5,4,3,2,1].map(x=>`<option value="${x}">${x} stars</option>`).join('')}</select></label><label>Comment<input name="comment" maxlength="400"></label><button class="button secondary">Submit rating</button></form>`;
   return html;
 }
@@ -93,6 +97,7 @@ function rideCard(r,role){
    ${role==='admin'?`<p>Passenger: ${clean(r.customer_name)} · ${clean(r.customer_phone)}</p>`:''}
    <p>Captain: ${clean(r.captain_name||'Searching nearby Captains')}</p>
    ${r.captain_vehicle_no?`<p>Vehicle number: ${clean(r.captain_vehicle_no)}</p>`:''}
+   ${r.drop_verified_at?`<p class="ride-drop-verified">Drop GPS verified · ${Math.round(Number(r.drop_distance_m)||0)} m from pin</p>`:''}
    ${role==='customer'&&activeStatuses.has(r.status)?`<div class="parcel-codes"><strong>Ride pickup code: ${clean(r.pickup_code)}</strong><p>Share only when Captain arrives.</p></div>`:''}
    <div class="ride-map-actions"><a class="button secondary" href="${routeLink(r.pickup_address,r.drop_address)}" target="_blank" rel="noopener">Google Maps · Route</a>
    ${role==='customer'&&r.captain_lat!=null&&r.captain_lng!=null?`<a class="button secondary" href="${mapLink(r.captain_lat,r.captain_lng)}" target="_blank" rel="noopener">Captain location</a>`:''}
@@ -159,10 +164,10 @@ export function mountRides(root,role){
       customerDraft.gpsStatus=previous.querySelector('#ride-gps-status')?.textContent||'';
       if(previous.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,.ride-use-gps'))return;
     }
-    if(role==='picker'&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
+    if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
     const incoming=await api('/api/ride-list');
     if(role==='customer'&&bookingPending)return;
-    if(role==='picker'&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
+    if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
     data=incoming;
     const rides=data.rides||[];
     const count=rides.filter(r=>activeStatuses.has(r.status)).length;
@@ -319,6 +324,8 @@ export function mountRides(root,role){
     e.stopPropagation();
     if(form.matches('#ride-book-form')){
       submitForm(e,async values=>{
+        const pin=parseDropPin(values.dropPin);
+        if(!pin)throw new Error('Enter a valid destination GPS pin, for example 26.9124, 75.7873.');
         const lat=Number(values.pickupLat),lng=Number(values.pickupLng);
         if(!values.pickupLat||!values.pickupLng||!Number.isFinite(lat)||!Number.isFinite(lng)){
           throw new Error('First tap "Use current location" and allow location access. Then try again.');
@@ -327,7 +334,7 @@ export function mountRides(root,role){
         const existing=notice.querySelector('.ride-finding');
         if(!existing)notice.innerHTML=findingVisual('Finding your Captain…');
         try{
-          const created=await api('/api/ride-book',{...values,consent:form.elements.consent.checked});
+          const created=await api('/api/ride-book',{...values,dropLat:pin.lat,dropLng:pin.lng,consent:form.elements.consent.checked});
           customerDraft=null;
           const active=document.activeElement;
           if(active instanceof HTMLElement)active.blur();
@@ -356,7 +363,18 @@ export function mountRides(root,role){
       submitForm(e,async values=>{
         actionPending=true;
         try{
-        await api('/api/ride-action',{...values,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined,paymentReceived:form.dataset.action==='finish'&&form.elements.paymentReceived?.checked===true});
+        let extra={};
+        if(form.dataset.action==='set_drop_pin'){
+          const pin=parseDropPin(values.dropPin);
+          if(!pin)throw new Error('Enter valid GPS coordinates or a full Google Maps pin link.');
+          extra={dropLat:pin.lat,dropLng:pin.lng};
+        }
+        if(form.dataset.action==='finish'){
+          if(!navigator.geolocation)throw new Error('Phone GPS not available. Enable Location permission and retry.');
+          const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,maximumAge:0,timeout:20000}));
+          extra={gpsLat:position.coords.latitude,gpsLng:position.coords.longitude,gpsAccuracy:position.coords.accuracy,gpsCapturedAt:position.timestamp};
+        }
+        await api('/api/ride-action',{...values,...extra,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined,paymentReceived:form.dataset.action==='finish'&&form.elements.paymentReceived?.checked===true});
         actionErrors.delete(`${form.dataset.id}:${form.dataset.action}`);
         notice.textContent=form.dataset.action==='accept'?'Ride accepted. Go to pickup.':form.dataset.action==='decline'?'Ride declined.':'Ride updated.';
         } finally {actionPending=false;}

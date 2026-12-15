@@ -85,7 +85,7 @@ export function mountAppExperience(role,profileRoot){
     historyHost.querySelector('.experience-history-tabs').innerHTML=Object.keys(services).map(service=>`<button class="experience-history-tab ${service===currentService?'selected':''}" data-history-tab="${service}" type="button" aria-current="${service===currentService?'page':'false'}">${services[service]} <small>${history[service]?.length||0}</small></button>`).join('');
     const items=history[currentService]||[];
     historyHost.querySelector('.experience-history-list').innerHTML=items.slice(0,visibleCount).map(item=>{
-      const finished=currentService!=='moves'&&item.status===done[currentService];
+      const finished=currentService!=='moves'&&item.status===done[currentService]&&(currentService!=='rides'||item.rating_ready!==false);
       const rated=role==='picker'?item.captain_rated:item.customer_rated;
       return `<article class="experience-history-item"><div class="experience-history-row"><strong>${safe(item.pickup)} → ${safe(item.destination)}</strong><span>${safe(item.status.replaceAll('_',' '))}</span></div><div class="experience-history-meta"><span>${safe(new Date(item.created_at).toLocaleDateString('en-IN'))}</span><span>${currentService!=='moves'?rupee(item.fare):item.fare?rupee(item.fare):''}</span></div>${finished&&!rated?`<button type="button" class="button secondary experience-history-rate" data-rate-service="${currentService}" data-rate-id="${safe(item.id)}">Rate ${role==='picker'?'customer':'Captain'}</button>`:''}</article>`;
     }).join('')||'<p class="experience-empty">No history yet.</p>';
