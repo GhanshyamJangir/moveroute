@@ -126,6 +126,7 @@ export function mountRides(root,role){
   const alertedOffers=new Set();
   let offerBannerId=null;
   let adminTab='requests';
+  let adminPriceRefreshRequested=false;
   root.innerHTML='<section class="ride-workspace"><div class="section-title"><h2>Rides</h2><button class="button secondary ride-refresh" type="button">Refresh</button></div><div class="ride-message" role="status"></div><div class="ride-content"></div></section>';
   const view=root.querySelector('.ride-content'),notice=root.querySelector('.ride-message');
   const idleMap=role==='picker'?mountCaptainIdleMap(root):null;
@@ -202,6 +203,9 @@ export function mountRides(root,role){
   const refresh=async()=>{
     // Polling must not replace a booking form while the request is in flight.
     if((role==='customer'&&bookingPending)||actionPending||upiDialog?.open)return;
+    // MR_ADMIN_PRICING_EDIT_STABLE_V2
+    // Pricing is an editor, not a live feed: only manual refresh or save may redraw it.
+    if(role==='admin'&&adminTab==='pricing'&&!adminPriceRefreshRequested)return;
     const previous=view.querySelector('#ride-book-form');
     if(role==='customer'&&previous){
       customerDraft=Object.fromEntries(new FormData(previous));
@@ -303,6 +307,7 @@ export function mountRides(root,role){
   let lastHeartbeat=0;
   const poll=async()=>{
     if(busy||actionPending||document.hidden||root.hidden||!root.isConnected)return;
+    if(role==='admin'&&adminTab==='pricing')return;
     if(role==='picker'&&data?.captainOnline&&Date.now()-lastHeartbeat>30000){
       lastHeartbeat=Date.now();
       await api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});
@@ -342,7 +347,7 @@ export function mountRides(root,role){
   pollTimer=setInterval(poll,5000);
   root.addEventListener('click',async e=>{
     const b=e.target.closest('button');if(!b)return;
-    if(b.matches('.ride-refresh')){customerDraft=null;await poll();return;}
+    if(b.matches('.ride-refresh')){customerDraft=null;adminPriceRefreshRequested=true;try{await refresh();}finally{adminPriceRefreshRequested=false;}return;}
     if(b.matches('.ride-sound-enable')){
       rememberCaptainPref('buzzer',true);
       const armed=await buzzer?.arm();
@@ -358,7 +363,7 @@ export function mountRides(root,role){
       target?.scrollIntoView({behavior:'smooth',block:'center'});
       return;
     }
-    if(b.dataset.rideTab){adminTab=b.dataset.rideTab;await refresh();return;}
+    if(b.dataset.rideTab){adminTab=b.dataset.rideTab;adminPriceRefreshRequested=true;try{await refresh();}finally{adminPriceRefreshRequested=false;}return;}
     if(b.matches('.ride-use-gps')){
       const form=view.querySelector('#ride-book-form');
       if(!navigator.geolocation){notice.textContent='Location not supported.';return;}
@@ -429,7 +434,8 @@ export function mountRides(root,role){
       submitForm(e,async values=>{
         await api('/api/ride-settings',Object.fromEntries(Object.entries(values).map(([k,v])=>[k,Number(v)])));
         notice.textContent='Ride settings saved.';
-        await refresh();
+        adminPriceRefreshRequested=true;
+        try{await refresh();}finally{adminPriceRefreshRequested=false;}
       });return;
     }
     if(form.matches('.ride-action')){
