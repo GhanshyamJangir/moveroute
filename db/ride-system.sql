@@ -14,7 +14,13 @@ CREATE TABLE IF NOT EXISTS ride_settings (
   auto_per_km INTEGER NOT NULL DEFAULT 14 CHECK (auto_per_km BETWEEN 1 AND 2000),
   cab_base INTEGER NOT NULL DEFAULT 90 CHECK (cab_base BETWEEN 1 AND 10000),
   cab_per_km INTEGER NOT NULL DEFAULT 20 CHECK (cab_per_km BETWEEN 1 AND 2000),
-  included_km INTEGER NOT NULL DEFAULT 2 CHECK (included_km BETWEEN 0 AND 20),
+  included_km INTEGER NOT NULL DEFAULT 3 CHECK (included_km BETWEEN 0 AND 20),
+  bike_minimum INTEGER NOT NULL DEFAULT 45 CHECK (bike_minimum BETWEEN 1 AND 10000),
+  auto_minimum INTEGER NOT NULL DEFAULT 69 CHECK (auto_minimum BETWEEN 1 AND 10000),
+  cab_minimum INTEGER NOT NULL DEFAULT 110 CHECK (cab_minimum BETWEEN 1 AND 10000),
+  cancel_free_grace_seconds INTEGER NOT NULL DEFAULT 120 CHECK (cancel_free_grace_seconds BETWEEN 0 AND 600),
+  cancel_percent INTEGER NOT NULL DEFAULT 10 CHECK (cancel_percent BETWEEN 0 AND 10),
+  cancel_fee_cap INTEGER NOT NULL DEFAULT 100 CHECK (cancel_fee_cap BETWEEN 0 AND 100),
   commission_pct INTEGER NOT NULL DEFAULT 15 CHECK (commission_pct BETWEEN 0 AND 100),
   max_search_km INTEGER NOT NULL DEFAULT 10 CHECK (max_search_km BETWEEN 1 AND 100),
   offer_seconds INTEGER NOT NULL DEFAULT 45 CHECK (offer_seconds BETWEEN 20 AND 180),
@@ -39,6 +45,9 @@ CREATE TABLE IF NOT EXISTS rides (
   code_attempts INTEGER NOT NULL DEFAULT 0,
   offer_expires_at TIMESTAMPTZ,
   cancelled_reason TEXT,
+  cancellation_fee INTEGER NOT NULL DEFAULT 0 CHECK(cancellation_fee BETWEEN 0 AND 100),
+  cancellation_fee_status TEXT NOT NULL DEFAULT 'none' CHECK(cancellation_fee_status IN ('none','provisional','waived')),
+  accepted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -77,3 +86,15 @@ CREATE TABLE IF NOT EXISTS ride_support (
   message TEXT NOT NULL CHECK(length(message) BETWEEN 1 AND 1000),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Safe additive migration for existing live databases.
+ALTER TABLE ride_settings ADD COLUMN IF NOT EXISTS bike_minimum INTEGER NOT NULL DEFAULT 45 CHECK (bike_minimum BETWEEN 1 AND 10000);
+ALTER TABLE ride_settings ADD COLUMN IF NOT EXISTS auto_minimum INTEGER NOT NULL DEFAULT 69 CHECK (auto_minimum BETWEEN 1 AND 10000);
+ALTER TABLE ride_settings ADD COLUMN IF NOT EXISTS cab_minimum INTEGER NOT NULL DEFAULT 110 CHECK (cab_minimum BETWEEN 1 AND 10000);
+ALTER TABLE ride_settings ADD COLUMN IF NOT EXISTS cancel_free_grace_seconds INTEGER NOT NULL DEFAULT 120 CHECK (cancel_free_grace_seconds BETWEEN 0 AND 600);
+ALTER TABLE ride_settings ADD COLUMN IF NOT EXISTS cancel_percent INTEGER NOT NULL DEFAULT 10 CHECK (cancel_percent BETWEEN 0 AND 10);
+ALTER TABLE ride_settings ADD COLUMN IF NOT EXISTS cancel_fee_cap INTEGER NOT NULL DEFAULT 100 CHECK (cancel_fee_cap BETWEEN 0 AND 100);
+ALTER TABLE rides ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ;
+ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancellation_fee INTEGER NOT NULL DEFAULT 0 CHECK (cancellation_fee BETWEEN 0 AND 100);
+ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancellation_fee_status TEXT NOT NULL DEFAULT 'none' CHECK (cancellation_fee_status IN ('none','provisional','waived'));
+-- Intentionally preserve any existing custom included_km value. Admin can set it to 3 in Pricing.
