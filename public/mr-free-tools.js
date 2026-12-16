@@ -25,13 +25,17 @@ async function mount(){
   try { const session=await json('/api/session');if(session.user?.role!==ROLE)return; }catch{return;}
   const wrapper=document.createElement('section');wrapper.id='mr-free-tools';wrapper.className='mr-free-tools';
   wrapper.innerHTML=`<div class="mr-tool-head"><strong>${ROLE==='picker'?'Trip tools':'Safety'}</strong><button type="button" class="mr-tool-close" aria-label="Hide trip tools">×</button></div><div class="mr-tool-actions"><button type="button" class="mr-tool-emergency" aria-label="Send SOS alert and open emergency dialer">SOS · 112</button><button class="mr-tool-share" type="button" disabled>Share trip</button>${ROLE==='picker'?'<button type="button" class="mr-tool-earnings">Earnings</button>':''}</div><div class="mr-tool-info" role="status"></div>`;
-  document.body.append(wrapper);
-  wrapper.querySelector('.mr-tool-close').addEventListener('click',()=>wrapper.remove());
+  if(ROLE==='picker')document.body.append(wrapper);
+  let dismissedRide=null;
+  wrapper.querySelector('.mr-tool-close').addEventListener('click',()=>{
+    dismissedRide=current?.id||null;
+    wrapper.remove();
+  });
   const info=wrapper.querySelector('.mr-tool-info');
   const shareButton=wrapper.querySelector('.mr-tool-share');
   let current=null,ridelist=[];
   async function update(){
-    if(document.hidden||!wrapper.isConnected)return;
+    if(document.hidden||(ROLE==='picker'&&!wrapper.isConnected))return;
     try {
       const d=await json('/api/ride-list');ridelist=Array.isArray(d.rides)?d.rides:[];
       current=ridelist.find(r=>active.has(r.status))||null;
@@ -42,8 +46,20 @@ async function mount(){
         const day=finished.filter(r=>new Date(r.updated_at||r.created_at).toDateString()===today);
         const total=day.reduce((n,r)=>n+(Number(r.fare)||0)-(Number(r.commission)||0),0);
         info.textContent=`Today · ${day.length} rides · ${money(total)} estimated earnings`;
-      }else info.textContent=current?'Trip sharing available':'Share trip is available during an active ride';
+      }else mountCustomerTools();
     }catch{info.textContent='Trip tools unavailable. Check connection.';}
+  }
+  function mountCustomerTools(){
+    const details=[...document.querySelectorAll('#customer-rides .ride-detail')].find(
+      item=>item.dataset.rideId===current?.id
+    );
+    if(details&&current.id!==dismissedRide){
+      if(wrapper.parentElement!==details)details.append(wrapper);
+    }else wrapper.remove();
+  }
+  if(ROLE==='customer'){
+    const rides=document.querySelector('#customer-rides') || document.body;
+    new MutationObserver(mountCustomerTools).observe(rides,{childList:true,subtree:true});
   }
   shareButton.addEventListener('click',async()=>{
     if(!current)return;
@@ -69,6 +85,6 @@ async function mount(){
     downloadCSV(ridelist.filter(r=>r.status==='completed'));
   });
   await update();
-  const id=setInterval(()=>{if(!wrapper.isConnected){clearInterval(id);return;}update();},12000);
+  const id=setInterval(()=>{if(ROLE==='picker'&&!wrapper.isConnected){clearInterval(id);return;}update();},12000);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();

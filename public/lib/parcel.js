@@ -1,6 +1,5 @@
 import {requireCaptainPhoto} from '/lib/captain-live-photo.js';
 import {mountRidePlaces,placeField} from '/lib/ride-place-picker.js';
-import {mountJaipurBookingMap} from '/lib/jaipur-booking-map.js';
 import {inJaipur} from '/lib/jaipur-zone.js';
 import {api,escape,rupee,handleSubmit} from '/lib/ui.js';
 const statuses={requested:'Awaiting assignment',assigned:'Captain assigned',accepted:'Captain accepted',picked_up:'Picked up',in_transit:'On the way',delivered:'Delivered',cancelled:'Cancelled',disputed:'Disputed'};
@@ -33,7 +32,6 @@ function renderBookingForm(s){
       ${placeField('pickup','Pickup address','Enter Jaipur pickup')}
       ${placeField('drop','Delivery address','Enter Jaipur delivery address')}
       
-      <div class="parcel-jaipur-map"></div>
       <input type="hidden" name="pickupLat"><input type="hidden" name="pickupLng">
       <input type="hidden" name="distance"><p class="parcel-route-status" role="status">Choose pickup and delivery locations.</p>
       <label>Vehicle type<select name="vehicleType" required>${vehicleOptions('bike')}</select></label>
@@ -51,14 +49,12 @@ function renderBookingForm(s){
 }
 function mountParcelRoute(form){
   mountRidePlaces(form);
-  const draw=mountJaipurBookingMap(form.querySelector('.parcel-jaipur-map'),form);
   const status=form.querySelector('.parcel-route-status');
   let sequence=0;
   function reset(){
     sequence++;
     form.elements.distance.value='';
     status.textContent='Choose pickup and delivery locations.';
-    draw();
     form.dispatchEvent(new Event('input'));
   }
   async function calculate(){
@@ -75,7 +71,6 @@ function mountParcelRoute(form){
       if(started!==sequence||!form.isConnected)return;
       distance.value=route.distanceKm;
       status.textContent=route.distanceKm+' km · '+route.etaMinutes+' min estimate';
-      draw(route.routeCoordinates);
       form.dispatchEvent(new Event('input'));
     }catch(error){if(started===sequence)status.textContent=error.message;}
   }

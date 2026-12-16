@@ -25,21 +25,4 @@ if (['/customer','/picker'].includes(location.pathname)) {
     relocate();
     window.addEventListener('pagehide',()=>observer?.disconnect(),{once:true});
   }
-  if(location.pathname==='/customer'){
-    const relocate=()=>{
-      const rides=document.querySelector('#customer-rides');
-      const profile=document.querySelector('.customer-profile-card');
-      const tools=document.querySelector('#mr-free-tools');
-      if(!tools||!rides||!profile)return;
-      const host=rides.querySelector('.ride-cards .ride-card')?rides:profile;
-      if(tools.parentElement===host)return;
-      tools.classList.add('mr-customer-tools');
-      tools.querySelector('.mr-tool-close')?.remove();
-      host.append(tools);
-    };
-    const observer=new MutationObserver(relocate);
-    observer.observe(document.body,{subtree:true,childList:true});
-    relocate();
-    window.addEventListener('pagehide',()=>observer.disconnect(),{once:true});
-  }
 }

@@ -59,10 +59,30 @@ function findingVisual(label='Finding your Captain…',subtitle=''){
 }
 
 function quote(s,type,d){return Math.max(Number(s[`${type}_minimum`]),Number(s[`${type}_base`])+Math.max(0,Math.ceil(d-Number(s.included_km)))*Number(s[`${type}_per_km`]));}
-function customerForm(){return `<section class="card ride-book-panel">
+function recentDestinations(rides){
+  const destinations=new Map();
+  for(const ride of rides){
+    const address=ride.drop_address?.trim();
+    if(ride.status!=='completed'||!address||/^[-\d.]+,\s*[-\d.]+$/.test(address))continue;
+    const key=address.toLowerCase();
+    if(!destinations.has(key))destinations.set(key,address);
+    if(destinations.size===5)break;
+  }
+  return [...destinations.values()];
+}
+function customerForm(rides){
+  const recent=recentDestinations(rides);
+  return `<section class="card ride-book-panel">
   <form id="ride-book-form" class="ride-form">
-   ${placeField('pickup','Current pickup','Enter pickup location')}
-   ${placeField('drop','Destination','Where to?')}
+   <section class="ride-address-step" aria-label="Ride addresses">
+     ${placeField('pickup','Pickup','Enter pickup location')}
+     ${placeField('drop','Drop','Where to?')}
+     <button class="button primary ride-vehicle-next" type="button" hidden>Choose vehicle</button>
+     ${recent.length?`<div class="ride-recent"><h3>Recent destinations</h3><ul>${recent.map(address=>`<li><button type="button" data-ride-recent="${clean(address)}">${clean(address)}</button></li>`).join('')}</ul></div>`:''}
+   </section>
+   <section class="ride-vehicle-step" aria-labelledby="ride-vehicle-title" hidden>
+   <div class="ride-vehicle-head"><button type="button" class="button secondary ride-vehicle-back">‹ Back</button><h2 id="ride-vehicle-title" tabindex="-1">Choose a vehicle</h2></div>
+   <p class="ride-selected-route"></p>
    <p class="ride-place-status" role="status"></p>
    <input type="hidden" name="pickupLat"><input type="hidden" name="pickupLng">
    <label>Distance (km)<input name="distance" type="number" min="0.1" max="100" step="0.1" required placeholder="Enter approximate road km"></label>
@@ -71,6 +91,7 @@ function customerForm(){return `<section class="card ride-book-panel">
    <a class="button secondary ride-preview-route" href="https://www.google.com/maps" target="_blank" rel="noopener">Check route in Google Maps</a>
    <label class="check"><input type="checkbox" name="consent" required> Confirm details</label>
    <button class="button primary ride-book-button" type="submit">Book ride</button><p role="alert" class="form-error"></p>
+   </section>
   </form></section>`;}
 function cancellationFields(role){
   const reasons=role==='picker'
@@ -239,6 +260,7 @@ export function mountRides(root,role){
       if(previous.querySelector('.jaipur-address-search[open]'))return;
       customerDraft=Object.fromEntries(new FormData(previous));
       customerDraft.consent=previous.elements.consent.checked;
+      customerDraft.dropCoordinates={...previous.elements.drop.dataset};
       if(previous.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select'))return;
     }
     if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
@@ -255,7 +277,7 @@ export function mountRides(root,role){
     let html='';
     if(!data.enabled)html+='<p class="ride-disabled-note">Ride booking is currently unavailable.</p>';
     if(role==='customer'){
-      if(data.enabled&&count===0)html+=customerForm();
+      if(data.enabled&&count===0)html+=customerForm(rides);
       else if(count>0){
         const active=rides.find(r=>activeStatuses.has(r.status)||(r.status==='completed'&&r.payment_status!=='collected'));
         if(active&&['scheduled','searching','offered'].includes(active.status)){
@@ -313,8 +335,36 @@ export function mountRides(root,role){
           if(field.type==='checkbox')field.checked=Boolean(value);
           else field.value=String(value??'');
         }
+        Object.assign(form.elements.drop.dataset,customerDraft.dropCoordinates);
       }
-      for(const name of ['pickup','drop'])form.elements[name].dispatchEvent(new Event('change'));
+      const addressStep=form.querySelector('.ride-address-step'),vehicleStep=form.querySelector('.ride-vehicle-step');
+      const next=form.querySelector('.ride-vehicle-next');
+      const ready=()=>inJaipur(form.elements.pickupLat.value,form.elements.pickupLng.value)&&
+        inJaipur(form.elements.drop.dataset.placeLat,form.elements.drop.dataset.placeLng);
+      function showVehicleStep(show){
+        if(show&&!ready())return;
+        addressStep.hidden=show;
+        vehicleStep.hidden=!show;
+        next.hidden=!ready();
+        if(show){
+          form.querySelector('.ride-selected-route').textContent=form.elements.pickup.value+' → '+form.elements.drop.value;
+          form.querySelector('#ride-vehicle-title').focus();
+        }else form.querySelector('[data-place-trigger="pickup"]').focus();
+      }
+      next.hidden=!ready();
+      next.addEventListener('click',()=>showVehicleStep(true));
+      form.querySelector('.ride-vehicle-back').addEventListener('click',()=>showVehicleStep(false));
+      form.querySelector('.ride-recent')?.addEventListener('click',event=>{
+        const address=event.target.closest('[data-ride-recent]')?.dataset.rideRecent;
+        if(address)form.dispatchEvent(new CustomEvent('moveroute:search-place',{detail:{name:'drop',query:address}}));
+      });
+      for(const name of ['pickup','drop']){
+        form.elements[name].dispatchEvent(new Event('change'));
+        form.elements[name].addEventListener('change',()=>{
+          next.hidden=!ready();
+          if(ready())showVehicleStep(true);
+        });
+      }
       const showPrice=()=>{
         const d=Number(form.elements.distance.value);
         for(const fare of form.querySelectorAll('[data-ride-fare]')){

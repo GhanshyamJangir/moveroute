@@ -1043,3 +1043,22 @@ html.mr-ride-mix .mr-redesign #captain-nav svg{width:22px;height:22px}
   .jaipur-address-panel{padding-top:max(14px,env(safe-area-inset-top));padding-bottom:max(14px,env(safe-area-inset-bottom));min-height:0}
   .jaipur-address-panel ul{max-height:55dvh}
 }
+
+.jaipur-address-panel [data-google-results]{background:#fff;border:1px solid #eee1cf;border-radius:10px;padding:0 8px}
+.jaipur-address-panel [data-address-reference]{display:grid;gap:7px;padding:10px 4px;overflow-wrap:anywhere}
+.jaipur-address-panel [data-address-reference] a{min-height:44px;align-content:center}
+.jaipur-address-panel [hidden]{display:none!important}
+.jaipur-google-attribution{display:block;padding:7px 4px;color:#3c4043;font:400 12px/1.4 Roboto,Arial,sans-serif;white-space:nowrap}
+
+.ride-address-step,.ride-vehicle-step{display:grid;gap:14px;min-width:0}
+.ride-address-step[hidden],.ride-vehicle-step[hidden],.ride-vehicle-next[hidden]{display:none!important}
+.ride-vehicle-head{display:flex;align-items:center;gap:12px}
+.ride-vehicle-head h2{margin:0;font-size:clamp(1.1rem,4vw,1.5rem)}
+.ride-selected-route{margin:0;overflow-wrap:anywhere;font-size:.9rem;color:#40566c}
+.ride-recent h3{margin:2px 0 6px;font-size:1rem}
+.ride-recent ul{list-style:none;margin:0;padding:0}
+.ride-recent button{display:block;width:100%;min-height:44px;border:0;border-bottom:1px solid #e3e8ef;padding:8px 4px;background:transparent;text-align:left;font:inherit;color:#172b43;overflow-wrap:anywhere;cursor:pointer}
+
+.ride-address-step,.ride-vehicle-step{grid-column:1/-1}
+.ride-vehicle-step .ride-book-button{min-height:48px;width:100%}
+.captain-map-canvas[hidden]{display:none!important}

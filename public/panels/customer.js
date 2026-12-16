@@ -48,18 +48,43 @@ export async function renderCustomer(){
   const views={rides:document.querySelector('#customer-rides'),parcel:document.querySelector('#customer-parcels'),profile:document.querySelector('#customer-profile')};
   const titles={rides:'Book a ride',parcel:'Send a parcel',profile:'My profile'};
   let rideMounted=false,parcelMounted=false;
+  const saved=views.profile.querySelector('#customer-saved-places');
+  function renderSavedPlaces(){
+    saved.innerHTML=['Home','Work'].map(name=>{
+      let address='';
+      try{address=localStorage.getItem('mr-place-'+name.toLowerCase())||'';}catch{}
+      return '<p><strong>'+name+'</strong><span>'+escape(address||'')+'</span><button type="button" class="button secondary" data-edit-saved="'+name+'">'+(address?'Edit':'Add')+'</button>'+
+        (address?'<button type="button" class="button secondary" data-use-saved="'+name+'">Use</button>':'')+'</p>';
+    }).join('');
+  }
+  saved.addEventListener('click',event=>{
+    const destination=event.target.closest('[data-use-saved]')?.dataset.useSaved;
+    if(destination){
+      const address=localStorage.getItem('mr-place-'+destination.toLowerCase());
+      if(!address)return;
+      selectTab('rides');
+      const form=views.rides.querySelector('#ride-book-form');
+      if(form){
+        form.querySelector('.ride-vehicle-step:not([hidden]) .ride-vehicle-back')?.click();
+        form.dispatchEvent(new CustomEvent('moveroute:search-place',{detail:{name:'drop',query:address}}));
+      }
+      return;
+    }
+    const name=event.target.closest('[data-edit-saved]')?.dataset.editSaved;
+    if(!name)return;
+    const key='mr-place-'+name.toLowerCase();
+    try{
+      const address=window.prompt(name+' address',localStorage.getItem(key)||'');
+      if(address===null)return;
+      localStorage.setItem(key,address.trim().slice(0,240));
+      renderSavedPlaces();
+    }catch{}
+  });
   function selectTab(selected){
     for(const [name,element] of Object.entries(views))element.hidden=name!==selected;
     document.querySelectorAll('[data-customer-tab]').forEach(button=>button.setAttribute('aria-current',String(button.dataset.customerTab===selected?'page':'false')));
     document.querySelector('#customer-view-title').textContent=titles[selected];
-    if(selected==='profile'){
-      const saved=document.querySelector('#customer-saved-places');
-      saved.innerHTML=['Home','Work'].map(name=>{
-        let address='';
-        try{address=localStorage.getItem('mr-place-'+name.toLowerCase())||'';}catch{}
-        return '<p><strong>'+name+'</strong><span>'+escape(address||'Add from Rides')+'</span></p>';
-      }).join('');
-    }
+    if(selected==='profile')renderSavedPlaces();
     if(selected==='rides'&&!rideMounted){rideMounted=true;mountRides(views.rides,'customer');}
     if(selected==='parcel'&&!parcelMounted){parcelMounted=true;mountParcelPanel(views.parcel,'customer');}
     window.scrollTo({top:0,behavior:'instant'});

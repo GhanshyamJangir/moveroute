@@ -123,7 +123,7 @@ export async function POST(request){
     const body=await request.json();
     const lat=number(body.pickupLat,-90,90),lng=number(body.pickupLng,-180,180);
     const destination=String(body.destination||'').trim().slice(0,240);
-    if(lat===null||lng===null||destination.length<5)return Response.json({error:'Allow pickup GPS and enter a destination.'},{status:400});
+    if(lat===null||lng===null||destination.length<5)return Response.json({error:'Choose a pickup and destination address.'},{status:400});
     const selectedLat=number(body.destinationLat,-90,90),selectedLng=number(body.destinationLng,-180,180);
     if(!inJaipur(lat,lng)||!inJaipur(selectedLat,selectedLng))return Response.json({error:'Select both locations inside the Jaipur service area.'},{status:422});
     const selected={lat:selectedLat,lng:selectedLng,label:destination};

@@ -1,5 +1,4 @@
 /* MoveRoute mobile pilot improvements. Does not intercept payment / OTP actions. */
-import {mountJaipurBookingMap} from '/lib/jaipur-booking-map.js';
 (()=>{
   if(!['/customer','/picker'].includes(location.pathname))return;
   if(window.__mrPilotUX)return;window.__mrPilotUX=true;
@@ -14,12 +13,8 @@ import {mountJaipurBookingMap} from '/lib/jaipur-booking-map.js';
     form.querySelector('.ride-preview-route')?.remove();
     // The submit button itself explicitly confirms the entered booking details.
     const consent=form.elements.namedItem('consent');if(consent){consent.checked=true;const checkboxLabel=consent.closest('label');if(checkboxLabel)checkboxLabel.hidden=true;}
-    const display=document.createElement('p');display.className='mr-road-state';display.setAttribute('aria-live','polite');display.textContent='Enter pickup, destination and allow GPS';
+    const display=document.createElement('p');display.className='mr-road-state';display.setAttribute('aria-live','polite');display.textContent='Choose pickup and drop';
     label?.after(display);
-    const mapBox=document.createElement('div');mapBox.className='mr-road-preview';
-    mapBox.setAttribute('aria-label','Pickup and route map');
-    display.before(mapBox);
-    const drawRoute=mountJaipurBookingMap(mapBox,form);
     /* MR_STABLE_ROUTE_V2: one routing lookup per unchanged GPS + destination. */
     let seq=0,timer=null,routeKey='',inFlight=false,pendingKey='';
     const routeStorageKey='mrRouteEstimateV2';
@@ -33,7 +28,6 @@ import {mountJaipurBookingMap} from '/lib/jaipur-booking-map.js';
       distance.value=String(value.distanceKm);routeKey=key;
       display.textContent=value.distanceKm+' km · '+value.etaMinutes+' min';
       form.dispatchEvent(new Event('input',{bubbles:false}));
-      void drawRoute(value.routeCoordinates);
     };
     const update=async()=>{
       const from=pickup.value.trim(),to=drop.value.trim(),lat=form.elements.namedItem('pickupLat')?.value,lng=form.elements.namedItem('pickupLng')?.value;
@@ -58,7 +52,6 @@ import {mountJaipurBookingMap} from '/lib/jaipur-booking-map.js';
       clearTimeout(timer);
       const key=keyFor();if(key===routeKey&&Number(distance.value)>0)return;
       if(key!==routeKey){
-        if(distance.value||routeKey)void drawRoute();
         distance.value='';
         routeKey='';
         display.textContent=pickup.value.trim()&&drop.value.trim()&&form.elements.pickupLat.value
@@ -69,17 +62,16 @@ import {mountJaipurBookingMap} from '/lib/jaipur-booking-map.js';
     };
     for(const field of [pickup,drop]){
       field.addEventListener('input',()=>{
-        if(distance.value||routeKey)void drawRoute();
         distance.value='';routeKey='';
         display.textContent='Choose your pickup and destination';
         form.dispatchEvent(new Event('input'));
       });
-      field.addEventListener('change',()=>{if(field===pickup)void drawRoute();schedule();});
+      field.addEventListener('change',schedule);
     }
     drop.addEventListener('blur',schedule);
     form.addEventListener('submit',e=>{
-      if(Number(distance.value)>0&&keyFor()===routeKey&&drop.dataset.placeLat)return;
-      e.preventDefault();e.stopImmediatePropagation();display.textContent='Select your destination from the Jaipur results or tap Set drop on the map.';
+      if(!form.querySelector('.ride-vehicle-step').hidden&&Number(distance.value)>0&&keyFor()===routeKey&&drop.dataset.placeLat)return;
+      e.preventDefault();e.stopImmediatePropagation();display.textContent='Choose both addresses and wait for the fare.';
       if(document.activeElement===drop)drop.blur();
       schedule();
     },true);
@@ -104,7 +96,7 @@ import {mountJaipurBookingMap} from '/lib/jaipur-booking-map.js';
   }
   function decorate(){
     document.querySelectorAll('#ride-book-form').forEach(enhanceForm);
-    addSafety();
+    if(location.pathname==='/picker')addSafety();
   }
   let pending=false;const observer=new MutationObserver(()=>{if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;decorate();});});
   observer.observe(document.body,{subtree:true,childList:true});decorate();

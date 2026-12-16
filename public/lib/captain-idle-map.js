@@ -31,51 +31,35 @@ export function mountCaptainIdleMap(root){
   const caption=panel.querySelector('.captain-map-caption');
   const canvas=panel.querySelector('.captain-map-canvas');
   const demandKey=panel.querySelector('.captain-demand-key');
-  let map=null,leaflet=null,marker=null,zoneLayer=null,tripLayer=null,trip=null,tripKey='',active=false,ready=false,cacheLocation=null,lastDemand=0;
+  let map=null,leaflet=null,marker=null,zoneLayer=null,trip=null,active=false,ready=false,cacheLocation=null,lastDemand=0;
   function showTrip(){
-    if(!map)return;
-    const point=(lat,lng)=>lat!=null&&lng!=null&&valid(Number(lat),Number(lng))?[Number(lat),Number(lng)]:null;
-    const pickup=point(trip?.pickup_lat,trip?.pickup_lng);
-    const drop=point(trip?.drop_lat,trip?.drop_lng);
-    const key=JSON.stringify([trip?.id,pickup,drop]);
-    if(key===tripKey)return;
-    tripKey=key;
-    tripLayer.clearLayers();
-    if(trip){zoneLayer.clearLayers();demandKey.hidden=true;}
-    const points=[];
-    for(const [p,color,label] of [[pickup,'#14825e','Pickup'],[drop,'#c67a04','Destination']]){
-      if(!p)continue;
-      points.push(p);
-      leaflet.circleMarker(p,{radius:8,color:'#fff',weight:3,fillColor:color,fillOpacity:1}).addTo(tripLayer).bindPopup(label);
-    }
-    if(points.length>1)map.fitBounds(points,{padding:[24,24],maxZoom:15});
-    else if(points.length)map.setView(points[0],15);
-    else if(cacheLocation)map.setView([cacheLocation.lat,cacheLocation.lng],15);
-    panel.querySelector('.captain-map-head a').href=trip
-      ?'https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(trip.pickup_address)+'&destination='+encodeURIComponent(trip.drop_address)
-      :'https://www.google.com/maps';
-    if(trip&&pickup){
-      const params=new URLSearchParams({rideId:trip.id});
-      fetch('/api/ride-road-estimate?'+params,{cache:'no-store'}).then(response=>response.ok?response.json():null).then(route=>{
-        if(!map||key!==tripKey||route?.routeCoordinates?.length<2||!route?.routeCoordinates)return;
-        const line=leaflet.polyline(route.routeCoordinates,{color:'#14825e',weight:5}).addTo(tripLayer);
-        if(!drop)leaflet.circleMarker(route.routeCoordinates.at(-1),{radius:7,color:'#fff',weight:3,fillColor:'#c67a04',fillOpacity:1}).addTo(tripLayer).bindPopup('Estimated destination');
-        map.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:15});
-      }).catch(()=>{});
+    canvas.hidden=Boolean(trip);
+    const title=panel.querySelector('.captain-map-head strong');
+    const link=panel.querySelector('.captain-map-head a');
+    if(trip){
+      demandKey.hidden=true;
+      zoneLayer?.clearLayers();
+      title.textContent='Ride route';
+      const origin=trip.pickup_lat!=null&&trip.pickup_lng!=null?trip.pickup_lat+','+trip.pickup_lng:trip.pickup_address;
+      const destination=trip.drop_lat!=null&&trip.drop_lng!=null?trip.drop_lat+','+trip.drop_lng:trip.drop_address;
+      link.href='https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1',origin,destination,travelmode:'driving'});
+      caption.textContent='';
+    }else{
+      title.textContent='Nearby map';
+      link.href='https://www.google.com/maps';
     }
   }
   async function display(){
-    if(!active||ready)return;
+    if(!active||trip||ready)return;
     ready=true;
     try{
       leaflet=await loadLeaflet();
-      if(!active||!panel.isConnected)return;
+      if(!active||trip||!panel.isConnected){ready=false;return;}
       map=leaflet.map(canvas,{zoomControl:true,attributionControl:true}).setView(cacheLocation?[cacheLocation.lat,cacheLocation.lng]:[26.9124,75.7873],cacheLocation?16:13);
       leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
         attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',maxZoom:19
       }).addTo(map);
       zoneLayer=leaflet.layerGroup().addTo(map);
-      tripLayer=leaflet.layerGroup().addTo(map);
       if(cacheLocation)location(cacheLocation.lat,cacheLocation.lng);
       showTrip();
       caption.textContent='';
@@ -115,7 +99,7 @@ export function mountCaptainIdleMap(root){
     else marker.setLatLng([lat,lng]);
   }
   return {
-    update(show,ride){active=Boolean(show);if(trip&&!ride)lastDemand=0;trip=ride;panel.hidden=!active;if(active){void display();if(map){showTrip();requestAnimationFrame(()=>map.invalidateSize());void loadDemand();}}},
+    update(show,ride){active=Boolean(show);if(trip&&!ride)lastDemand=0;trip=ride;panel.hidden=!active;if(active){showTrip();void display();if(map&&!trip){requestAnimationFrame(()=>map.invalidateSize());void loadDemand();}}},
     location,
     destroy(){map?.remove();map=null;panel.remove();}
   };
