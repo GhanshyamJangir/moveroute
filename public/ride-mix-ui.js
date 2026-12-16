@@ -31,9 +31,9 @@
       const button=document.createElement('button');button.type='button';button.className='mr-quick-place';button.textContent=name;
       button.addEventListener('click',()=>{
         const key='mr-place-'+name.toLowerCase();const existing=safeStorage(key);
-        if(existing){drop.value=existing;drop.dispatchEvent(new Event('input',{bubbles:true}));drop.dispatchEvent(new Event('change',{bubbles:true}));return;}
+        if(existing){form.dispatchEvent(new CustomEvent('moveroute:search-place',{detail:{name:'drop',query:existing}}));return;}
         const entered=(drop.value||pickup.value||'').trim();
-        if(!entered){drop.focus();return;}
+        if(!entered){form.querySelector('[data-place-trigger=drop]')?.click();return;}
         safeStorage(key,entered);button.title=name+' saved';
       });
       button.title='Tap to use saved '+name+' destination. To save, type an address first, then tap.';

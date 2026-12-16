@@ -32,7 +32,7 @@ function renderBookingForm(s){
     <form id="parcel-booking-form" class="parcel-form">
       ${placeField('pickup','Pickup address','Enter Jaipur pickup')}
       ${placeField('drop','Delivery address','Enter Jaipur delivery address')}
-      <p class="ride-place-status" role="status"></p><span id="ride-gps-status" class="sr-only"></span>
+      
       <div class="parcel-jaipur-map"></div>
       <input type="hidden" name="pickupLat"><input type="hidden" name="pickupLng">
       <input type="hidden" name="distance"><p class="parcel-route-status" role="status">Choose pickup and delivery locations.</p>
@@ -200,6 +200,7 @@ function mainPanel(role,root){
   async function refresh({background=false}={}){
     if(refreshing)return;
     if(background){
+      if(contents.querySelector('.jaipur-address-search[open]'))return;
       if(document.hidden||root.hidden||!root.isConnected||!contents.isConnected)return;
       // Never steal input focus or close any expanded parcel details while polling.
       if(contents.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,button'))return;

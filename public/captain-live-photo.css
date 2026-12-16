@@ -10,3 +10,5 @@
 .mr-live-actions button:disabled{opacity:.45}
 .mr-live-card video,.mr-live-card canvas{display:block;width:100%;max-height:56dvh;object-fit:contain;background:#192d3f;border-radius:12px}
 .mr-live-card [hidden]{display:none!important}
+.mr-live-card img{display:block;width:100%;max-height:56dvh;object-fit:contain;background:#192d3f;border-radius:12px}
+.mr-live-card img[hidden]{display:none}

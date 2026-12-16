@@ -12,7 +12,11 @@ export async function requireCaptainPhoto(force=false){
   const state=await getCaptainPhotoStatus();
   if(state.verified&&!force)return true;
   if(pending)return pending;
-  if(!navigator.mediaDevices?.getUserMedia)throw Error('Live camera is unavailable. Open MoveRoute over HTTPS with camera access.');
+  const capacitor=window.Capacitor;
+  const isAndroid=capacitor?.getPlatform?.()==='android';
+  const nativeCamera=isAndroid?capacitor.Plugins?.Camera:null;
+  if(isAndroid&&!nativeCamera?.getPhoto)throw Error('This Captain APK needs the camera update. Update the APK or open MoveRoute in Chrome.');
+  if(!isAndroid&&!navigator.mediaDevices?.getUserMedia)throw Error('Live camera is unavailable. Open MoveRoute over HTTPS with camera access.');
   if(!document.querySelector('link[href="/captain-live-photo.css"]')){
     const style=document.createElement('link');
     style.rel='stylesheet';style.href='/captain-live-photo.css';
@@ -22,16 +26,23 @@ export async function requireCaptainPhoto(force=false){
     const modal=document.createElement('dialog');
     modal.className='mr-live-dialog';
     modal.setAttribute('aria-labelledby','captain-live-title');
-    modal.innerHTML='<div class="mr-live-card"><h3 id="captain-live-title">Daily live photo</h3><video autoplay muted playsinline aria-label="Front camera preview"></video><canvas hidden aria-label="Captured live photo"></canvas><p role="status">Opening front camera…</p><div class="mr-live-actions"><button type="button" data-close>Cancel</button><button type="button" data-capture disabled>Capture photo</button><button type="button" data-save hidden>Verify photo</button></div></div>';
+    modal.innerHTML='<div class="mr-live-card"><h3 id="captain-live-title">Daily live photo</h3><video hidden autoplay muted playsinline aria-label="Front camera preview"></video><canvas hidden aria-label="Captured live photo"></canvas><img hidden alt="Captured Captain photo"><p role="status">Opening front camera…</p><div class="mr-live-actions"><button type="button" data-close>Cancel</button><button type="button" data-capture disabled>Capture photo</button><button type="button" data-save hidden>Verify photo</button></div></div>';
     document.body.append(modal);
     const video=modal.querySelector('video'),canvas=modal.querySelector('canvas'),message=modal.querySelector('[role=status]');
+    const image=modal.querySelector('img');
     const capture=modal.querySelector('[data-capture]'),save=modal.querySelector('[data-save]');
-    let stream=null,photo=null,closed=false,opening=false;
+    let stream=null,photo=null,previewUrl='',closed=false,opening=false;
+    function clearPreview(){
+      if(previewUrl)URL.revokeObjectURL(previewUrl);
+      previewUrl='';
+      image.hidden=true;
+    }
     function stop(){stream?.getTracks().forEach(track=>track.stop());stream=null;video.srcObject=null;}
     function finish(error){
       if(closed)return;
       closed=true;
       stop();
+      clearPreview();
       window.removeEventListener('pagehide',leave);
       modal.close();
       modal.remove();
@@ -43,29 +54,68 @@ export async function requireCaptainPhoto(force=false){
       if(opening)return;
       opening=true;
       photo=null;
+      clearPreview();
       capture.disabled=true;
       capture.textContent='Capture photo';
-      save.hidden=true;canvas.hidden=true;video.hidden=false;
+      save.hidden=true;canvas.hidden=true;video.hidden=true;
       message.textContent='Opening front camera…';
       try{
+        if(nativeCamera){
+          const result=await nativeCamera.getPhoto({source:'CAMERA',direction:'FRONT',resultType:'base64',quality:78,width:800,height:800,allowEditing:false,saveToGallery:false});
+          if(closed)return;
+          if(!result.base64String||result.base64String.length>1_334_000)throw Error('Retake a clear photo under 1 MB.');
+          const bytes=Uint8Array.from(atob(result.base64String),character=>character.charCodeAt(0));
+          photo=new Blob([bytes],{type:'image/jpeg'});
+          previewUrl=URL.createObjectURL(photo);
+          image.src=previewUrl;image.hidden=false;save.hidden=false;
+          capture.textContent='Retake';capture.disabled=false;
+          message.textContent='Check your photo before saving.';
+          return;
+        }
         const next=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'}},audio:false});
         if(closed){next.getTracks().forEach(track=>track.stop());return;}
         stream=next;
         video.srcObject=stream;
-        await video.play();
+        video.muted=true;
+        video.hidden=false;
+        try{await video.play();}
+        catch{
+          capture.textContent='Start preview';
+          capture.disabled=false;
+          message.textContent='Tap Start preview to see the camera.';
+          return;
+        }
         capture.disabled=false;
         message.textContent='Centre your face and capture the photo.';
-      }catch{
+      }catch(error){
         stop();
-        message.textContent='Camera unavailable. Allow camera access and try again.';
+        video.hidden=true;
+        if(closed)return;
+        if(error.name==='NotAllowedError'||/permission|denied/i.test(error.message)){
+          message.textContent=isAndroid?'Allow Camera in Android Settings → Apps → MoveRoute Captain → Permissions, then retry.':'Allow Camera for this website in Chrome’s site settings, then retry.';
+        }else if(error.name==='NotReadableError'){
+          message.textContent='Another app may be using the camera. Close it and try again.';
+        }else if(/cancel/i.test(error.message)){
+          message.textContent='Camera closed. Tap Retry camera to take a photo.';
+        }else{
+          message.textContent='The camera did not start. Check camera access and try again.';
+        }
         capture.textContent='Retry camera';capture.disabled=false;
       }finally{opening=false;}
     }
     modal.querySelector('[data-close]').addEventListener('click',leave);
     modal.addEventListener('cancel',event=>{event.preventDefault();leave();});
     window.addEventListener('pagehide',leave,{once:true});
-    capture.addEventListener('click',()=>{
+    capture.addEventListener('click',async()=>{
       if(!stream||photo){void open();return;}
+      if(video.paused){
+        try{
+          await video.play();
+          capture.textContent='Capture photo';
+          message.textContent='Centre your face and capture the photo.';
+        }catch{message.textContent='Could not start the preview. Close this window and try again.';}
+        return;
+      }
       if(!video.videoWidth)return;
       const scale=Math.min(1,900/Math.max(video.videoWidth,video.videoHeight));
       canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);

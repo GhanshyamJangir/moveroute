@@ -62,7 +62,6 @@ function quote(s,type,d){return Math.max(Number(s[`${type}_minimum`]),Number(s[`
 function customerForm(){return `<section class="card ride-book-panel">
   <form id="ride-book-form" class="ride-form">
    ${placeField('pickup','Current pickup','Enter pickup location')}
-   <div class="ride-gps-row"><button type="button" class="ride-use-gps" aria-label="Use current location">◎ Use GPS</button><span id="ride-gps-status"></span></div>
    ${placeField('drop','Destination','Where to?')}
    <p class="ride-place-status" role="status"></p>
    <input type="hidden" name="pickupLat"><input type="hidden" name="pickupLng">
@@ -237,10 +236,10 @@ export function mountRides(root,role){
     if(role==='admin'&&adminTab==='pricing'&&!adminPriceRefreshRequested)return;
     const previous=view.querySelector('#ride-book-form');
     if(role==='customer'&&previous){
+      if(previous.querySelector('.jaipur-address-search[open]'))return;
       customerDraft=Object.fromEntries(new FormData(previous));
       customerDraft.consent=previous.elements.consent.checked;
-      customerDraft.gpsStatus=previous.querySelector('#ride-gps-status')?.textContent||'';
-      if(previous.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,.ride-use-gps'))return;
+      if(previous.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select'))return;
     }
     if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
     const incoming=await api('/api/ride-list');
@@ -310,12 +309,12 @@ export function mountRides(root,role){
       if(role==='customer'&&customerDraft){
         for(const [name,value] of Object.entries(customerDraft)){
           const field=form.elements.namedItem(name);
-          if(!field||name==='gpsStatus')continue;
+          if(!field)continue;
           if(field.type==='checkbox')field.checked=Boolean(value);
           else field.value=String(value??'');
         }
-        if(customerDraft.gpsStatus)form.querySelector('#ride-gps-status').textContent=customerDraft.gpsStatus;
       }
+      for(const name of ['pickup','drop'])form.elements[name].dispatchEvent(new Event('change'));
       const showPrice=()=>{
         const d=Number(form.elements.distance.value);
         for(const fare of form.querySelectorAll('[data-ride-fare]')){
@@ -406,25 +405,6 @@ export function mountRides(root,role){
       return;
     }
     if(b.dataset.rideTab){adminTab=b.dataset.rideTab;adminPriceRefreshRequested=true;try{await refresh();}finally{adminPriceRefreshRequested=false;}return;}
-    if(b.matches('.ride-use-gps')){
-      const form=view.querySelector('#ride-book-form');
-      if(!navigator.geolocation){notice.textContent='Location not supported.';return;}
-      b.disabled=true;
-      navigator.geolocation.getCurrentPosition(pos=>{
-        if(!inJaipur(pos.coords.latitude,pos.coords.longitude)){
-          notice.textContent='Your GPS is outside the Jaipur service area. Select a Jaipur pickup.';
-          b.disabled=false;
-          return;
-        }
-        form.elements.pickupLat.value=pos.coords.latitude.toFixed(6);
-        form.elements.pickupLng.value=pos.coords.longitude.toFixed(6);
-        delete form.elements.pickup.dataset.selectedPickup;
-        form.querySelector('#ride-gps-status').textContent='GPS located';
-        form.elements.pickup.dispatchEvent(new Event('change',{bubbles:true}));
-        b.disabled=false;
-      },err=>{notice.textContent='Location permission needed: '+err.message;b.disabled=false;},{enableHighAccuracy:true,maximumAge:10000,timeout:15000});
-      return;
-    }
     if(b.matches('.ride-go-online')){
       // Arm sound synchronously from this user gesture where possible.
       rememberCaptainPref('buzzer',true);
