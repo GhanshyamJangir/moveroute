@@ -82,7 +82,10 @@ function customerForm(rides){
    </section>
    <section class="ride-vehicle-step" aria-labelledby="ride-vehicle-title" hidden>
    <div class="ride-vehicle-head"><button type="button" class="button secondary ride-vehicle-back">‹ Back</button><h2 id="ride-vehicle-title" tabindex="-1">Choose a vehicle</h2></div>
-   <p class="ride-selected-route"></p>
+   <div class="ride-trip-preview">
+     <p class="ride-selected-route"></p>
+     <p class="ride-trip-time" data-ride-trip-time role="status"></p>
+   </div>
    <p class="ride-place-status" role="status"></p>
    <input type="hidden" name="pickupLat"><input type="hidden" name="pickupLng">
    <label>Distance (km)<input name="distance" type="number" min="0.1" max="100" step="0.1" required placeholder="Enter approximate road km"></label>
@@ -129,6 +132,7 @@ function rideCard(r,role){
     ${rideSupport(r)}
   </article>`;
   return `<article class="card ride-card"><div class="section-title"><h3>${clean(labels[r.vehicle_type])} · ${clean(r.id)}</h3><span class="badge">${clean(statuses[r.status])}</span></div>
+   ${role==='customer'&&['accepted','arrived','in_progress'].includes(r.status)?`<div class="ride-live-eta" data-ride-eta="${clean(r.id)}" role="status">${r.status==='arrived'?'Captain has arrived':'Getting your ETA…'}</div>`:''}
    <p><strong>${clean(r.pickup_address)} → ${clean(r.drop_address)}</strong></p>
    <div class="parcel-meta"><span>Estimated fare ${rupee(r.fare)}</span><span>Distance ${clean(r.distance_km)} km</span>${r.scheduled_at?`<span>Pickup ${clean(new Date(r.scheduled_at).toLocaleString('en-IN'))}</span>`:''}</div>
    ${r.status==='cancelled'?`<p>Cancellation fee: ${rupee(r.cancellation_fee||0)} ${r.cancellation_fee_status==='provisional'?'(provisional, not charged)':r.cancellation_fee_status==='waived'?'(waived)':'(free)'}</p>`:''}
@@ -171,6 +175,49 @@ export function mountRides(root,role){
   root.innerHTML='<section class="ride-workspace"><div class="section-title"><h2>Rides</h2><button class="button secondary ride-refresh" type="button">Refresh</button></div><div class="ride-message" role="status"></div><div class="ride-content"></div></section>';
   const view=root.querySelector('.ride-content'),notice=root.querySelector('.ride-message');
   const idleMap=role==='picker'?mountCaptainIdleMap(root):null;
+  let etaRequest=null;
+  function showLiveEta(){
+    const output=view.querySelector('[data-ride-eta]');
+    const ride=data?.rides?.find(item=>item.id===output?.dataset.rideEta);
+    if(!ride||ride.status==='arrived'){
+      etaRequest?.controller?.abort();
+      etaRequest=null;
+      return;
+    }
+    const key=ride.id+':'+ride.status+':'+ride.captain_id;
+    if(key!==etaRequest?.key){
+      etaRequest?.controller?.abort();
+      etaRequest={key,startedAt:0,text:'Getting your ETA…'};
+    }
+    const state=etaRequest;
+    if(output.textContent!==state.text)output.textContent=state.text;
+    if(state.controller||Date.now()-state.startedAt<45_000)return;
+    const controller=new AbortController();
+    state.controller=controller;
+    state.startedAt=Date.now();
+    const params=new URLSearchParams({etaRideId:ride.id});
+    fetch('/api/ride-road-estimate?'+params,{signal:controller.signal,cache:'no-store'})
+      .then(async response=>{
+        if(!response.ok)throw Error('ETA unavailable');
+        const estimate=await response.json();
+        if(estimate.stage!==ride.status)return;
+        if(Number.isFinite(estimate.etaMinutes)){
+          const target=ride.status==='accepted'?'Captain pickup':'Drop';
+          state.text=target+' in about '+estimate.etaMinutes+' min';
+        }else{
+          state.text=estimate.reason==='location_pending'?'Waiting for Captain’s location'
+            :estimate.reason==='destination_pending'?'Waiting for the drop location':'ETA temporarily unavailable';
+        }
+      })
+      .catch(()=>{if(!controller.signal.aborted)state.text='ETA temporarily unavailable';})
+      .finally(()=>{
+        state.controller=null;
+        if(etaRequest!==state||controller.signal.aborted||!view.isConnected)return;
+        const current=view.querySelector('[data-ride-eta]');
+        if(current?.dataset.rideEta===ride.id)current.textContent=state.text;
+      });
+  }
+
   const captainPrefs=role==='picker'&&(()=>{try{return JSON.parse(localStorage.getItem('mrCaptainPrefsV1')||'{}')}catch{return {}}})();
   const rememberCaptainPref=(key,value)=>{if(!captainPrefs)return;captainPrefs[key]=value;try{localStorage.setItem('mrCaptainPrefsV1',JSON.stringify(captainPrefs))}catch{}};
   let gpsStarting=false;
@@ -282,7 +329,7 @@ export function mountRides(root,role){
         const active=rides.find(r=>activeStatuses.has(r.status)||(r.status==='completed'&&r.payment_status!=='collected'));
         if(active&&['scheduled','searching','offered'].includes(active.status)){
           html+=findingVisual(active.status==='scheduled'?'Ride scheduled':active.status==='offered'?'Waiting for Captain…':'Finding your Captain…');
-        }else html+=`<p class="ride-callout">${active?.status==='completed'?'Payment pending':'Ride in progress'}</p>`;
+        }else if(active?.status==='completed')html+='<p class="ride-callout">Payment pending</p>';
       }
     }
     if(role==='picker'){
@@ -310,9 +357,13 @@ export function mountRides(root,role){
     const shownRides=role==='admin'?rides:rides.filter(r=>activeStatuses.has(r.status)||(role==='picker'&&r.status==='completed'&&r.payment_status!=='collected')||(role==='customer'&&r.status==='completed'&&r.payment_status!=='collected'));
     if((role!=='admin'||adminTab==='requests')&&(role!=='customer'||shownRides.length))html+=`<h3 class="${role==='admin'?'':'sr-only'}">${role==='picker'?'Rides':role==='customer'?'My ride':'Ride requests'}</h3><div class="ride-cards">${shownRides.map(r=>rideCard(r,role)).join('')||'<p class="empty">No active rides</p>'}</div>`;
     if(role==='customer'&&count===0&&data.enabled&&view.querySelector('#ride-book-form'))return; // MR_STABLE_CUSTOMER_FORM
-    if(html===lastRenderedHTML)return;
+    if(html===lastRenderedHTML){
+      if(role==='customer')showLiveEta();
+      return;
+    }
     lastRenderedHTML=html;
     view.innerHTML=html;
+    if(role==='customer')showLiveEta();
     for(const paymentForm of view.querySelectorAll('.ride-payment-form')){
       const stored=paymentMethodDraft.get(paymentForm.dataset.id);
       if(stored)paymentForm.elements.paymentMethod.value=stored;
@@ -427,7 +478,7 @@ export function mountRides(root,role){
     return Promise.resolve();
   }
   const stopGps=()=>{if(gpsWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;};
-  const stop=()=>{if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;stopGps();buzzer?.close();upiDialog?.remove();idleMap?.destroy();};
+  const stop=()=>{if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;etaRequest?.controller?.abort();stopGps();buzzer?.close();upiDialog?.remove();idleMap?.destroy();};
   window.addEventListener('pagehide',stop,{once:true});
   pollTimer=setInterval(poll,5000);
   root.addEventListener('click',async e=>{

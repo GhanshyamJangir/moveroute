@@ -1062,3 +1062,7 @@ html.mr-ride-mix .mr-redesign #captain-nav svg{width:22px;height:22px}
 .ride-address-step,.ride-vehicle-step{grid-column:1/-1}
 .ride-vehicle-step .ride-book-button{min-height:48px;width:100%}
 .captain-map-canvas[hidden]{display:none!important}
+
+.ride-trip-preview,.ride-live-eta{padding:12px 14px;border-radius:12px;background:#eaf4f0;border:1px solid #d0e6dd;color:#174e40}
+.ride-trip-time{margin:6px 0 0;font-weight:750;overflow-wrap:anywhere}
+.ride-live-eta{margin:8px 0 12px;font-weight:750}

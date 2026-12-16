@@ -6,6 +6,8 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const cache=new Map();
 const placeCache=new Map();
+const etaCache=new Map();
+const liveEtaResponse=value=>Response.json(value,{headers:{'Cache-Control':'private, no-store'}});
 const number=(value,min,max)=>{if(value==null||String(value).trim()==='')return null;const n=Number(value);return Number.isFinite(n)&&n>=min&&n<=max?n:null;};
 const getJson=async(url)=>{
   const response=await fetch(url,{headers:{'Accept':'application/json','User-Agent':'MoveRoutePilot/1.0 (road-distance calculator)'},signal:AbortSignal.timeout(9500),cache:'no-store'});
@@ -63,7 +65,7 @@ async function suggestPlaces(query,lat,lng){
 async function roadRoute(lat,lng,destination){
   const result=await getJson(`https://router.project-osrm.org/route/v1/driving/${lng},${lat};${destination.lng},${destination.lat}?overview=simplified&geometries=geojson&alternatives=false&steps=false`);
   const match=result.routes?.[0];
-  if(!match||!Number.isFinite(match.distance)||match.distance<=0)return null;
+  if(!match||!Number.isFinite(match.distance)||match.distance<=0||!Number.isFinite(match.duration)||match.duration<0)return null;
   const points=match.geometry?.coordinates||[];
   return {
     distanceKm:Math.max(.1,Math.ceil(match.distance/100)/10),
@@ -94,10 +96,55 @@ async function captainRoute(db,user,rideId,request){
   cache.set(key,{time:Date.now(),value});
   return Response.json(value,{headers:{'Cache-Control':'private, no-store'}});
 }
+async function customerEta(db,user,rideId,request){
+  if(user?.role!=='customer')return Response.json({error:'Customer login required.'},{status:401});
+  const {rows:[ride]}=await db.query(`SELECT r.status,r.captain_id,r.pickup_lat,r.pickup_lng,r.drop_lat,r.drop_lng,
+    r.drop_address,a.captain_lat,a.captain_lng,a.captain_location_at
+    FROM rides r LEFT JOIN accounts a ON a.id=r.captain_id
+    WHERE r.id=$1 AND r.customer_id=$2`,[rideId,user.id]);
+  if(!ride)return Response.json({error:'Ride not found.'},{status:404});
+  const stage=ride.status;
+  if(stage!=='accepted'&&stage!=='in_progress')return liveEtaResponse({stage,etaMinutes:null});
+  const now=Date.now();
+  const observedAt=ride.captain_location_at?new Date(ride.captain_location_at).getTime():NaN;
+  const fromLat=number(ride.captain_lat,-90,90),fromLng=number(ride.captain_lng,-180,180);
+  if(!Number.isFinite(observedAt)||observedAt>now+5000||now-observedAt>120_000||fromLat===null||fromLng===null){
+    return liveEtaResponse({stage,etaMinutes:null,reason:'location_pending'});
+  }
+  const pickup=stage==='accepted';
+  const toLat=number(pickup?ride.pickup_lat:ride.drop_lat,-90,90);
+  const toLng=number(pickup?ride.pickup_lng:ride.drop_lng,-180,180);
+  const destination=toLat!==null&&toLng!==null?{lat:toLat,lng:toLng}:pickup?null:parseDropPin(ride.drop_address);
+  if(!destination)return liveEtaResponse({stage,etaMinutes:null,reason:'destination_pending'});
+
+  const key=JSON.stringify([rideId,stage,ride.captain_id,destination.lat,destination.lng]);
+  const cached=etaCache.get(key);
+  if(cached&&now-cached.time<45_000)return liveEtaResponse(await cached.value);
+  if(!await withinLimit(db,request,'customer-road-eta',25,user.id)){
+    return liveEtaResponse({stage,etaMinutes:null,reason:'route_pending'});
+  }
+  // Share an in-progress routing request when two tabs refresh the same trip.
+  const pending=etaCache.get(key);
+  if(pending&&Date.now()-pending.time<45_000)return liveEtaResponse(await pending.value);
+  const estimate=async()=>{
+    try{
+      const route=await roadRoute(fromLat,fromLng,destination);
+      return route?{stage,etaMinutes:route.etaMinutes,estimatedAt:new Date().toISOString()}
+        :{stage,etaMinutes:null,reason:'route_pending'};
+    }catch{return {stage,etaMinutes:null,reason:'route_pending'};}
+  };
+  if(etaCache.size>=300)etaCache.delete(etaCache.keys().next().value);
+  const value=estimate();
+  etaCache.set(key,{time:now,value});
+  return liveEtaResponse(await value);
+}
+
 export async function GET(request){
   try{
     const db=getDb(),user=await loadUser(db,request);
     const params=new URL(request.url).searchParams;
+    const etaRideId=params.get('etaRideId');
+    if(etaRideId)return await customerEta(db,user,etaRideId,request);
     const rideId=params.get('rideId');
     if(rideId)return await captainRoute(db,user,rideId,request);
     if(user?.role!=='customer')return Response.json({error:'Customer login required.'},{status:401});

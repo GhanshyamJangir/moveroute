@@ -13,8 +13,8 @@
     form.querySelector('.ride-preview-route')?.remove();
     // The submit button itself explicitly confirms the entered booking details.
     const consent=form.elements.namedItem('consent');if(consent){consent.checked=true;const checkboxLabel=consent.closest('label');if(checkboxLabel)checkboxLabel.hidden=true;}
-    const display=document.createElement('p');display.className='mr-road-state';display.setAttribute('aria-live','polite');display.textContent='Choose pickup and drop';
-    label?.after(display);
+    const display=form.querySelector('[data-ride-trip-time]');
+    display.textContent='Choose pickup and drop';
     /* MR_STABLE_ROUTE_V2: one routing lookup per unchanged GPS + destination. */
     let seq=0,timer=null,routeKey='',inFlight=false,pendingKey='';
     const routeStorageKey='mrRouteEstimateV2';
@@ -26,7 +26,7 @@
     const useRoute=async(key,value)=>{
       if(!form.isConnected||key!==keyFor())return;
       distance.value=String(value.distanceKm);routeKey=key;
-      display.textContent=value.distanceKm+' km · '+value.etaMinutes+' min';
+      display.textContent='About '+value.etaMinutes+' min trip · '+value.distanceKm+' km';
       form.dispatchEvent(new Event('input',{bubbles:false}));
     };
     const update=async()=>{
@@ -43,7 +43,7 @@
         const res=await fetch('/api/ride-road-estimate',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({pickupLat:lat,pickupLng:lng,destination:to,destinationLat:drop.dataset.placeLat,destinationLng:drop.dataset.placeLng})});
         const value=await res.json();if(mySeq!==seq||!form.isConnected||key!==keyFor())return;
         if(!res.ok)throw Error(value.error||'Route unavailable');
-        if(!Number.isFinite(Number(value.distanceKm))||Number(value.distanceKm)<=0)throw Error('Invalid road distance');
+        if(!Number.isFinite(value.distanceKm)||value.distanceKm<=0||!Number.isFinite(value.etaMinutes))throw Error('Route estimate unavailable');
         saveRoute(key,value);await useRoute(key,value);
       }catch(err){if(mySeq===seq&&form.isConnected&&key===keyFor()){distance.value='';display.textContent=err.message||'Route unavailable';}}
       finally{if(mySeq===seq){inFlight=false;pendingKey='';}}
