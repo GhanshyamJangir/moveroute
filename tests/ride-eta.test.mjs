@@ -59,3 +59,41 @@ test('Ride ETA is private, follows the ride stage and requires recent Captain GP
   assert.equal((await GET(request())).status, 401);
   assert.equal(provider.mock.callCount(), 2);
 });
+
+test('Captain pickup leg uses current GPS and only serves the Captain assigned to an open offer',async t=>{
+  const originAt=new Date();
+  const ride={pickup_lat:26.92,pickup_lng:75.78,captain_lat:26.85,captain_lng:75.76,captain_location_at:originAt};
+  let user={id:'captain',role:'picker'};
+  let expired=false;
+  t.mock.method(pg.Pool.prototype,'query',async(sql,values)=>{
+    if(sql.startsWith('SELECT a.id'))return {rows:[user]};
+    if(sql.includes('FROM rides r JOIN accounts a')){
+      assert.match(sql,/r\.offer_expires_at>now\(\)/);
+      assert.deepEqual(values,['RD-PICKUP',user.id]);
+      return {rows:user.id==='captain'&&!expired?[ride]:[]};
+    }
+    if(sql.startsWith('INSERT INTO request_limits'))return {rows:[{hits:2}]};
+    throw Error('Unexpected database access');
+  });
+  const provider=t.mock.method(globalThis,'fetch',async url=>{
+    assert.match(url,/75\.76,26\.85;75\.78,26\.92/);
+    return Response.json({routes:[{distance:4250,duration:530}]});
+  });
+  const request=()=>new Request('https://moveroute.test/api/ride-road-estimate?rideId=RD-PICKUP&leg=pickup',{
+    headers:{Cookie:'moveroute_session='+'a'.repeat(64)}
+  });
+  const response=await GET(request());
+  assert.equal(response.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(await response.json(),{distanceKm:4.3});
+  assert.deepEqual(await (await GET(request())).json(),{distanceKm:4.3});
+  ride.captain_location_at=new Date(originAt.getTime()-125000);
+  assert.deepEqual(await (await GET(request())).json(),{distanceKm:null,reason:'location_pending'});
+  expired=true;
+  assert.equal((await GET(request())).status,404);
+  expired=false;
+  user={id:'other',role:'picker'};
+  assert.equal((await GET(request())).status,404);
+  user={id:'customer',role:'customer'};
+  assert.equal((await GET(request())).status,401);
+  assert.equal(provider.mock.callCount(),1);
+});

@@ -922,13 +922,14 @@ html.mr-ride-mix .mr-redesign .captain-map-canvas{height:clamp(180px,32dvh,310px
 .mr-redesign .ride-offer-card{border-radius:18px;margin:0;background:#fff9f1}
 .ride-offer-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ride-offer-top .badge{background:#c8ead9;color:#124637;padding:6px 10px}
-.ride-offer-top strong{font-size:1.5rem}
-.ride-offer-places{display:grid;gap:9px;margin:8px 0;padding:0;list-style:none}
-.ride-offer-places li{position:relative;padding-inline-start:24px;overflow-wrap:anywhere}
-.ride-offer-places li::before{content:'';position:absolute;inset:6px auto auto 3px;width:12px;height:12px;border:3px solid #14825e;border-radius:50%}
-.ride-offer-places li:last-child::before{border-color:#c67a04}
-.ride-offer-places small,.ride-offer-places strong{display:block}
-.ride-offer-places small{font-size:.74rem;color:#56677a}
+.ride-addresses,.ride-offer-summary{display:grid;margin:0;min-width:0}
+.ride-addresses{gap:8px}
+.ride-addresses>div{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:baseline;gap:8px;padding:8px 0}
+.ride-addresses>div+div{border-top:1px solid #e2e7eb}
+.ride-addresses dt,.ride-offer-summary dt{font-size:.8rem;font-weight:650;color:#526476}
+.ride-addresses dd{margin:0;font-size:.95rem;line-height:1.45;font-weight:650;color:#172b43;overflow-wrap:anywhere}
+.ride-offer-summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 12px;border-radius:12px;background:#eaf4ef}
+.ride-offer-summary dd{margin:3px 0 0;color:#143f34;font-size:1.15rem;line-height:1.3;font-weight:800;overflow-wrap:anywhere}
 .mr-redesign .ride-offer-actions{display:grid;gap:3px}
 .mr-redesign .ride-offer-actions form{padding:0;margin:0}
 .mr-redesign .ride-offer-actions .button{width:100%;min-height:48px}

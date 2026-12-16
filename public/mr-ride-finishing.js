@@ -4,17 +4,15 @@
   const role=location.pathname==='/customer'?'customer':location.pathname==='/picker'?'picker':null;
   if(!role||window.__mrRideFinishing)return;window.__mrRideFinishing=true;
   const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/mr-ride-finishing.css?v=2';document.head.append(stylesheet);
-  let root=document.querySelector('.ride-workspace');
-  const statuses=new Set(['accepted','arrived','in_progress']);
+  const prePickupStatuses=new Set(['accepted','arrived']);
   const contactCache=new Map();
   const wait=new Map();
   const esc=(value)=>String(value??'');
-  const readStatus=card=>(card.querySelector('.badge')?.textContent||'').trim().toLowerCase();
-  const rideId=card=>card.querySelector('[data-ride-id]')?.dataset.rideId||card.querySelector('.ride-action[data-id]')?.dataset.id||'';
+  const cardSelector=(role==='customer'?'#customer-rides':'#staff-rides')+' .ride-card';
   function trimCards(){
     // Customer: once ride starts, pre-trip route and Captain locator shortcuts disappear.
     if(role==='customer')for(const card of document.querySelectorAll('#customer-rides .ride-card')){
-      const started=/in progress|ride started|completed|cancelled/.test(readStatus(card));
+      const started=['in_progress','completed','cancelled'].includes(card.dataset.rideStatus);
       card.querySelectorAll('.ride-map-actions').forEach(node=>{node.hidden=started;});
     }
   }
@@ -29,24 +27,14 @@
   }
   function button(text,cls){const el=document.createElement('button');el.type='button';el.className=cls;el.textContent=text;return el;}
   async function decorateCard(card){
-    const id=rideId(card);if(!id||card.dataset.mrContactApplied==='1')return;
+    const id=card.dataset.rideCardId;
+    if(!id||!prePickupStatuses.has(card.dataset.rideStatus)||card.dataset.mrContactApplied==='1')return;
     card.dataset.mrContactApplied='1';
-    const status=readStatus(card);const preOffer=/request sent|offered|new ride request/.test(status);
-    const current=/(accepted|arrived|in progress|completed|payment pending)/.test(status);
-    if(!preOffer&&!current)return;
-    const existing=[...card.querySelectorAll(':scope > p')];
-    if(role==='picker'){
-      // A Captain must not see its own name/vehicle number in the passenger card.
-      for(const p of existing)if(/^Captain:|^Vehicle number:/i.test(p.textContent.trim()))p.hidden=true;
-    }
-    const panel=document.createElement('div');panel.className='mr-peer-panel';
-    const name=document.createElement('strong');name.textContent=role==='picker'?'Passenger':'Captain';panel.append(name);
-    const actions=document.createElement('div');actions.className='mr-peer-buttons';panel.append(actions);
-    const placement=card.querySelector('.ride-map-actions')||card.querySelector('.ride-action');
-    if(placement)placement.before(panel);else card.append(panel);
     try{
-      const info=await peer(id);if(!card.isConnected)return;
-      name.textContent=(role==='picker'?'Passenger: ':'Captain: ')+(info.peerName||'Not assigned');
+      const info=await peer(id);
+      if(!card.isConnected||!prePickupStatuses.has(card.dataset.rideStatus))return;
+      const panel=document.createElement('div');panel.className='mr-peer-panel';
+      const actions=document.createElement('div');actions.className='mr-peer-buttons';panel.append(actions);
       if(info.canCall&&info.peerPhone){
         const tel=String(info.peerPhone).replace(/[^+0-9]/g,'');
         if(tel.length>=10&&tel.length<=15){const link=document.createElement('a');link.className='mr-peer-call';link.href='tel:'+tel;link.textContent='Call';link.setAttribute('aria-label','Call '+info.peerName);actions.append(link);}
@@ -54,8 +42,11 @@
       if(info.canChat){
         const chat=button('Chat','mr-peer-chat');chat.addEventListener('click',()=>openChat(id,info.peerName||'Chat'));actions.append(chat);
       }
-      // Before accepting the ride, only the passenger name is shown, never the phone.
-    }catch{if(card.isConnected)name.textContent=role==='picker'?'Passenger details unavailable':'Captain details unavailable';}
+      if(actions.childElementCount){
+        const placement=card.querySelector('.ride-map-actions')||card.querySelector('.ride-action');
+        if(placement)placement.before(panel);else card.append(panel);
+      }
+    }catch{}
   }
   let dialog=null,chatTimer=null,currentRide=null,chatBusy=false;
   function ensureDialog(){
@@ -89,7 +80,7 @@
     const id=currentRide,wrap=dialog.querySelector('.mr-chat-messages');
     try{
       const info=await peer(id);if(!dialog.open||currentRide!==id)return;
-      if(!info.canChat){dialog.querySelector('.mr-chat-error').textContent='Chat closed for this ride';return;}
+      if(!info.canChat){dialog.close();return;}
       // Re-render only if message count/latest ID changed. Preserve scroll during polling.
       const signature=info.messages.map(m=>m.id).join('|');if(signature===wrap.dataset.signature)return;
       const bottom=wrap.scrollHeight-wrap.scrollTop-wrap.clientHeight<60;
@@ -110,7 +101,12 @@
   let scheduled=false;
   function enhance(){
     trimCards();
-    for(const card of document.querySelectorAll((role==='customer'?'#customer-rides':'#staff-rides')+' .ride-card'))void decorateCard(card);
+    const cards=[...document.querySelectorAll(cardSelector)];
+    if(currentRide&&!cards.some(card=>card.dataset.rideCardId===currentRide&&prePickupStatuses.has(card.dataset.rideStatus))){
+      contactCache.delete(currentRide);
+      if(dialog?.open)dialog.close();
+    }
+    for(const card of cards)void decorateCard(card);
   }
   const observer=new MutationObserver(()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;enhance();});});
   observer.observe(document.body,{childList:true,subtree:true});enhance();

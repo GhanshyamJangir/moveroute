@@ -96,6 +96,40 @@ async function captainRoute(db,user,rideId,request){
   cache.set(key,{time:Date.now(),value});
   return Response.json(value,{headers:{'Cache-Control':'private, no-store'}});
 }
+function recentCaptainPoint(ride,now){
+  const observedAt=ride.captain_location_at?new Date(ride.captain_location_at).getTime():NaN;
+  const lat=number(ride.captain_lat,-90,90),lng=number(ride.captain_lng,-180,180);
+  if(!Number.isFinite(observedAt)||observedAt>now+5000||now-observedAt>120_000||lat===null||lng===null)return null;
+  return {lat,lng};
+}
+
+async function captainPickupDistance(db,user,rideId,request){
+  if(user?.role!=='picker')return Response.json({error:'Captain login required.'},{status:401});
+  const {rows:[ride]}=await db.query(`SELECT r.pickup_lat,r.pickup_lng,a.captain_lat,a.captain_lng,a.captain_location_at
+    FROM rides r JOIN accounts a ON a.id=r.captain_id
+    WHERE r.id=$1 AND r.captain_id=$2
+      AND (r.status='accepted' OR (r.status='offered' AND r.offer_expires_at>now()))`,[rideId,user.id]);
+  if(!ride)return Response.json({error:'Ride offer unavailable.'},{status:404});
+  const now=Date.now(),origin=recentCaptainPoint(ride,now);
+  if(!origin)return liveEtaResponse({distanceKm:null,reason:'location_pending'});
+  const lat=number(ride.pickup_lat,-90,90),lng=number(ride.pickup_lng,-180,180);
+  if(lat===null||lng===null)return liveEtaResponse({distanceKm:null,reason:'route_pending'});
+
+  const key=JSON.stringify(['captain-pickup',rideId,user.id,lat,lng]);
+  const cached=etaCache.get(key);
+  if(cached&&now-cached.time<30_000)return liveEtaResponse(await cached.value);
+  if(!await withinLimit(db,request,'captain-pickup-distance',35,user.id)){
+    return liveEtaResponse({distanceKm:null,reason:'route_pending'});
+  }
+  const pending=etaCache.get(key);
+  if(pending&&Date.now()-pending.time<30_000)return liveEtaResponse(await pending.value);
+  const value=roadRoute(origin.lat,origin.lng,{lat,lng}).then(route=>route?{distanceKm:route.distanceKm}
+    :{distanceKm:null,reason:'route_pending'}).catch(()=>({distanceKm:null,reason:'route_pending'}));
+  if(etaCache.size>=300)etaCache.delete(etaCache.keys().next().value);
+  etaCache.set(key,{time:now,value});
+  return liveEtaResponse(await value);
+}
+
 async function customerEta(db,user,rideId,request){
   if(user?.role!=='customer')return Response.json({error:'Customer login required.'},{status:401});
   const {rows:[ride]}=await db.query(`SELECT r.status,r.captain_id,r.pickup_lat,r.pickup_lng,r.drop_lat,r.drop_lng,
@@ -106,11 +140,8 @@ async function customerEta(db,user,rideId,request){
   const stage=ride.status;
   if(stage!=='accepted'&&stage!=='in_progress')return liveEtaResponse({stage,etaMinutes:null});
   const now=Date.now();
-  const observedAt=ride.captain_location_at?new Date(ride.captain_location_at).getTime():NaN;
-  const fromLat=number(ride.captain_lat,-90,90),fromLng=number(ride.captain_lng,-180,180);
-  if(!Number.isFinite(observedAt)||observedAt>now+5000||now-observedAt>120_000||fromLat===null||fromLng===null){
-    return liveEtaResponse({stage,etaMinutes:null,reason:'location_pending'});
-  }
+  const origin=recentCaptainPoint(ride,now);
+  if(!origin)return liveEtaResponse({stage,etaMinutes:null,reason:'location_pending'});
   const pickup=stage==='accepted';
   const toLat=number(pickup?ride.pickup_lat:ride.drop_lat,-90,90);
   const toLng=number(pickup?ride.pickup_lng:ride.drop_lng,-180,180);
@@ -128,7 +159,7 @@ async function customerEta(db,user,rideId,request){
   if(pending&&Date.now()-pending.time<45_000)return liveEtaResponse(await pending.value);
   const estimate=async()=>{
     try{
-      const route=await roadRoute(fromLat,fromLng,destination);
+      const route=await roadRoute(origin.lat,origin.lng,destination);
       return route?{stage,etaMinutes:route.etaMinutes,estimatedAt:new Date().toISOString()}
         :{stage,etaMinutes:null,reason:'route_pending'};
     }catch{return {stage,etaMinutes:null,reason:'route_pending'};}
@@ -146,6 +177,7 @@ export async function GET(request){
     const etaRideId=params.get('etaRideId');
     if(etaRideId)return await customerEta(db,user,etaRideId,request);
     const rideId=params.get('rideId');
+    if(rideId&&params.get('leg')==='pickup')return await captainPickupDistance(db,user,rideId,request);
     if(rideId)return await captainRoute(db,user,rideId,request);
     if(user?.role!=='customer')return Response.json({error:'Customer login required.'},{status:401});
     const query=(params.get('q')||'').trim().replace(/\s+/g,' ').slice(0,120);

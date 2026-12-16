@@ -1,10 +1,10 @@
 import {randomUUID} from 'node:crypto';
 import {getDb} from '../../../lib/db.js';
 import {loadUser,withinLimit} from '../../../lib/auth.js';
+import {rideContactStatuses} from '../../../lib/ride-policy.js';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const output=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
-const activeStatuses=new Set(['accepted','arrived','in_progress']);
 const activeRole=user=>user?.status==='active'&&['customer','picker'].includes(user.role);
 function validOrigin(req){
  const origin=req.headers.get('origin');if(!origin)return false;
@@ -24,10 +24,10 @@ async function ride(db,id,user){
  return r;
 }
 function details(r,user){
- const captain=user.role==='picker',connected=activeStatuses.has(r.status)||r.status==='completed';
+ const captain=user.role==='picker',connected=rideContactStatuses.includes(r.status);
  return {rideId:r.id,status:r.status,peerName:captain?r.customer_name:r.captain_name||'',
  peerPhone:connected?(captain?r.customer_phone:r.captain_phone)||'':null,
- canChat:activeStatuses.has(r.status),canCall:connected};
+ canChat:connected,canCall:connected};
 }
 export async function GET(request){
  try{
@@ -55,9 +55,13 @@ export async function POST(request){
  const id=String(body.rideId||'');const message=String(body.message||'').trim();
  if(!/^[A-Za-z0-9-]{8,64}$/.test(id)||!message||message.length>500)return output({error:'Enter a message of 1-500 characters'},400);
  const r=await ride(db,id,user);if(!r)return output({error:'Ride not found'},404);
- if(!activeStatuses.has(r.status))return output({error:'Chat is available only during an accepted active ride'},403);
+ if(!rideContactStatuses.includes(r.status))return output({error:'Chat is available between acceptance and ride start'},403);
  if(!await withinLimit(db,request,'ride-peer-chat',100,user.id))return output({error:'Too many messages. Try again later'},429);
- await db.query('INSERT INTO ride_peer_messages(id,ride_id,sender_id,message) VALUES($1,$2,$3,$4)',[randomUUID(),id,user.id,message]);
+ const {rowCount}=await db.query(`INSERT INTO ride_peer_messages(id,ride_id,sender_id,message)
+ SELECT $1,r.id,$3,$4 FROM rides r
+ WHERE r.id=$2 AND r.status=ANY($5::text[]) AND r.customer_id=$6 AND r.captain_id=$7
+ FOR SHARE OF r`,[randomUUID(),id,user.id,message,rideContactStatuses,r.customer_id,r.captain_id]);
+ if(!rowCount)return output({error:'Chat is closed for this ride'},403);
  return output({ok:true});
  }catch(error){console.error('ride peer chat send',error.code||error.message);return output({error:'Message could not be sent'},503);}
 }
