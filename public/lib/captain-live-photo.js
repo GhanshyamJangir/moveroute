@@ -13,12 +13,22 @@ async function compressPhoto(file){
   if(!blob||blob.size>1000000)throw Error('Photo too large. Please retake it.');
   return new File([blob],'daily-captain-photo.jpg',{type:'image/jpeg'});
 }
-export async function requireCaptainPhoto(){
+export async function getCaptainPhotoStatus(){
   const response=await fetch('/api/captain-live-check',{credentials:'same-origin',cache:'no-store'});
   const state=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(state.error||'Could not check Captain photo');
+  return state;
+}
+export async function requireCaptainPhoto(){
+  if(pending)return pending;
+  const state=await getCaptainPhotoStatus();
   if(state.verified)return true;
   if(pending)return pending;
+  if(!document.querySelector('link[href="/captain-live-photo.css"]')){
+    const style=document.createElement('link');
+    style.rel='stylesheet';style.href='/captain-live-photo.css';
+    document.head.append(style);
+  }
   pending=new Promise((resolve,reject)=>{
     const modal=document.createElement('dialog');modal.className='mr-live-dialog';
     const panel=document.createElement('div');panel.className='mr-live-card';

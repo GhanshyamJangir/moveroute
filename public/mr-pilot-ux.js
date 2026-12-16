@@ -3,12 +3,7 @@ import {loadLeaflet} from '/lib/captain-idle-map.js';
 (()=>{
   if(!['/customer','/picker'].includes(location.pathname))return;
   if(window.__mrPilotUX)return;window.__mrPilotUX=true;
-  const captain=location.pathname==='/picker';
   const css=document.createElement('link');css.rel='stylesheet';css.href='/mr-pilot-ux.css?v=1';document.head.append(css);
-  const symbols={bike:'🏍️',auto:'🛺',tuktuk:'🛺',cab:'🚗',mini_truck:'🚚',big_truck:'🚛'};
-  let vehicle='';
-  if(captain){fetch('/api/captain-vehicle',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(data=>{vehicle=data?.vehicleType||'';decorate();}).catch(()=>{});}
-  function addText(el,selector,text){let node=el.querySelector(selector);if(!node){node=document.createElement('p');node.className=selector.slice(1);el.append(node);}node.textContent=text;return node;}
   function enhanceForm(form){
     if(form.dataset.mrPilotDone)return;
     const distance=form.elements.namedItem('distance');const pickup=form.elements.namedItem('pickup');const drop=form.elements.namedItem('drop');
@@ -113,14 +108,6 @@ import {loadLeaflet} from '/lib/captain-idle-map.js';
     },true);
     if(drop.value&&form.elements.namedItem('pickupLat')?.value)schedule();
   }
-  function tabs(){
-    if(!captain)return;
-    const tab=document.querySelector('[data-captain-tab="rides"],.captain-bottom-nav [data-page="rides"]');
-    if(!tab||!vehicle)return;
-    const label=tab.querySelector('.mr-tab-icon')||tab.querySelector('span:first-child');
-    if(label){if(label.textContent!==symbols[vehicle])label.textContent=symbols[vehicle]||'🚗';}
-    else if(!tab.dataset.mrVehicleIcon){tab.dataset.mrVehicleIcon='1';tab.insertAdjacentHTML('afterbegin',`<span class="mr-vehicle-icon" aria-hidden="true">${symbols[vehicle]||'🚗'}</span>`);}
-  }
   function addSafety(){
     const cards=[...document.querySelectorAll('.ride-card')];
     for(const card of cards){
@@ -140,7 +127,7 @@ import {loadLeaflet} from '/lib/captain-idle-map.js';
   }
   function decorate(){
     document.querySelectorAll('#ride-book-form').forEach(enhanceForm);
-    tabs();addSafety();
+    addSafety();
   }
   let pending=false;const observer=new MutationObserver(()=>{if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;decorate();});});
   observer.observe(document.body,{subtree:true,childList:true});decorate();

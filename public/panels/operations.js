@@ -1,5 +1,6 @@
 import {mountAppExperience} from '/lib/app-experience.js';
 import {mountCaptainUpiProfile} from '/lib/captain-upi.js';
+import {getCaptainPhotoStatus,requireCaptainPhoto} from '/lib/captain-live-photo.js';
 import {steps} from "/rates.js";
 import {mountAuth} from "/lib/account.js";
 import {mountParcelPanel} from "/lib/parcel.js";
@@ -41,10 +42,12 @@ function jobActions(job, admin, pickers) {
 export function renderStaff(role) {
   const admin=role==="admin";
   renderShell('<section class="wrap page panel-page'+(admin?'':' captain-app mr-redesign')+'">'+
-    '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden>'+(admin?'<h1>Dashboard</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button>':'<div class="captain-status-head mr-app-heading"><button class="mr-header-button" id="captain-menu" type="button" aria-label="Open profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><h1 class="captain-heading mr-wordmark">MoveRoute <span>Captain</span></h1><button type="button" class="captain-online-toggle" id="captain-online-toggle" role="switch" aria-label="Accept ride requests" aria-checked="false"><span class="captain-online-label">Offline</span><span class="captain-online-dot" aria-hidden="true"></span></button></div>')+'</div>'+
+    '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden>'+(admin?'<h1>Dashboard</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button>':'<div class="captain-status-head mr-app-heading"><h1 class="captain-heading"><img class="mr-header-logo" src="/moveroute-logo.png" alt="MoveRoute Captain"></h1><button type="button" class="captain-online-toggle" id="captain-online-toggle" role="switch" aria-label="Accept ride requests" aria-checked="false"><span class="captain-online-label">Offline</span><span class="captain-online-dot" aria-hidden="true"></span></button></div>')+'</div>'+
     (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
     (admin?'':'<section class="captain-earnings-strip" id="captain-earnings-strip" hidden aria-label="Captain earnings"><div><small>Today’s earnings</small><strong id="captain-earnings-total">₹0</strong></div><div><small>Completed</small><strong id="captain-earnings-trips">0 rides</strong></div><button type="button" id="captain-earnings-details" aria-label="Open earnings report">Details ↗</button></section>')+
-    '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div>'+
+    '<p class="form-error" id="panel-notice" role="alert"></p>'+
+    (admin?'':'<section id="captain-photo-renewal" class="captain-photo-renewal" hidden><div><strong>Captain verification</strong><p>Take a new photo every 24 hours to go online.</p></div><button type="button" class="button primary">Renew live photo</button></section>')+
+    '<div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div>'+
     (admin?'':'<section class="card captain-profile" id="captain-profile" hidden><h2>Profile</h2><p id="captain-name"></p><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+
     (admin?'':'<nav class="captain-bottom-nav" id="captain-nav" aria-label="Captain navigation" hidden>'+
       '<button type="button" data-captain-tab="rides" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="2.4"/><circle cx="18.5" cy="17.5" r="2.4"/><path d="M8 17.5h5l2.4-6H9.5L7.5 8H4"/><path d="M15.5 11.5l3 2.4v1.1"/></svg><span>Rides</span></button>'+
@@ -82,7 +85,6 @@ export function renderStaff(role) {
   const parcelRoot=document.querySelector("#staff-parcels");
   const ridesRoot=document.querySelector("#staff-rides");
   const captainNav=document.querySelector("#captain-nav");
-  document.querySelector('#captain-menu')?.addEventListener('click',()=>captainNav.querySelector('[data-captain-tab="profile"]').click());
   const profileRoot=document.querySelector('#captain-profile');
   const earningsStrip=document.querySelector('#captain-earnings-strip');
   const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n);
@@ -110,7 +112,37 @@ export function renderStaff(role) {
   let experienceMounted=false;
   let upiProfile=null;
   const onlineToggle=document.querySelector('#captain-online-toggle');
+  const photoRenewal=document.querySelector('#captain-photo-renewal');
+  const photoButton=photoRenewal?.querySelector('button');
+  let captainActive=false,photoTimer,photoCheck=0;
   let captainOnline=false;
+  function checkPhoto(){
+    clearTimeout(photoTimer);
+    if(!captainActive)return;
+    const check=++photoCheck;
+    getCaptainPhotoStatus().then(state=>{
+      if(!captainActive||check!==photoCheck)return;
+      photoRenewal.hidden=state.verified;
+      if(!state.verified&&captainOnline){
+        paintOnline(false);
+        window.dispatchEvent(new Event('moveroute:captain-offline'));
+      }
+      if(state.verified){
+        const remaining=Date.parse(state.expiresAt)-Date.now();
+        photoTimer=setTimeout(checkPhoto,remaining>0?Math.min(remaining+300,300000):60000);
+      }
+    }).catch(()=>{if(captainActive&&check===photoCheck)photoTimer=setTimeout(checkPhoto,30000);});
+  }
+  photoButton?.addEventListener('click',async()=>{
+    photoButton.disabled=true;
+    try{await requireCaptainPhoto();notice.textContent='Live photo saved. You can go online.';checkPhoto();}
+    catch(error){notice.textContent=error.message;}
+    finally{photoButton.disabled=false;}
+  });
+  if(photoRenewal){
+    window.addEventListener('focus',checkPhoto);
+    window.addEventListener('pagehide',()=>clearTimeout(photoTimer),{once:true});
+  }
   let presenceTimer=null;
   if(!admin){presenceTimer=setInterval(()=>{if(captainOnline&&!document.hidden){api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});}},30000);window.addEventListener('pagehide',()=>clearInterval(presenceTimer),{once:true});}
   function paintOnline(value){
@@ -129,11 +161,13 @@ export function renderStaff(role) {
     if(online)window.dispatchEvent(new Event('moveroute:captain-online-tap'));
     onlineToggle.disabled=true;
     try{
+      if(online)await requireCaptainPhoto();
       await api('/api/parcel-presence',{action:'online',online});
       paintOnline(online);
+      checkPhoto();
       notice.textContent=online?'Online':'Offline';
       if(!online)window.dispatchEvent(new Event('moveroute:captain-offline'));
-    }catch(error){notice.textContent=error.message;}
+    }catch(error){notice.textContent=error.message;checkPhoto();}
     finally{onlineToggle.disabled=false;}
   });
   let parcelMounted=false,ridesMounted=false;
@@ -186,6 +220,9 @@ export function renderStaff(role) {
     rows();
   }
   function login() {
+    captainActive=false;
+    clearTimeout(photoTimer);
+    if(photoRenewal)photoRenewal.hidden=true;
     title.hidden=true;
     if(earningsStrip)earningsStrip.hidden=true;
     if(nav)nav.hidden=true;
@@ -214,7 +251,7 @@ export function renderStaff(role) {
     const data=await api("/api/jobs");
     jobs=data.jobs;
     pickers=data.pickers||[];
-    if(!admin){document.querySelector('#captain-name').textContent=user.name||'Captain';await syncOnline();
+    if(!admin){document.querySelector('#captain-name').textContent=user.name||'Captain';captainActive=user.status==='active';await syncOnline();checkPhoto();
       if(!experienceMounted){experienceMounted=true;mountAppExperience('picker',profileRoot);upiProfile=mountCaptainUpiProfile(profileRoot);}}
     if(nav)nav.hidden=false;
     if(captainNav)captainNav.hidden=false;

@@ -76,20 +76,26 @@ function customerForm(){return `<section class="card ride-book-panel">
    <label class="check"><input type="checkbox" name="consent" required> Confirm details</label>
    <button class="button primary ride-book-button" type="submit">Book ride</button><p role="alert" class="form-error"></p>
   </form></section>`;}
+function cancellationFields(role){
+  const reasons=role==='picker'
+    ?['Passenger unavailable','Pickup location is incorrect','Vehicle issue','Emergency']
+    :['Plans changed','Captain is taking too long','Pickup or destination is incorrect','Booked by mistake'];
+  return `<label>Cancellation reason<select name="reason" required><option value="">Select a reason</option>${reasons.map(reason=>`<option>${reason}</option>`).join('')}<option value="other">Other</option></select></label><label data-cancel-detail hidden>Other reason<input name="reasonDetail" minlength="3" maxlength="300" disabled></label>`;
+}
 function rideActions(r,role){
   const id=clean(r.id);
   let html='';
   if(role==='picker'&&r.status==='offered')html+=`<div class="ride-action-row ride-offer-actions"><form class="ride-action" data-id="${id}" data-action="accept"><button class="button primary">Accept ride</button></form><form class="ride-action" data-id="${id}" data-action="decline"><button class="button secondary">Decline</button></form></div>`;
   if(role==='picker'&&r.status==='accepted')html+=`<form class="ride-action" data-id="${id}" data-action="arrive"><button class="button primary">I have arrived at pickup</button></form>`;
   if(role==='picker'&&r.status==='arrived')html+=`<form class="ride-action" data-id="${id}" data-action="start"><label>6-digit pickup code<input name="code" type="text" pattern="[0-9]{6}" inputmode="numeric" minlength="6" maxlength="6" placeholder="Enter 6 digits" required autocomplete="one-time-code"></label><p class="ride-code-feedback" role="alert" aria-live="assertive"></p><button class="button primary">Verify & start</button></form>`;
-  if(role==='picker'&&['accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="captain_cancel"><label>Cannot complete this ride? Enter a reason<input name="reason" minlength="3" maxlength="300" required></label><button class="button secondary">Cancel and reassign</button></form>`;
+  if(role==='picker'&&['accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="captain_cancel">${cancellationFields(role)}<button class="button secondary">Cancel and reassign</button></form>`;
   if(role==='picker'&&r.status==='in_progress')html+=`<form class="ride-action" data-id="${id}" data-action="finish"><button class="button primary" type="submit">Complete ride</button><p class="ride-code-feedback" role="alert"></p></form>`;
   if(role==='picker'&&r.status==='completed'&&r.payment_status!=='collected')html+=`<form class="ride-action ride-payment-form" data-id="${id}" data-action="collect_payment">
     <div class="ride-payment-amount"><span>Collect fare</span><strong>${rupee(r.fare)}</strong></div>
     <label>Payment method<select name="paymentMethod" required><option value="">Choose</option><option value="cash">Cash</option><option value="upi">Direct UPI</option></select></label>
     <button class="button primary" type="submit">Payment received</button><p class="ride-code-feedback" role="alert"></p>
   </form>`;
-  if(role!=='picker'&&['scheduled','searching','offered','accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="cancel"><label>Cancellation reason<input name="reason" minlength="3" maxlength="300" required placeholder="Tell us why"></label><p class="muted">${r.cancellation_preview_fee?`Estimated cancellation fee: ${rupee(r.cancellation_preview_fee)} (provisional, no online charge). Admin can review valid reasons.`:'Cancellation is free at this stage.'}</p><button class="button secondary">Cancel ride</button></form>`;
+  if(role!=='picker'&&['scheduled','searching','offered','accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="cancel">${cancellationFields(role)}<p class="muted">${r.cancellation_preview_fee?`Estimated cancellation fee: ${rupee(r.cancellation_preview_fee)} (provisional, no online charge). Admin can review valid reasons.`:'Cancellation is free at this stage.'}</p><button class="button secondary">Cancel ride</button></form>`;
   if(role==='admin'&&r.status==='cancelled'&&r.cancellation_fee_status==='provisional')html+=`<form class="ride-action" data-id="${id}" data-action="waive"><p>Provisional fee: ${rupee(r.cancellation_fee)}</p><button class="button secondary">Waive cancellation fee</button></form>`;
   if(role==='customer'&&r.status==='completed'&&r.payment_status==='collected')html+=`<form class="ride-action" data-id="${id}" data-action="rate"><label>Captain rating<select name="rating">${[5,4,3,2,1].map(x=>`<option value="${x}">${x} stars</option>`).join('')}</select></label><label>Comment<input name="comment" maxlength="400"></label><button class="button secondary">Submit rating</button></form>`;
   return html;
@@ -439,6 +445,15 @@ export function mountRides(root,role){
       details.querySelector('.ride-detail-content').innerHTML=`<h4>Timeline</h4>${result.events.map(t=>`<p>${clean(statuses[t.status]||t.status)} · ${new Date(t.created_at).toLocaleString('en-IN')}</p>`).join('')}<h4>Messages</h4>${result.messages.map(m=>`<p><strong>${clean(m.name)}</strong>: ${clean(m.message)}</p>`).join('')||'<p>No messages.</p>'}`;
     }catch(err){notice.textContent=err.message;}
   },true);
+  root.addEventListener('change',event=>{
+    const choice=event.target.closest('select[name="reason"]');
+    if(!choice)return;
+    const field=choice.form.elements.reasonDetail;
+    const other=choice.value==='other';
+    field.disabled=!other;
+    field.required=other;
+    field.closest('[data-cancel-detail]').hidden=!other;
+  });
   root.addEventListener('submit',e=>{
     const form=e.target;
     if(!(form instanceof HTMLFormElement))return;
@@ -481,6 +496,8 @@ export function mountRides(root,role){
     }
     if(form.matches('.ride-action')){
       submitForm(e,async values=>{
+        if(values.reason==='other')values.reason=values.reasonDetail.trim();
+        delete values.reasonDetail;
         actionPending=true;
         try{
         let extra={};

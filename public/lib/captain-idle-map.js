@@ -25,10 +25,12 @@ export function mountCaptainIdleMap(root){
   const panel=document.createElement('section');panel.className='captain-idle-map';panel.hidden=true;
   panel.innerHTML=`<div class="captain-map-head"><strong>Nearby map</strong><a href="https://www.google.com/maps" target="_blank" rel="noopener">Google Maps ↗</a></div>
     <div class="captain-map-canvas" aria-label="Map of your approximate current location"></div>
+    <div class="captain-demand-key" hidden aria-label="Pickup demand in the last 7 days"><span>Pickup demand</span><span data-level="high">High</span><span data-level="medium">Medium</span><span data-level="low">Low</span></div>
     <p class="captain-map-caption">Loading map…</p>`;
   workspace.insertBefore(panel,workspace.querySelector('.ride-content'));
   const caption=panel.querySelector('.captain-map-caption');
   const canvas=panel.querySelector('.captain-map-canvas');
+  const demandKey=panel.querySelector('.captain-demand-key');
   let map=null,leaflet=null,marker=null,zoneLayer=null,tripLayer=null,trip=null,tripKey='',active=false,ready=false,cacheLocation=null,lastDemand=0;
   function showTrip(){
     if(!map)return;
@@ -39,7 +41,7 @@ export function mountCaptainIdleMap(root){
     if(key===tripKey)return;
     tripKey=key;
     tripLayer.clearLayers();
-    if(trip)zoneLayer.clearLayers();
+    if(trip){zoneLayer.clearLayers();demandKey.hidden=true;}
     const points=[];
     for(const [p,color,label] of [[pickup,'#14825e','Pickup'],[drop,'#c67a04','Destination']]){
       if(!p)continue;
@@ -90,13 +92,15 @@ export function mountCaptainIdleMap(root){
       const payload=await res.json();
       if(trip||!map)return;
       const zones=(payload.zones||[]).filter(z=>valid(Number(z.lat),Number(z.lng))&&Number(z.rides)>=3);
+      demandKey.hidden=!zones.length;
       zoneLayer.clearLayers();
       const peak=Math.max(3,...zones.map(z=>z.rides));
       for(const z of zones){
         const ratio=z.rides/peak;
-        const color=ratio>=.7?'#db5337':ratio>=.4?'#ec9e30':'#e5c95f';
-        leaflet.circle([z.lat,z.lng],{radius:550,color,weight:2,fillColor:color,fillOpacity:.12})
-          .bindPopup(`${z.rides} completed or accepted pickup requests here in the past 7 days`)
+        const color=ratio>=.7?'#c93526':ratio>=.4?'#dc7900':'#c9a000';
+        const lat=Number(z.lat),lng=Number(z.lng);
+        leaflet.rectangle([[lat-.01,lng-.01],[lat+.01,lng+.01]],{color,weight:2,fillColor:color,fillOpacity:ratio>=.7?.34:.2})
+          .bindPopup(`${z.rides} accepted or completed pickups in this area in the past 7 days`)
           .addTo(zoneLayer);
       }
       caption.textContent='';

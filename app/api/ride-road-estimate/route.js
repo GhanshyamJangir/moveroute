@@ -14,7 +14,7 @@ function placeFromFeature(feature){
   const [lng,lat]=feature.geometry?.type==='Point'&&Array.isArray(feature.geometry.coordinates)?feature.geometry.coordinates:[];
   const latitude=number(lat,-90,90),longitude=number(lng,-180,180);
   const p=feature.properties||{};
-  const label=[...new Set([p.name,p.street,p.district,p.city||p.county,p.state].filter(Boolean))].join(', ');
+  const label=[...new Set([p.name,p.street,p.locality,p.district,p.city||p.county,p.state,p.postcode].filter(Boolean))].join(', ').slice(0,240);
   return latitude!==null&&longitude!==null&&label?{label,lat:latitude,lng:longitude}:null;
 }
 async function findPlaces(query,lat,lng,limit){
@@ -27,7 +27,25 @@ async function findPlaces(query,lat,lng,limit){
     url.searchParams.set('lon',String(lng));
   }
   const data=await getJson(url);
-  return [...new Map((data.features||[]).map(placeFromFeature).filter(Boolean).map(place=>[place.label,place])).values()];
+  const distinct=new Map();
+  for(const place of (data.features||[]).map(placeFromFeature).filter(Boolean)){
+    const key=JSON.stringify([place.label.toLowerCase(),place.lat.toFixed(3),place.lng.toFixed(3)]);
+    if(!distinct.has(key))distinct.set(key,place);
+  }
+  return [...distinct.values()];
+}
+async function suggestPlaces(query,lat,lng){
+  const places=await findPlaces(query,lat??26.9124,lng??75.7873,14);
+  if(places.length>=5)return places.slice(0,8);
+  const simplified=query.replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
+  const firstPart=query.split(',')[0].trim();
+  const fallback=firstPart!==query&&firstPart.length>=3?firstPart
+    : simplified!==query&&simplified.length>=3?simplified
+    : places.length===0&&query.split(' ').length>=3?query.split(' ').slice(0,-1).join(' '):'';
+  if(!fallback)return places.slice(0,8);
+  const wider=await findPlaces(fallback,lat??26.9124,lng??75.7873,12).catch(()=>[]);
+  return [...new Map([...wider,...places].map(place=>[place.label,place])).values()]
+    .sort((a,b)=>Number(b.label.toLowerCase().startsWith(firstPart.toLowerCase()))-Number(a.label.toLowerCase().startsWith(firstPart.toLowerCase()))).slice(0,8);
 }
 async function roadRoute(lat,lng,destination){
   const result=await getJson(`https://router.project-osrm.org/route/v1/driving/${lng},${lat};${destination.lng},${destination.lat}?overview=simplified&geometries=geojson&alternatives=false&steps=false`);
@@ -69,16 +87,16 @@ export async function GET(request){
     const rideId=params.get('rideId');
     if(rideId)return await captainRoute(db,user,rideId,request);
     if(user?.role!=='customer')return Response.json({error:'Customer login required.'},{status:401});
-    const query=(params.get('q')||'').trim().slice(0,120);
+    const query=(params.get('q')||'').trim().replace(/\s+/g,' ').slice(0,120);
     if(query.length<3)return Response.json({places:[]});
     const lat=number(params.get('lat'),-90,90),lng=number(params.get('lng'),-180,180);
     const key=JSON.stringify([query.toLowerCase(),lat?.toFixed(2),lng?.toFixed(2)]);
     const cached=placeCache.get(key);
     if(cached&&Date.now()-cached.time<300_000)return Response.json({places:cached.places});
     if(!await withinLimit(db,request,'ride-place-search',100,user.id))return Response.json({error:'Too many searches. Type the address or retry shortly.'},{status:429});
-    const places=await findPlaces(query,lat,lng,6);
+    const places=await suggestPlaces(query,lat,lng);
     if(placeCache.size>=200)placeCache.delete(placeCache.keys().next().value);
-    placeCache.set(key,{time:Date.now(),places});
+    if(places.length)placeCache.set(key,{time:Date.now(),places});
     return Response.json({places},{headers:{'Cache-Control':'private, no-store'}});
   }catch{
     return Response.json({error:'Location suggestions unavailable. You can type the address.'},{status:503});
