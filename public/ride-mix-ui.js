@@ -12,6 +12,7 @@
   function augmentTabs(){
     const tabs=[...document.querySelectorAll('[data-customer-tab],[data-captain-tab]')];
     for(const tab of tabs){
+      if(tab.querySelector('svg'))continue;
       const name=tab.textContent.trim();const short=/ride/i.test(name)?'Rides':/parcel/i.test(name)?'Parcel':/mov/i.test(name)?'Moves':/profile/i.test(name)?'Profile':null;
       if(!short)continue;
       if(tab.dataset.mrDecorated!==short){tab.dataset.mrDecorated=short;tab.innerHTML='<span class="mr-tab-icon" aria-hidden="true">'+icons[short]+'</span><span>'+short+'</span>';tab.setAttribute('aria-label',short);}
@@ -30,7 +31,7 @@
       const button=document.createElement('button');button.type='button';button.className='mr-quick-place';button.textContent=name;
       button.addEventListener('click',()=>{
         const key='mr-place-'+name.toLowerCase();const existing=safeStorage(key);
-        if(existing){drop.value=existing;drop.dispatchEvent(new Event('input',{bubbles:true}));drop.focus();return;}
+        if(existing){drop.value=existing;drop.dispatchEvent(new Event('input',{bubbles:true}));drop.dispatchEvent(new Event('change',{bubbles:true}));return;}
         const entered=(drop.value||pickup.value||'').trim();
         if(!entered){drop.focus();return;}
         safeStorage(key,entered);button.title=name+' saved';
@@ -46,7 +47,7 @@
       save.textContent='Saved ✓';setTimeout(()=>{if(save.isConnected)save.textContent='Save current';},1600);
     });
     buttons.append(save);container.append(title,buttons);
-    const destination=drop.closest('label');destination?.after(container);
+    const destination=drop.closest('.ride-place')||drop.closest('label');destination?.after(container);
   }
   function compactNotices(){
     document.querySelectorAll('.ride-message,.form-error,[role="alert"]').forEach(el=>{

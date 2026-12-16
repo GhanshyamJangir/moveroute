@@ -855,3 +855,90 @@ td small{display:block;color:var(--soft)}tr:last-child td{border-bottom:0}
 .captain-earnings-strip strong{font-size:1.28rem;line-height:1.2;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums;color:#112c45}
 .captain-earnings-strip button{border:0;background:#eff5f8;border-radius:9px;font-size:.8rem;font-weight:750;min-height:36px;padding:7px 11px;color:#17324b}
 @media(max-width:420px){.captain-earnings-strip{padding:10px;gap:7px}.captain-earnings-strip strong{font-size:1.08rem}.captain-earnings-strip button{padding:6px 8px;font-size:.72rem}}
+
+/* MoveRoute ride screens */
+.panel-bar:has(+ .panel-body .mr-redesign.customer-app),
+.panel-bar:has(+ .panel-body .mr-redesign.captain-app #staff-title:not([hidden])){display:none}
+.panel-body:has(.mr-redesign:not(.panel-auth-page)){background:#f4ede4}
+.panel-body .mr-redesign{max-width:560px;width:100%;min-height:100dvh;padding:12px 14px calc(88px + env(safe-area-inset-bottom));background:#fdf8f1;color:#14233d}
+.mr-redesign.captain-app #staff-title:not([hidden]){padding:0;margin:0 0 12px}
+.mr-redesign .mr-app-heading{display:flex;flex-flow:row nowrap;justify-content:space-between;align-items:center;gap:8px;min-height:46px;padding:0;margin:0 0 12px}
+.mr-redesign.captain-app .mr-app-heading{margin:0}
+.mr-redesign .mr-wordmark{flex:1;color:#14233d;font-size:clamp(1.16rem,5.2vw,1.75rem);font-weight:850;line-height:1.1;letter-spacing:-.04em}
+.mr-wordmark span{font-size:.76em;font-weight:650}
+.mr-header-button{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;background:transparent;color:inherit}
+.mr-header-button svg{width:23px;height:23px}
+.mr-redesign .captain-online-toggle{min-width:0;min-height:44px;gap:6px;padding:4px 8px 4px 12px;font-size:.85rem;white-space:nowrap}
+.mr-redesign .captain-online-toggle[aria-checked=true]{background:#08744e;color:#fff;border-color:#08744e}
+.mr-redesign .captain-online-toggle .captain-online-dot{width:21px;height:21px;background:white;transform:none}
+.mr-redesign .captain-earnings-strip{background:#e0efe5;border:0;box-shadow:none;border-radius:14px;padding:12px}
+.mr-redesign .captain-earnings-strip strong{font-size:clamp(1.05rem,5.6vw,1.6rem)}
+.mr-redesign .captain-earnings-strip button{background:#f2faf4;min-height:44px}
+.mr-redesign .ride-workspace>.section-title{display:none}
+.mr-redesign .ride-book-panel{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
+.mr-redesign .ride-form{grid-template-columns:minmax(0,1fr);gap:8px;align-items:stretch}
+.mr-redesign .ride-place{position:relative;min-width:0}
+.mr-redesign .ride-place-field{display:flex;align-items:center;gap:10px;padding:6px 12px;min-height:53px;border:1px solid #e4dace;border-radius:13px;background:#fffaf3;box-shadow:0 2px 4px #312a2012}
+.mr-redesign .ride-place-field>svg{width:22px;height:22px;flex:none;color:#147d61}
+.mr-redesign .ride-place-field>span{flex:1;min-width:0}
+.mr-redesign .ride-place-label{display:block;color:#5a626a;font-size:.76rem}
+.mr-redesign .ride-place-drop .ride-place-field{border:2px solid #ce800b;background:#fff1d8}
+.mr-redesign .ride-place-drop .ride-place-field>svg{color:#b9730c}
+.mr-redesign .ride-place-drop .ride-place-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.mr-redesign .ride-place-field input{padding:0!important;min-height:26px!important;background:transparent;border:0!important;box-shadow:none!important;font-weight:750}
+.mr-redesign .ride-place-drop input{min-height:38px!important;font-size:1.2rem!important}
+.mr-redesign .ride-place-field input:focus-visible{outline:none}
+.mr-redesign .ride-place-field:focus-within{outline:2px solid #895709;outline-offset:2px}
+.mr-redesign .ride-place-drop input::placeholder{color:#14233d;opacity:1}
+.ride-place-list{position:absolute;z-index:510;inset:calc(100% + 4px) 0 auto;padding:4px;margin:0;list-style:none;max-height:240px;overflow-y:auto;overscroll-behavior:contain;border:1px solid #e4dace;border-radius:12px;background:#fffdf9;box-shadow:0 8px 20px #17273a26}
+.ride-place-list [role=option]{min-height:44px;padding:9px 10px;cursor:pointer;border-radius:7px;font-size:.88rem;overflow-wrap:anywhere}
+.ride-place-list [role=option]:hover,.ride-place-list [aria-selected=true]{background:#ffebc5}
+.ride-place-status{margin:0;color:#576473;font-size:.8rem}
+.ride-place-status:empty{display:none}
+.mr-redesign .ride-gps-row{min-height:26px;margin-top:-6px;gap:8px;font-size:.72rem}
+.mr-redesign .ride-use-gps{min-height:36px;padding:2px 8px;border:0;border-radius:7px;background:#e8f1e8;color:#135f49;font:inherit;font-weight:750}
+.mr-redesign .mr-road-preview,.mr-redesign .captain-map-canvas{height:clamp(180px,33dvh,320px);min-height:0;background:#ede6da;position:relative;z-index:0}
+html.mr-ride-mix .mr-redesign .captain-map-canvas{height:clamp(180px,32dvh,310px)!important;min-height:0}
+.mr-redesign .mr-road-preview{border-radius:14px;display:grid;place-content:center;font-size:.83rem}
+.mr-redesign .mr-road-preview.leaflet-container{display:block}
+.mr-redesign .mr-road-state{padding:0 4px;background:transparent;color:#536172;font-size:.76rem}
+.mr-redesign .mr-quick-places{margin:0;padding:0;background:transparent;border:0}
+.mr-redesign .mr-quick-title{display:none}
+.mr-redesign .mr-quick-controls{display:flex;gap:7px}
+.mr-redesign .mr-quick-controls button{min-height:40px;border:1px solid #e4dace;background:#fffaf3;color:#14233d;border-radius:10px}
+.mr-redesign .mr-quick-place{flex:1;min-width:0}
+.ride-vehicle-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border:0;margin:0;padding:0;min-inline-size:0}
+.mr-redesign .ride-vehicle-grid label{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:83px;padding:7px 4px;border:1px solid #e7dccd;border-radius:12px;background:#fffaf3;cursor:pointer}
+.mr-redesign .ride-vehicle-grid label:has(:checked){border-color:#b97916;background:#ffecd0}
+.mr-redesign .ride-vehicle-grid label:has(:focus-visible){outline:2px solid #895709;outline-offset:2px}
+.mr-redesign .ride-vehicle-grid input[type=radio]{position:absolute;opacity:0;width:1px!important;height:1px!important;min-height:0!important}
+.ride-vehicle-art{font-size:1.6rem;line-height:1.25}
+[data-ride-fare]{color:#475567;font-variant-numeric:tabular-nums;font-size:.8rem}
+.ride-pickup-time{display:flex;align-items:end;flex-wrap:wrap;gap:8px}
+.mr-redesign .ride-pickup-time label{display:flex;align-items:center;gap:7px;font-size:.8rem}
+.mr-redesign .ride-pickup-time select,.mr-redesign .ride-pickup-time input{width:auto;min-height:38px;font-size:.84rem;background:#fffaf3}
+.mr-redesign .ride-book-button{width:100%;min-height:54px!important;background:#f2ad32;color:#1d2633;font-size:1.06rem}
+.mr-redesign .captain-idle-map{margin:0 0 8px}
+.mr-redesign .ride-offer-card{border-radius:18px;margin:0;background:#fff9f1}
+.ride-offer-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ride-offer-top .badge{background:#c8ead9;color:#124637;padding:6px 10px}
+.ride-offer-top strong{font-size:1.5rem}
+.ride-offer-places{display:grid;gap:9px;margin:8px 0;padding:0;list-style:none}
+.ride-offer-places li{position:relative;padding-inline-start:24px;overflow-wrap:anywhere}
+.ride-offer-places li::before{content:'';position:absolute;inset:6px auto auto 3px;width:12px;height:12px;border:3px solid #14825e;border-radius:50%}
+.ride-offer-places li:last-child::before{border-color:#c67a04}
+.ride-offer-places small,.ride-offer-places strong{display:block}
+.ride-offer-places small{font-size:.74rem;color:#56677a}
+.mr-redesign .ride-offer-actions{display:grid;gap:3px}
+.mr-redesign .ride-offer-actions form{padding:0;margin:0}
+.mr-redesign .ride-offer-actions .button{width:100%;min-height:48px}
+.mr-redesign .ride-offer-actions .primary{background:#08744e;border-color:#08744e;color:#fff}
+.mr-redesign .ride-offer-actions .secondary{background:transparent;border:0}
+.mr-redesign .ride-offer-card .mr-peer-panel{margin:4px 0 7px}
+.mr-notifications{width:min(calc(100% - 26px),450px);max-height:75dvh;border:1px solid #e4dace;border-radius:16px;background:#fffaf3;padding:16px}
+.mr-notifications::backdrop{background:#1923347a}
+.mr-notifications-list article{padding:10px 0;border-bottom:1px solid #e4dace}
+html.mr-ride-mix .mr-redesign :is(.customer-bottom-nav,.captain-bottom-nav){max-width:560px!important;left:50%!important;right:auto!important;transform:translateX(-50%);width:100%;background:#fff9f1!important}
+html.mr-ride-mix .mr-redesign :is(.customer-bottom-nav,.captain-bottom-nav) button[aria-current=page]{background:transparent!important;color:#805409!important;box-shadow:inset 0 -3px #e4a224!important;border-radius:0!important}
+html.mr-ride-mix .mr-redesign #captain-nav button[aria-current=page]{background:transparent!important;color:#146148!important;box-shadow:inset 0 -3px #14825e!important}
+html.mr-ride-mix .mr-redesign #mr-free-tools.mr-customer-tools{position:static;max-width:none;width:100%;min-width:0;margin-top:10px;box-shadow:none;text-align:left}

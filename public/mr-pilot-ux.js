@@ -1,4 +1,5 @@
 /* MoveRoute mobile pilot improvements. Does not intercept payment / OTP actions. */
+import {loadLeaflet} from '/lib/captain-idle-map.js';
 (()=>{
   if(!['/customer','/picker'].includes(location.pathname))return;
   if(window.__mrPilotUX)return;window.__mrPilotUX=true;
@@ -6,19 +7,6 @@
   const css=document.createElement('link');css.rel='stylesheet';css.href='/mr-pilot-ux.css?v=1';document.head.append(css);
   const symbols={bike:'🏍️',auto:'🛺',tuktuk:'🛺',cab:'🚗',mini_truck:'🚚',big_truck:'🚛'};
   let vehicle='';
-  let mapLoader;
-  const getLeaflet=()=>{
-    if(window.L)return Promise.resolve(window.L);
-    if(mapLoader)return mapLoader;
-    mapLoader=new Promise((resolve,reject)=>{
-      if(!document.querySelector('link[data-mr-road-map]')){
-        const style=document.createElement('link');style.rel='stylesheet';style.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';style.dataset.mrRoadMap='1';document.head.append(style);
-      }
-      const script=document.createElement('script');script.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';script.async=true;
-      script.onload=()=>window.L?resolve(window.L):reject(Error('Map not available'));
-      script.onerror=()=>reject(Error('Map not available'));document.head.append(script);
-    });return mapLoader;
-  };
   if(captain){fetch('/api/captain-vehicle',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(data=>{vehicle=data?.vehicleType||'';decorate();}).catch(()=>{});}
   function addText(el,selector,text){let node=el.querySelector(selector);if(!node){node=document.createElement('p');node.className=selector.slice(1);el.append(node);}node.textContent=text;return node;}
   function enhanceForm(form){
@@ -26,32 +14,44 @@
     const distance=form.elements.namedItem('distance');const pickup=form.elements.namedItem('pickup');const drop=form.elements.namedItem('drop');
     if(!distance||!pickup||!drop)return;
     form.dataset.mrPilotDone='1';
+    distance.required=false;
     const label=distance.closest('label');if(label)label.hidden=true;
     form.querySelector('.ride-preview-route')?.remove();
     // The submit button itself explicitly confirms the entered booking details.
     const consent=form.elements.namedItem('consent');if(consent){consent.checked=true;const checkboxLabel=consent.closest('label');if(checkboxLabel)checkboxLabel.hidden=true;}
     const display=document.createElement('p');display.className='mr-road-state';display.setAttribute('aria-live','polite');display.textContent='Enter pickup, destination and allow GPS';
     label?.after(display);
-    const mapBox=document.createElement('div');mapBox.className='mr-road-preview';mapBox.hidden=true;
-    display.after(mapBox);
-    let routeMap=null,routeLine=null;
-    const drawRoute=async(points)=>{
-      if(!Array.isArray(points)||points.length<2||!form.isConnected)return;
+    const mapBox=document.createElement('div');mapBox.className='mr-road-preview';
+    mapBox.setAttribute('aria-label','Pickup and route map');
+    display.before(mapBox);
+    let routeMap=null,routeLayer=null,drawVersion=0;
+    const drawRoute=async(points=[])=>{
+      const version=++drawVersion;
       try{
-        const L=await getLeaflet();if(!form.isConnected)return;
-        mapBox.hidden=false;
-        if(!routeMap){routeMap=L.map(mapBox,{zoomControl:false,scrollWheelZoom:false});
-          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(routeMap);}
-        if(routeLine)routeLine.remove();
-        routeLine=L.polyline(points,{color:'#24558d',weight:5}).addTo(routeMap);
-        routeMap.fitBounds(routeLine.getBounds(),{padding:[20,20],maxZoom:15});
+        const L=await loadLeaflet();
+        if(!form.isConnected||version!==drawVersion)return;
+        if(!routeMap){
+          routeMap=L.map(mapBox,{zoomControl:false,scrollWheelZoom:false});
+          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(routeMap);
+          routeLayer=L.layerGroup().addTo(routeMap);
+        }
+        const pickupLat=form.elements.pickupLat.value,pickupLng=form.elements.pickupLng.value;
+        const point=pickupLat&&pickupLng?[Number(pickupLat),Number(pickupLng)]:null;
+        routeLayer.clearLayers();
+        if(points.length>1){
+          const line=L.polyline(points,{color:'#c67a04',weight:5}).addTo(routeLayer);
+          routeMap.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:15});
+          L.circleMarker(points.at(-1),{radius:7,color:'#fff',weight:3,fillColor:'#c67a04',fillOpacity:1}).addTo(routeLayer);
+        }else routeMap.setView(point||[26.9124,75.7873],point?15:12);
+        if(point)L.circleMarker(point,{radius:7,color:'#fff',weight:3,fillColor:'#157558',fillOpacity:1}).addTo(routeLayer);
         requestAnimationFrame(()=>routeMap?.invalidateSize());
-      }catch{mapBox.hidden=true;}
+      }catch{if(form.isConnected)mapBox.textContent='Map temporarily unavailable';}
     };
+    void drawRoute();
     /* MR_STABLE_ROUTE_V2: one routing lookup per unchanged GPS + destination. */
     let seq=0,timer=null,routeKey='',inFlight=false,pendingKey='';
     const routeStorageKey='mrRouteEstimateV2';
-    const keyFor=()=>[pickup.value.trim().toLowerCase(),drop.value.trim().toLowerCase(),form.elements.namedItem('pickupLat')?.value,form.elements.namedItem('pickupLng')?.value].join('|');
+    const keyFor=()=>[pickup.value.trim().toLowerCase(),drop.value.trim().toLowerCase(),form.elements.namedItem('pickupLat')?.value,form.elements.namedItem('pickupLng')?.value,drop.dataset.placeLat,drop.dataset.placeLng].join('|');
     const readRoute=key=>{
       try{const info=JSON.parse(sessionStorage.getItem(routeStorageKey)||'null');return info?.key===key&&Date.now()-info.savedAt<30*60*1000?info.value:null;}catch{return null;}
     };
@@ -61,54 +61,57 @@
       distance.value=String(value.distanceKm);routeKey=key;
       display.textContent=value.distanceKm+' km · '+value.etaMinutes+' min';
       form.dispatchEvent(new Event('input',{bubbles:false}));
-      if(value.routeCoordinates?.length>1)void drawRoute(value.routeCoordinates);
+      void drawRoute(value.routeCoordinates);
     };
     const update=async()=>{
       const from=pickup.value.trim(),to=drop.value.trim(),lat=form.elements.namedItem('pickupLat')?.value,lng=form.elements.namedItem('pickupLng')?.value;
+      if(document.activeElement===drop&&!drop.dataset.placeLat)return;
       const key=keyFor();
-      if(!from||!to||!lat||!lng){distance.value='';routeKey='';display.textContent='Set pickup GPS and destination';mapBox.hidden=true;return;}
+      if(!from||!to||!lat||!lng){distance.value='';routeKey='';display.textContent='Choose your pickup and destination';return;}
       if(key===routeKey&&Number(distance.value)>0)return;
       if(inFlight&&pendingKey===key)return;
       const cached=readRoute(key);
       if(cached){await useRoute(key,cached);return;}
       const mySeq=++seq;inFlight=true;pendingKey=key;distance.value='';display.textContent='Calculating route…';
       try{
-        const res=await fetch('/api/ride-road-estimate',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({pickupLat:lat,pickupLng:lng,destination:to})});
+        const res=await fetch('/api/ride-road-estimate',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({pickupLat:lat,pickupLng:lng,destination:to,destinationLat:drop.dataset.placeLat,destinationLng:drop.dataset.placeLng})});
         const value=await res.json();if(mySeq!==seq||!form.isConnected||key!==keyFor())return;
         if(!res.ok)throw Error(value.error||'Route unavailable');
         if(!Number.isFinite(Number(value.distanceKm))||Number(value.distanceKm)<=0)throw Error('Invalid road distance');
         saveRoute(key,value);await useRoute(key,value);
-      }catch(err){if(mySeq===seq&&form.isConnected&&key===keyFor()){distance.value='';display.textContent=err.message||'Route unavailable';mapBox.hidden=true;}}
+      }catch(err){if(mySeq===seq&&form.isConnected&&key===keyFor()){distance.value='';display.textContent=err.message||'Route unavailable';}}
       finally{if(mySeq===seq){inFlight=false;pendingKey='';}}
     };
     const schedule=()=>{
       clearTimeout(timer);
       const key=keyFor();if(key===routeKey&&Number(distance.value)>0)return;
-      if(key!==routeKey){distance.value='';mapBox.hidden=true;}
+      if(key!==routeKey){
+        if(distance.value||routeKey)void drawRoute();
+        distance.value='';
+        routeKey='';
+        display.textContent=pickup.value.trim()&&drop.value.trim()&&form.elements.pickupLat.value
+          ?'Calculating route…':'Choose your pickup and destination';
+        form.dispatchEvent(new Event('input'));
+      }
       timer=setTimeout(update,350);
     };
-    pickup.addEventListener('blur',schedule);drop.addEventListener('blur',schedule);drop.addEventListener('change',schedule);
-    form.querySelector('.ride-use-gps')?.addEventListener('click',()=>setTimeout(schedule,1600));
+    for(const field of [pickup,drop]){
+      field.addEventListener('input',()=>{
+        if(distance.value||routeKey)void drawRoute();
+        distance.value='';routeKey='';
+        display.textContent='Choose your pickup and destination';
+        form.dispatchEvent(new Event('input'));
+      });
+      field.addEventListener('change',()=>{if(field===pickup)void drawRoute();schedule();});
+    }
+    drop.addEventListener('blur',schedule);
     form.addEventListener('submit',e=>{
-      if(Number(distance.value)>0&&!inFlight)return;
+      if(Number(distance.value)>0&&keyFor()===routeKey)return;
       e.preventDefault();e.stopImmediatePropagation();display.textContent='Road distance not ready. Allow GPS, enter destination and try again.';
+      if(document.activeElement===drop)drop.blur();
       schedule();
     },true);
     if(drop.value&&form.elements.namedItem('pickupLat')?.value)schedule();
-  }
-  function captainMap(){
-    if(!captain)return;
-    const map=document.querySelector('.captain-idle-map');const root=document.querySelector('#staff-rides');
-    if(!map||!root)return;
-    const active=[...root.querySelectorAll('.ride-card')].some(card=>{
-      const status=card.querySelector('.badge')?.textContent?.toLowerCase()||'';
-      return /request sent|offered|accepted|arrived|in progress|finding captain|payment pending|completed/.test(status)
-        ||!!card.querySelector('.ride-action[data-action="accept"],.ride-action[data-action="arrive"],.ride-action[data-action="start"],.ride-action[data-action="finish"],.ride-payment-form');
-    });
-    const incoming=!!root.querySelector('.ride-incoming-offer');
-    map.classList.toggle('mr-map-hidden',active||incoming);
-    if(active||incoming)map.hidden=true;
-    // Underlying idleMap controller owns showing the map after the active ride closes.
   }
   function tabs(){
     if(!captain)return;
@@ -137,7 +140,7 @@
   }
   function decorate(){
     document.querySelectorAll('#ride-book-form').forEach(enhanceForm);
-    captainMap();tabs();addSafety();
+    tabs();addSafety();
   }
   let pending=false;const observer=new MutationObserver(()=>{if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;decorate();});});
   observer.observe(document.body,{subtree:true,childList:true});decorate();

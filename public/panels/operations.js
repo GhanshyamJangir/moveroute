@@ -40,8 +40,8 @@ function jobActions(job, admin, pickers) {
 }
 export function renderStaff(role) {
   const admin=role==="admin";
-  renderShell('<section class="wrap page panel-page'+(admin?'':' captain-app')+'">'+
-    '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden>'+(admin?'<h1>Dashboard</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button>':'<div class="captain-status-head"><span class="captain-heading">MoveRoute Captain</span><button type="button" class="captain-online-toggle" id="captain-online-toggle" role="switch" aria-checked="false"><span class="captain-online-dot" aria-hidden="true"></span><span class="captain-online-label">Offline</span></button></div>')+'</div>'+
+  renderShell('<section class="wrap page panel-page'+(admin?'':' captain-app mr-redesign')+'">'+
+    '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden>'+(admin?'<h1>Dashboard</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button>':'<div class="captain-status-head mr-app-heading"><button class="mr-header-button" id="captain-menu" type="button" aria-label="Open profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><h1 class="captain-heading mr-wordmark">MoveRoute <span>Captain</span></h1><button type="button" class="captain-online-toggle" id="captain-online-toggle" role="switch" aria-label="Accept ride requests" aria-checked="false"><span class="captain-online-label">Offline</span><span class="captain-online-dot" aria-hidden="true"></span></button></div>')+'</div>'+
     (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
     (admin?'':'<section class="captain-earnings-strip" id="captain-earnings-strip" hidden aria-label="Captain earnings"><div><small>Today’s earnings</small><strong id="captain-earnings-total">₹0</strong></div><div><small>Completed</small><strong id="captain-earnings-trips">0 rides</strong></div><button type="button" id="captain-earnings-details" aria-label="Open earnings report">Details ↗</button></section>')+
     '<p class="form-error" id="panel-notice" role="alert"></p><div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div>'+
@@ -82,6 +82,7 @@ export function renderStaff(role) {
   const parcelRoot=document.querySelector("#staff-parcels");
   const ridesRoot=document.querySelector("#staff-rides");
   const captainNav=document.querySelector("#captain-nav");
+  document.querySelector('#captain-menu')?.addEventListener('click',()=>captainNav.querySelector('[data-captain-tab="profile"]').click());
   const profileRoot=document.querySelector('#captain-profile');
   const earningsStrip=document.querySelector('#captain-earnings-strip');
   const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n);

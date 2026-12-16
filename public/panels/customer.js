@@ -27,8 +27,8 @@ export async function renderCustomer(){
   const {jobs}=await api('/api/jobs');
 
 
-  renderShell('<section class="wrap page panel-page customer-app"><div class="app-shell">'+
-    '<div class="app-header"><div><p class="app-kicker">MoveRoute</p><h1 id="customer-view-title">Book a ride</h1></div></div>'+
+  renderShell('<section class="wrap page panel-page customer-app mr-redesign"><div class="app-shell">'+
+    '<header class="app-header mr-app-heading"><button class="mr-header-button" type="button" id="customer-menu" aria-label="Open profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="mr-wordmark">MoveRoute</span><button class="mr-header-button" type="button" id="customer-notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg></button></header><h1 class="sr-only" id="customer-view-title">Book a ride</h1>'+
     '<p class="form-error" id="customer-notice" role="alert"></p>'+
     '<div id="customer-rides" class="app-section"></div>'+
     '<div id="customer-parcels" class="app-section" hidden></div>'+
@@ -55,6 +55,21 @@ export async function renderCustomer(){
     window.scrollTo({top:0,behavior:'instant'});
   }
   document.querySelectorAll('[data-customer-tab]').forEach(button=>button.addEventListener('click',()=>selectTab(button.dataset.customerTab)));
+  document.querySelector('#customer-menu').addEventListener('click',()=>selectTab('profile'));
+  const notifications=document.createElement('dialog');
+  notifications.className='mr-notifications';
+  notifications.setAttribute('aria-labelledby','mr-notifications-title');
+  notifications.innerHTML='<div class="section-title"><h2 id="mr-notifications-title">Notifications</h2><form method="dialog"><button class="button secondary">Close</button></form></div><div class="mr-notifications-list" aria-live="polite"></div>';
+  document.querySelector('.customer-app').append(notifications);
+  document.querySelector('#customer-notifications').addEventListener('click',async()=>{
+    const list=notifications.querySelector('.mr-notifications-list');
+    list.textContent='Loading…';
+    notifications.showModal();
+    try{
+      const {notifications:items}=await api('/api/app-notifications');
+      list.innerHTML=items.map(item=>'<article><strong>'+escape(item.title)+'</strong><p>'+escape(item.body)+'</p></article>').join('')||'<p>No unread notifications.</p>';
+    }catch(error){list.textContent=error.message;}
+  });
   mountAppExperience('customer',views.profile.querySelector('.customer-profile-card'));
   document.querySelector('#customer-logout').addEventListener('click',async event=>{
     const button=event.currentTarget;
