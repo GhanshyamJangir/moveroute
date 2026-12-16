@@ -34,7 +34,9 @@ export async function renderCustomer(){
     '<div id="customer-parcels" class="app-section" hidden></div>'+
     '<div id="customer-profile" class="app-section" hidden><section class="card customer-profile-card">'+
       '<div class="profile-avatar" aria-hidden="true">'+escape((user.name||'C').trim().charAt(0).toUpperCase())+'</div>'+
-      '<h2>'+escape(user.name||'Customer')+'</h2><p class="profile-status">Customer account</p>'+
+      '<div class="mr-profile-identity-copy"><h2>'+escape(user.name||'Customer')+'</h2><p class="profile-status">'+escape(user.phone||'Customer account')+'</p></div>'+
+      '<section class="mr-profile-section"><h3>Saved places</h3><div id="customer-saved-places"></div></section>'+
+      '<details class="mr-profile-section"><summary>Support</summary><div class="profile-actions"><button type="button" class="button secondary" data-customer-support="rides">Ride support</button><button type="button" class="button secondary" data-customer-support="parcel">Parcel support</button></div></details>'+
       '<div class="profile-actions">'+action('New moving survey','/survey','secondary')+action('Get moving estimate','/estimate','secondary')+'</div>'+ 
       '<button class="button secondary profile-signout" id="customer-logout" type="button">Sign out</button></section></div>'+
     '</div><nav class="customer-bottom-nav" aria-label="Customer navigation">'+
@@ -50,11 +52,20 @@ export async function renderCustomer(){
     for(const [name,element] of Object.entries(views))element.hidden=name!==selected;
     document.querySelectorAll('[data-customer-tab]').forEach(button=>button.setAttribute('aria-current',String(button.dataset.customerTab===selected?'page':'false')));
     document.querySelector('#customer-view-title').textContent=titles[selected];
+    if(selected==='profile'){
+      const saved=document.querySelector('#customer-saved-places');
+      saved.innerHTML=['Home','Work'].map(name=>{
+        let address='';
+        try{address=localStorage.getItem('mr-place-'+name.toLowerCase())||'';}catch{}
+        return '<p><strong>'+name+'</strong><span>'+escape(address||'Add from Rides')+'</span></p>';
+      }).join('');
+    }
     if(selected==='rides'&&!rideMounted){rideMounted=true;mountRides(views.rides,'customer');}
     if(selected==='parcel'&&!parcelMounted){parcelMounted=true;mountParcelPanel(views.parcel,'customer');}
     window.scrollTo({top:0,behavior:'instant'});
   }
   document.querySelectorAll('[data-customer-tab]').forEach(button=>button.addEventListener('click',()=>selectTab(button.dataset.customerTab)));
+  views.profile.querySelectorAll('[data-customer-support]').forEach(button=>button.addEventListener('click',()=>selectTab(button.dataset.customerSupport)));
   const notifications=document.createElement('dialog');
   notifications.className='mr-notifications';
   notifications.setAttribute('aria-labelledby','mr-notifications-title');

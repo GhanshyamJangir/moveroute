@@ -1,3 +1,7 @@
+const pinIcon='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8c0 5.2 8 12 8 12s8-6.8 8-12a8 8 0 0 0-8-8Zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z"/></svg>';
+export function placeField(name,label,placeholder){
+  return `<div class="ride-place ride-place-${name}"><label class="ride-place-field">${pinIcon}<span><span class="ride-place-label">${label}</span><input name="${name}" placeholder="${placeholder}" minlength="5" maxlength="240" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ride-${name}-places"></span></label><ul id="ride-${name}-places" class="ride-place-list" role="listbox" aria-label="${label} suggestions" hidden></ul></div>`;
+}
 export function mountRidePlaces(form){
   for(const name of ['pickup','drop']){
     const input=form.elements[name];
@@ -60,12 +64,15 @@ export function mountRidePlaces(form){
           if(!response.ok)throw new Error(result.error||'Location suggestions unavailable.');
           if(document.activeElement!==input||input.value.trim()!==query||controller.signal.aborted)return;
           show(result.places);
-          if(!result.places.length)status.textContent='No matches. Add a city or locality.';
+          if(!result.places.length)status.textContent='No Jaipur matches. Try a locality or select a point on the map.';
         }catch(error){
           if(!controller.signal.aborted&&document.activeElement===input)status.textContent=error.message;
         }
       },350);
     }
+    form.addEventListener('moveroute:map-place',event=>{
+      if(event.detail.name===name)select(event.detail.place);
+    });
     input.addEventListener('input',()=>{
       if(input.dataset.selectedPickup){
         form.elements.pickupLat.value='';

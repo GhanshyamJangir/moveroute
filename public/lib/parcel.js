@@ -1,3 +1,7 @@
+import {requireCaptainPhoto} from '/lib/captain-live-photo.js';
+import {mountRidePlaces,placeField} from '/lib/ride-place-picker.js';
+import {mountJaipurBookingMap} from '/lib/jaipur-booking-map.js';
+import {inJaipur} from '/lib/jaipur-zone.js';
 import {api,escape,rupee,handleSubmit} from '/lib/ui.js';
 const statuses={requested:'Awaiting assignment',assigned:'Captain assigned',accepted:'Captain accepted',picked_up:'Picked up',in_transit:'On the way',delivered:'Delivered',cancelled:'Cancelled',disputed:'Disputed'};
 const vehicleLabels={bike:'Bike',auto:'Auto',tuktuk:'Tuk Tuk / Loader',mini_truck:'Mini truck',big_truck:'Big truck'};
@@ -24,23 +28,61 @@ function renderNotes(data){
   return `<details class="parcel-notifications"><summary>Notifications ${unread?'('+unread+' new)':''}</summary><div class="parcel-note-list">${data.notifications.map(n=>`<p class="${n.is_read?'':'unread'}"><small>${new Date(n.created_at).toLocaleString('en-IN')}</small> ${clean(n.message)}</p>`).join('')||'No notifications.'}</div><button class="button secondary" data-parcel-read type="button">Mark notifications read</button></details>`;
 }
 function renderBookingForm(s){
-  return `<section class="card parcel-create"><h2>Send a small parcel</h2><p class="muted">Admin can fully control parcel pricing from the Main panel. Customer selects the required vehicle type and gets a live estimated fare.</p>
+  return `<section class="card parcel-create"><header class="parcel-screen-title"><h2>Send a parcel</h2><p>Delivery within Jaipur</p></header>
     <form id="parcel-booking-form" class="parcel-form">
-      <label>Pickup address<input name="pickup" required minlength="5" maxlength="240" placeholder="Full pickup address"></label>
-      <label>Drop address<input name="drop" required minlength="5" maxlength="240" placeholder="Full delivery address"></label>
+      ${placeField('pickup','Pickup address','Enter Jaipur pickup')}
+      ${placeField('drop','Delivery address','Enter Jaipur delivery address')}
+      <p class="ride-place-status" role="status"></p><span id="ride-gps-status" class="sr-only"></span>
+      <div class="parcel-jaipur-map"></div>
+      <input type="hidden" name="pickupLat"><input type="hidden" name="pickupLng">
+      <input type="hidden" name="distance"><p class="parcel-route-status" role="status">Choose pickup and delivery locations.</p>
       <label>Vehicle type<select name="vehicleType" required>${vehicleOptions('bike')}</select></label>
-      <label>Estimated road distance (km)<input name="distance" type="number" required min="0.1" max="100" step="0.1" placeholder="e.g. 5"></label>
       <label>Parcel contents<input name="description" required minlength="3" maxlength="160" placeholder="e.g. clothes, documents"></label>
       <label>Weight (kg, maximum 10)<input name="weight" type="number" required min="0.1" max="10" step="0.1"></label>
       <label>Receiver name<input name="receiverName" required minlength="2" maxlength="90"></label>
       <label>Receiver mobile number<input name="receiverPhone" required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10"></label>
       <label class="check"><input name="priority" type="checkbox"> Priority delivery (+${rupee(s.priority_surcharge)})</label>
       <div class="parcel-quote" id="parcel-quote">Enter distance, weight and vehicle type to see the estimated fare.</div>
-      <small>Current formula: base fare + extra km + heavy parcel surcharge + selected vehicle surcharge + optional priority.</small>
+      
       <details><summary>Parcel safety policy</summary><p>${policy}</p></details>
       <label class="check"><input type="checkbox" name="policyAccepted" required> I have read and accept the parcel safety policy.</label>
-      <p class="form-error" role="alert"></p><button class="button primary" type="submit">Book parcel</button>
+      <p class="form-error" role="alert"></p><button class="button primary" type="submit">Send parcel</button>
     </form><p class="parcel-code-result" role="status" id="parcel-created"></p></section>`;
+}
+function mountParcelRoute(form){
+  mountRidePlaces(form);
+  const draw=mountJaipurBookingMap(form.querySelector('.parcel-jaipur-map'),form);
+  const status=form.querySelector('.parcel-route-status');
+  let sequence=0;
+  function reset(){
+    sequence++;
+    form.elements.distance.value='';
+    status.textContent='Choose pickup and delivery locations.';
+    draw();
+    form.dispatchEvent(new Event('input'));
+  }
+  async function calculate(){
+    reset();
+    const {pickupLat,pickupLng,drop,distance}=form.elements;
+    const {placeLat,placeLng}=drop.dataset;
+    if(!inJaipur(pickupLat.value,pickupLng.value)||!inJaipur(placeLat,placeLng))return;
+    const started=sequence;
+    status.textContent='Calculating road distance…';
+    try{
+      const route=await api('/api/ride-road-estimate',{
+        pickupLat:pickupLat.value,pickupLng:pickupLng.value,destination:drop.value,destinationLat:placeLat,destinationLng:placeLng
+      });
+      if(started!==sequence||!form.isConnected)return;
+      distance.value=route.distanceKm;
+      status.textContent=route.distanceKm+' km · '+route.etaMinutes+' min estimate';
+      draw(route.routeCoordinates);
+      form.dispatchEvent(new Event('input'));
+    }catch(error){if(started===sequence)status.textContent=error.message;}
+  }
+  for(const name of ['pickup','drop']){
+    form.elements[name].addEventListener('input',reset);
+    form.elements[name].addEventListener('change',calculate);
+  }
 }
 function fare(s,d,w,priority,vehicleType){
   const addon={bike:s.bike_surcharge||0,auto:s.auto_surcharge||0,tuktuk:s.tuktuk_surcharge||0,mini_truck:s.mini_truck_surcharge||0,big_truck:s.big_truck_surcharge||0}[vehicleType]||0;
@@ -70,7 +112,7 @@ function actions(p,role,data){
 function parcelCard(p,role,data){
   const gps=p.captain_lat!=null&&p.captain_lng!=null;
   return `<article class="card parcel-card"><div class="section-title"><h3>${clean(p.id)}</h3><span class="badge">${clean(statuses[p.status]||p.status)}</span></div>
-    <p>${route(p)}</p><div class="parcel-meta"><span>Parcel: ${clean(p.weight_kg)} kg</span><span>${rupee(p.fare)}</span><span>${clean(p.description)}</span></div>
+    ${role==='picker'? `<ol class="ride-offer-places"><li><small>Pickup</small><strong>${clean(p.pickup_address)}</strong></li><li><small>Delivery</small><strong>${clean(p.drop_address)}</strong></li></ol>`:`<p>${route(p)}</p>`}<div class="parcel-meta"><span>Parcel: ${clean(p.weight_kg)} kg</span><span>${rupee(p.fare)}</span><span>${clean(p.description)}</span></div>
     <p>Vehicle: ${clean(vehicleLabels[p.vehicle_type]||p.vehicle_type||'Bike')}</p>
     ${role==='admin'?`<p>Customer: ${clean(p.customer_name)} · ${clean(p.customer_phone)}</p>`:''}
     <p>Captain: ${clean(p.captain_name||'Awaiting Admin assignment')}</p>
@@ -143,7 +185,7 @@ function mainPanel(role,root){
   let data=null;
   let selectedParcelTab='orders';
   const notice=document.createElement('p');notice.className='form-error';notice.setAttribute('role','alert');
-  root.innerHTML='<div class="parcel-panel" ><h2>Small parcel delivery</h2><div class="parcel-controls"><button class="button secondary parcel-refresh" type="button">Refresh</button></div></div>';
+  root.innerHTML='<div class="parcel-panel" ><h2>'+(role==='picker'?'Parcel requests':role==='admin'?'Small parcel delivery':'Parcel')+'</h2><div class="parcel-controls"><button class="button secondary parcel-refresh" type="button">Refresh</button></div></div>';
   const panel=root.firstElementChild;panel.append(notice);
   const contents=document.createElement('div');panel.append(contents);
   function showParcelTab(){
@@ -198,6 +240,7 @@ function mainPanel(role,root){
     }
     const book=contents.querySelector('#parcel-booking-form');
     if(book){
+      mountParcelRoute(book);
       const quote=()=>{
         const d=Number(book.elements.distance.value),w=Number(book.elements.weight.value),vehicleType=book.elements.vehicleType.value;
         book.querySelector('#parcel-quote').textContent=d>0&&w>0&&w<=10?'Estimated fare: '+rupee(fare(data.settings,d,w,book.elements.priority.checked,vehicleType)):'Enter distance, weight and vehicle type (up to 10 kg).';
@@ -225,6 +268,7 @@ function mainPanel(role,root){
       try{
         presence.disabled=true;
         const online=presence.dataset.online==='true';
+        if(online)await requireCaptainPhoto();
         await api('/api/parcel-presence',{action:'online',online});
         if(!online){stopCaptainGps();stopGps();stopHeartbeat();}
         await refresh();
@@ -283,8 +327,12 @@ function mainPanel(role,root){
     const form=e.target;
     if(form.matches('#parcel-booking-form')){
       handleSubmit(e,async values=>{
+        const dropLat=form.elements.drop.dataset.placeLat,dropLng=form.elements.drop.dataset.placeLng;
+        if(!values.distance||!inJaipur(values.pickupLat,values.pickupLng)||!inJaipur(dropLat,dropLng)){
+          throw Error('Select Jaipur pickup and delivery points and wait for the route.');
+        }
         await api('/api/parcel-book',{
-          ...values,priority:form.elements.priority.checked,policyAccepted:form.elements.policyAccepted.checked
+          ...values,dropLat,dropLng,priority:form.elements.priority.checked,policyAccepted:form.elements.policyAccepted.checked
         });
         await refresh();
         const first=contents.querySelector('.parcel-codes');if(first)first.scrollIntoView({block:'center',behavior:'smooth'});

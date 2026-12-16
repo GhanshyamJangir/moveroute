@@ -1,5 +1,5 @@
 /* MoveRoute mobile pilot improvements. Does not intercept payment / OTP actions. */
-import {loadLeaflet} from '/lib/captain-idle-map.js';
+import {mountJaipurBookingMap} from '/lib/jaipur-booking-map.js';
 (()=>{
   if(!['/customer','/picker'].includes(location.pathname))return;
   if(window.__mrPilotUX)return;window.__mrPilotUX=true;
@@ -19,30 +19,7 @@ import {loadLeaflet} from '/lib/captain-idle-map.js';
     const mapBox=document.createElement('div');mapBox.className='mr-road-preview';
     mapBox.setAttribute('aria-label','Pickup and route map');
     display.before(mapBox);
-    let routeMap=null,routeLayer=null,drawVersion=0;
-    const drawRoute=async(points=[])=>{
-      const version=++drawVersion;
-      try{
-        const L=await loadLeaflet();
-        if(!form.isConnected||version!==drawVersion)return;
-        if(!routeMap){
-          routeMap=L.map(mapBox,{zoomControl:false,scrollWheelZoom:false});
-          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(routeMap);
-          routeLayer=L.layerGroup().addTo(routeMap);
-        }
-        const pickupLat=form.elements.pickupLat.value,pickupLng=form.elements.pickupLng.value;
-        const point=pickupLat&&pickupLng?[Number(pickupLat),Number(pickupLng)]:null;
-        routeLayer.clearLayers();
-        if(points.length>1){
-          const line=L.polyline(points,{color:'#c67a04',weight:5}).addTo(routeLayer);
-          routeMap.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:15});
-          L.circleMarker(points.at(-1),{radius:7,color:'#fff',weight:3,fillColor:'#c67a04',fillOpacity:1}).addTo(routeLayer);
-        }else routeMap.setView(point||[26.9124,75.7873],point?15:12);
-        if(point)L.circleMarker(point,{radius:7,color:'#fff',weight:3,fillColor:'#157558',fillOpacity:1}).addTo(routeLayer);
-        requestAnimationFrame(()=>routeMap?.invalidateSize());
-      }catch{if(form.isConnected)mapBox.textContent='Map temporarily unavailable';}
-    };
-    void drawRoute();
+    const drawRoute=mountJaipurBookingMap(mapBox,form);
     /* MR_STABLE_ROUTE_V2: one routing lookup per unchanged GPS + destination. */
     let seq=0,timer=null,routeKey='',inFlight=false,pendingKey='';
     const routeStorageKey='mrRouteEstimateV2';
@@ -62,7 +39,7 @@ import {loadLeaflet} from '/lib/captain-idle-map.js';
       const from=pickup.value.trim(),to=drop.value.trim(),lat=form.elements.namedItem('pickupLat')?.value,lng=form.elements.namedItem('pickupLng')?.value;
       if(document.activeElement===drop&&!drop.dataset.placeLat)return;
       const key=keyFor();
-      if(!from||!to||!lat||!lng){distance.value='';routeKey='';display.textContent='Choose your pickup and destination';return;}
+      if(!from||!to||!lat||!lng||!drop.dataset.placeLat){distance.value='';routeKey='';display.textContent='Select pickup and drop in Jaipur';return;}
       if(key===routeKey&&Number(distance.value)>0)return;
       if(inFlight&&pendingKey===key)return;
       const cached=readRoute(key);
@@ -101,8 +78,8 @@ import {loadLeaflet} from '/lib/captain-idle-map.js';
     }
     drop.addEventListener('blur',schedule);
     form.addEventListener('submit',e=>{
-      if(Number(distance.value)>0&&keyFor()===routeKey)return;
-      e.preventDefault();e.stopImmediatePropagation();display.textContent='Road distance not ready. Allow GPS, enter destination and try again.';
+      if(Number(distance.value)>0&&keyFor()===routeKey&&drop.dataset.placeLat)return;
+      e.preventDefault();e.stopImmediatePropagation();display.textContent='Select your destination from the Jaipur results or tap Set drop on the map.';
       if(document.activeElement===drop)drop.blur();
       schedule();
     },true);

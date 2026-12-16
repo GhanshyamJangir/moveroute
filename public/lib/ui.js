@@ -87,7 +87,7 @@ async function api(url,body) {
 
 async function handleSubmit(event,work) {
   event.preventDefault();
-  const form = event.currentTarget;
+  const form = event.target instanceof HTMLFormElement ? event.target : event.currentTarget;
   const button = event.submitter;
   if (button?.disabled) return;
   const notice = form.querySelector('[role="alert"]') || document.querySelector("#panel-notice");

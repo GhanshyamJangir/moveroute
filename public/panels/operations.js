@@ -48,7 +48,7 @@ export function renderStaff(role) {
     '<p class="form-error" id="panel-notice" role="alert"></p>'+
     (admin?'':'<section id="captain-photo-renewal" class="captain-photo-renewal" hidden><div><strong>Captain verification</strong><p>Take a new photo every 24 hours to go online.</p></div><button type="button" class="button primary">Renew live photo</button></section>')+
     '<div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div>'+
-    (admin?'':'<section class="card captain-profile" id="captain-profile" hidden><h2>Profile</h2><p id="captain-name"></p><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+
+    (admin?'':'<section class="card captain-profile" id="captain-profile" hidden><div class="mr-profile-identity"><div class="profile-avatar" id="captain-initial" aria-hidden="true"></div><div><h2 id="captain-name">Captain</h2><p id="captain-profile-phone"></p></div></div><section class="mr-profile-section mr-profile-earnings"><h3>Today’s earnings</h3><strong id="captain-profile-earnings">—</strong></section><section class="mr-profile-section"><h3>Vehicle details</h3><p id="captain-profile-vehicle"></p></section><section class="mr-profile-section"><h3>Captain verification</h3><button class="button primary" type="button" id="profile-photo-renewal">Renew live photo</button></section><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+
     (admin?'':'<nav class="captain-bottom-nav" id="captain-nav" aria-label="Captain navigation" hidden>'+
       '<button type="button" data-captain-tab="rides" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="2.4"/><circle cx="18.5" cy="17.5" r="2.4"/><path d="M8 17.5h5l2.4-6H9.5L7.5 8H4"/><path d="M15.5 11.5l3 2.4v1.1"/></svg><span>Rides</span></button>'+
       '<button type="button" data-captain-tab="parcels" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg><span>Parcel</span></button>'+
@@ -97,6 +97,7 @@ export function renderStaff(role) {
       const completed=(data.rides||[]).filter(r=>r.status==='completed'&&r.payment_status==='collected'&&r.updated_at&&localDay(new Date(r.updated_at))===today);
       const amount=completed.reduce((sum,r)=>sum+Math.max(0,(Number(r.fare)||0)-(Number(r.commission)||0)),0);
       earningsStrip.querySelector('#captain-earnings-total').textContent=money(amount);
+      document.querySelector('#captain-profile-earnings').textContent=money(amount);
       earningsStrip.querySelector('#captain-earnings-trips').textContent=completed.length+(completed.length===1?' ride':' rides');
     }catch{/* Preserve last confirmed result if the network temporarily drops. */}
   }
@@ -133,12 +134,14 @@ export function renderStaff(role) {
       }
     }).catch(()=>{if(captainActive&&check===photoCheck)photoTimer=setTimeout(checkPhoto,30000);});
   }
-  photoButton?.addEventListener('click',async()=>{
-    photoButton.disabled=true;
-    try{await requireCaptainPhoto();notice.textContent='Live photo saved. You can go online.';checkPhoto();}
-    catch(error){notice.textContent=error.message;}
-    finally{photoButton.disabled=false;}
-  });
+  for(const button of [photoButton,document.querySelector('#profile-photo-renewal')].filter(Boolean)){
+    button.addEventListener('click',async()=>{
+      button.disabled=true;
+      try{await requireCaptainPhoto(button.id==='profile-photo-renewal');notice.textContent='Live photo saved. You can go online.';checkPhoto();}
+      catch(error){notice.textContent=error.message;}
+      finally{button.disabled=false;}
+    });
+  }
   if(photoRenewal){
     window.addEventListener('focus',checkPhoto);
     window.addEventListener('pagehide',()=>clearTimeout(photoTimer),{once:true});
@@ -174,13 +177,21 @@ export function renderStaff(role) {
   const viewParcel=()=>{content.hidden=true;parcelRoot.hidden=false;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;if(!parcelMounted){parcelMounted=true;mountParcelPanel(parcelRoot,role);}};
   const viewRides=()=>{content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=false;if(profileRoot)profileRoot.hidden=true;if(!ridesMounted){ridesMounted=true;mountRides(ridesRoot,role);}};
   const viewMoving=()=>{content.hidden=false;parcelRoot.hidden=true;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;};
-  const viewProfile=()=>{content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=false;upiProfile?.refresh();};
+  const viewProfile=()=>{
+    content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=true;
+    if(profileRoot)profileRoot.hidden=false;
+    upiProfile?.refresh();
+    void api('/api/captain-vehicle').then(vehicle=>{
+      document.querySelector('#captain-profile-vehicle').textContent=[vehicle.vehicleType?.replaceAll('_',' '),vehicle.vehicleNumber].filter(Boolean).join(' · ')||'No vehicle details available.';
+    }).catch(()=>{document.querySelector('#captain-profile-vehicle').textContent='Vehicle details unavailable.';});
+  };
   captainNav?.addEventListener("click",e=>{const b=e.target.closest("[data-captain-tab]");if(b){captainNav.querySelectorAll("[data-captain-tab]").forEach(tab=>tab.setAttribute("aria-current",tab===b?"page":"false"));if(b.dataset.captainTab==="profile")viewProfile();else if(b.dataset.captainTab==="parcels")viewParcel();else if(b.dataset.captainTab==="rides")viewRides();else viewMoving();}});
+  let movesTab="ongoing";
   let jobs=[],pickers=[],section=0, search="", statusFilter="", selectedId="";
   const matching=job=>sections[section].filter(job) &&
     (!statusFilter || job.status===statusFilter) && ([job.customer,job.phone,job.pickup,job.destination,job.id].join(" ").toLowerCase().includes(search));
   function rows() {
-    const visible=jobs.filter(matching).filter(j=>admin||j.status!==steps[6]);
+    const visible=jobs.filter(matching).filter(j=>admin||(movesTab==='completed'?j.status===steps[6]:movesTab==='upcoming'?steps.indexOf(j.status)<4:steps.indexOf(j.status)>=4&&j.status!==steps[6]));
     const list=document.querySelector("#job-list");
     if(admin && sections[section].name==="Pickers"){
       list.innerHTML=pickers.length?'<div class="table-wrap panel-table"><table role="table" aria-label="Registered pickers"><thead role="rowgroup"><tr role="row"><th scope="col">Picker</th><th scope="col">Service city</th><th scope="col">Vehicle / Aadhaar</th><th scope="col">Documents</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody role="rowgroup">'+
@@ -198,7 +209,7 @@ export function renderStaff(role) {
         visible.map(j=>'<tr role="row"><td role="cell" class="row-heading"><strong>'+escape(j.customer)+'</strong><small>'+escape(j.phone)+'</small></td><td role="cell" class="row-route">'+escape(j.pickup)+' to '+escape(j.destination)+'</td><td role="cell" data-label="Move date">'+showDate(j.move_date)+'</td><td role="cell" data-label="Status">'+badge(j.status)+'</td><td role="cell" data-label="Picker">'+escape(j.picker_name||"Unassigned")+'</td><td role="cell" class="row-action"><button type="button" data-view="'+escape(j.id)+'" class="button secondary" aria-label="Manage move for '+escape(j.customer)+'">Manage</button></td></tr>').join("")+
         '</tbody></table></div>'+(selected?'<article class="card job-detail" id="job-detail"><div class="section-title"><h2>'+escape(selected.customer)+'</h2>'+badge(selected.status)+'</div>'+jobSummary(selected,true)+jobActions(selected,true,pickers)+'</article>':'');
     } else {
-      list.innerHTML='<div class="panel-cards">'+visible.map(j=>'<article class="card job-detail"><div class="section-title"><h2>'+escape(j.pickup)+' to '+escape(j.destination)+'</h2>'+badge(j.status)+'</div><p class="picker-contact">'+escape(j.customer)+' <a href="tel:+91'+escape(j.phone)+'" class="text-link">'+escape(j.phone)+'</a></p>'+jobSummary(j,false)+jobActions(j,false)+'</article>').join("")+'</div>';
+      list.innerHTML='<div class="panel-cards">'+visible.map(j=>'<article class="card job-detail"><div class="section-title"><h2>'+escape(j.pickup)+' to '+escape(j.destination)+'</h2>'+badge(j.status)+'</div><p class="picker-contact">'+escape(j.customer)+' <a href="tel:+91'+escape(j.phone)+'" class="text-link">'+escape(j.phone)+'</a></p>'+ '<details class="captain-move-detail"><summary>View job</summary>'+jobSummary(j,false)+jobActions(j,false)+'</details></article>').join("")+'</div>';
     }
   }
   function showJobs() {
@@ -209,14 +220,14 @@ export function renderStaff(role) {
       ["Active moves",jobs.filter(j=>steps.indexOf(j.status)>=3 && j.status!==steps[6]).length]
     ];
     content.innerHTML=(admin?'<div class="metrics">'+metrics.map(([name,value])=>'<article class="card"><strong>'+value+'</strong><span>'+name+'</span></article>').join("")+'</div><div class="filters"><label>Search<input type="search" id="job-search" placeholder="Name, route or booking ID"></label><label>Status<select id="job-filter"><option value="">All statuses</option>'+options(steps,statusFilter)+'</select></label><button class="button secondary" id="refresh-jobs" type="button">Refresh</button></div>':
-      '<div class="picker-banner"><span>'+jobs.length+' '+(jobs.length===1?'move':'moves')+'</span><button class="button secondary" id="refresh-jobs" type="button">Refresh</button></div>')+'<div id="job-list" class="captain-list"></div>';
+      '<nav class="captain-moves-tabs" aria-label="Move status">'+['ongoing','upcoming','completed'].map(tab=>'<button type="button" data-moves-tab="'+tab+'" aria-pressed="'+(movesTab===tab)+'">'+tab.charAt(0).toUpperCase()+tab.slice(1)+'</button>').join('')+'</nav>')+'<div id="job-list" class="captain-list"></div>';
     if(admin){
       const box=document.querySelector("#job-search");
       box.value=search;
       box.addEventListener("input",()=>{search=box.value.trim().toLowerCase();rows();});
       document.querySelector("#job-filter").addEventListener("change",e=>{statusFilter=e.target.value;rows();});
     }
-    document.querySelector("#refresh-jobs").addEventListener("click",()=>refresh().catch(error=>{notice.textContent=error.message;}));
+    document.querySelector("#refresh-jobs")?.addEventListener("click",()=>refresh().catch(error=>{notice.textContent=error.message;}));
     rows();
   }
   function login() {
@@ -251,7 +262,10 @@ export function renderStaff(role) {
     const data=await api("/api/jobs");
     jobs=data.jobs;
     pickers=data.pickers||[];
-    if(!admin){document.querySelector('#captain-name').textContent=user.name||'Captain';captainActive=user.status==='active';await syncOnline();checkPhoto();
+    if(!admin){document.querySelector('#captain-name').textContent=user.name||'Captain';
+      document.querySelector('#captain-initial').textContent=(user.name||'C').trim().charAt(0).toUpperCase();
+      document.querySelector('#captain-profile-phone').textContent=user.phone||'';
+      captainActive=user.status==='active';await syncOnline();checkPhoto();
       if(!experienceMounted){experienceMounted=true;mountAppExperience('picker',profileRoot);upiProfile=mountCaptainUpiProfile(profileRoot);}}
     if(nav)nav.hidden=false;
     if(captainNav)captainNav.hidden=false;
@@ -265,7 +279,7 @@ export function renderStaff(role) {
   let movesFingerprint='';
   const silentMovesPoll=async()=>{
     if(document.hidden||!content.isConnected||content.hidden||!document.querySelector('#job-list'))return;
-    if(content.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,button'))return;
+    if(content.querySelector(".captain-move-detail[open]")||(content.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,button')))return;
     try{
       const result=await api('/api/jobs');
       const fingerprint=JSON.stringify([result.jobs,result.pickers]);
@@ -297,6 +311,13 @@ export function renderStaff(role) {
     if(document.querySelector("#job-list"))rows();
   });
   content.addEventListener("click",e=>{
+    const movesButton=e.target.closest('[data-moves-tab]');
+    if(movesButton){
+      movesTab=movesButton.dataset.movesTab;
+      content.querySelectorAll('[data-moves-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button===movesButton)));
+      rows();
+      return;
+    }
     const button=e.target.closest("button[data-view]");
     if(!button)return;
     selectedId=button.dataset.view;

@@ -1,5 +1,6 @@
 import {api,escape,rupee} from '/lib/ui.js';
-import {mountRidePlaces} from '/lib/ride-place-picker.js';
+import {inJaipur} from '/lib/jaipur-zone.js';
+import {mountRidePlaces,placeField} from '/lib/ride-place-picker.js';
 /* MR_CAPTAIN_IDLE_MAP */
 import {mountCaptainIdleMap} from '/lib/captain-idle-map.js';
 const clean=value=>escape(value??'');
@@ -58,10 +59,6 @@ function findingVisual(label='Finding your Captain…',subtitle=''){
 }
 
 function quote(s,type,d){return Math.max(Number(s[`${type}_minimum`]),Number(s[`${type}_base`])+Math.max(0,Math.ceil(d-Number(s.included_km)))*Number(s[`${type}_per_km`]));}
-const pinIcon='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8c0 5.2 8 12 8 12s8-6.8 8-12a8 8 0 0 0-8-8Zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z"/></svg>';
-function placeField(name,label,placeholder){
-  return `<div class="ride-place ride-place-${name}"><label class="ride-place-field">${pinIcon}<span><span class="ride-place-label">${label}</span><input name="${name}" placeholder="${placeholder}" minlength="5" maxlength="240" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ride-${name}-places"></span></label><ul id="ride-${name}-places" class="ride-place-list" role="listbox" aria-label="${label} suggestions" hidden></ul></div>`;
-}
 function customerForm(){return `<section class="card ride-book-panel">
   <form id="ride-book-form" class="ride-form">
    ${placeField('pickup','Current pickup','Enter pickup location')}
@@ -414,6 +411,11 @@ export function mountRides(root,role){
       if(!navigator.geolocation){notice.textContent='Location not supported.';return;}
       b.disabled=true;
       navigator.geolocation.getCurrentPosition(pos=>{
+        if(!inJaipur(pos.coords.latitude,pos.coords.longitude)){
+          notice.textContent='Your GPS is outside the Jaipur service area. Select a Jaipur pickup.';
+          b.disabled=false;
+          return;
+        }
         form.elements.pickupLat.value=pos.coords.latitude.toFixed(6);
         form.elements.pickupLng.value=pos.coords.longitude.toFixed(6);
         delete form.elements.pickup.dataset.selectedPickup;
@@ -460,15 +462,15 @@ export function mountRides(root,role){
     e.stopPropagation();
     if(form.matches('#ride-book-form')){
       submitForm(e,async values=>{
-        const lat=Number(values.pickupLat),lng=Number(values.pickupLng);
-        if(!values.pickupLat||!values.pickupLng||!Number.isFinite(lat)||!Number.isFinite(lng)){
-          throw new Error('Select a pickup location or tap Use GPS before booking.');
+        const destinationLat=form.elements.drop.dataset.placeLat,destinationLng=form.elements.drop.dataset.placeLng;
+        if(!inJaipur(values.pickupLat,values.pickupLng)||!inJaipur(destinationLat,destinationLng)){
+          throw new Error('Choose pickup and drop points within the Jaipur service area.');
         }
         bookingPending=true;
         const existing=notice.querySelector('.ride-finding');
         if(!existing)notice.innerHTML=findingVisual('Finding your Captain…');
         try{
-          const created=await api('/api/ride-book',{...values,scheduledAt:values.pickupMode==='later'&&values.scheduledAt?new Date(values.scheduledAt).toISOString():null,consent:form.elements.consent.checked});
+          const created=await api('/api/ride-book',{...values,destinationLat,destinationLng,scheduledAt:values.pickupMode==='later'&&values.scheduledAt?new Date(values.scheduledAt).toISOString():null,consent:form.elements.consent.checked});
           customerDraft=null;
           const active=document.activeElement;
           if(active instanceof HTMLElement)active.blur();

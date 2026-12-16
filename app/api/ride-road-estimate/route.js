@@ -1,3 +1,5 @@
+import {JAIPUR_BOUNDS,inJaipur} from '../../../public/lib/jaipur-zone.js';
+import {parseDropPin} from '../../../public/lib/ride-drop-pin.js';
 import {getDb} from '../../../lib/db.js';
 import {loadUser,withinLimit} from '../../../lib/auth.js';
 export const runtime='nodejs';
@@ -17,10 +19,14 @@ function placeFromFeature(feature){
   const label=[...new Set([p.name,p.street,p.locality,p.district,p.city||p.county,p.state,p.postcode].filter(Boolean))].join(', ').slice(0,240);
   return latitude!==null&&longitude!==null&&label?{label,lat:latitude,lng:longitude}:null;
 }
-async function findPlaces(query,lat,lng,limit){
+async function findPlaces(query,lat,lng,limit,jaipur=false){
   const url=new URL('https://photon.komoot.io/api/');
   url.searchParams.set('q',query);
   url.searchParams.set('countrycode','IN');
+  if(jaipur){
+    const [[south,west],[north,east]]=JAIPUR_BOUNDS;
+    url.searchParams.set('bbox',[west,south,east,north].join(','));
+  }
   url.searchParams.set('limit',String(limit));
   if(lat!==null&&lng!==null){
     url.searchParams.set('lat',String(lat));
@@ -29,21 +35,28 @@ async function findPlaces(query,lat,lng,limit){
   const data=await getJson(url);
   const distinct=new Map();
   for(const place of (data.features||[]).map(placeFromFeature).filter(Boolean)){
+    if(jaipur&&!inJaipur(place.lat,place.lng))continue;
     const key=JSON.stringify([place.label.toLowerCase(),place.lat.toFixed(3),place.lng.toFixed(3)]);
     if(!distinct.has(key))distinct.set(key,place);
   }
   return [...distinct.values()];
 }
 async function suggestPlaces(query,lat,lng){
-  const places=await findPlaces(query,lat??26.9124,lng??75.7873,14);
-  if(places.length>=5)return places.slice(0,8);
+  const places=await findPlaces(query,lat??26.9124,lng??75.7873,20,true);
+  const words=value=>value.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+  const queryWords=words(query);
+  const matches=places.filter(place=>{
+    const labelWords=words(place.label);
+    return queryWords.length>0&&queryWords.every(word=>labelWords.some(part=>part.startsWith(word)));
+  });
+  if(matches.length)return matches.slice(0,8);
   const simplified=query.replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
   const firstPart=query.split(',')[0].trim();
   const fallback=firstPart!==query&&firstPart.length>=3?firstPart
     : simplified!==query&&simplified.length>=3?simplified
     : places.length===0&&query.split(' ').length>=3?query.split(' ').slice(0,-1).join(' '):'';
   if(!fallback)return places.slice(0,8);
-  const wider=await findPlaces(fallback,lat??26.9124,lng??75.7873,12).catch(()=>[]);
+  const wider=await findPlaces(fallback,lat??26.9124,lng??75.7873,20,true).catch(()=>[]);
   return [...new Map([...wider,...places].map(place=>[place.label,place])).values()]
     .sort((a,b)=>Number(b.label.toLowerCase().startsWith(firstPart.toLowerCase()))-Number(a.label.toLowerCase().startsWith(firstPart.toLowerCase()))).slice(0,8);
 }
@@ -71,9 +84,10 @@ async function captainRoute(db,user,rideId,request){
   const cached=cache.get(key);
   if(cached&&Date.now()-cached.time<600_000)return Response.json(cached.value);
   if(!await withinLimit(db,request,'captain-road-route',30,user.id))return Response.json({error:'Too many route requests.'},{status:429});
+  const pin=parseDropPin(ride.drop_address);
   const destination=dropLat!==null&&dropLng!==null
     ? {lat:dropLat,lng:dropLng,label:ride.drop_address}
-    : (await findPlaces(ride.drop_address,lat,lng,1))[0];
+    : pin?{...pin,label:ride.drop_address}:(await findPlaces(ride.drop_address,lat,lng,1))[0];
   const value=destination&&await roadRoute(lat,lng,destination);
   if(!value)return Response.json({error:'Road route unavailable.'},{status:422});
   if(cache.size>=300)cache.delete(cache.keys().next().value);
@@ -111,17 +125,15 @@ export async function POST(request){
     const destination=String(body.destination||'').trim().slice(0,240);
     if(lat===null||lng===null||destination.length<5)return Response.json({error:'Allow pickup GPS and enter a destination.'},{status:400});
     const selectedLat=number(body.destinationLat,-90,90),selectedLng=number(body.destinationLng,-180,180);
-    const selected=selectedLat!==null&&selectedLng!==null?{lat:selectedLat,lng:selectedLng,label:destination}:null;
+    if(!inJaipur(lat,lng)||!inJaipur(selectedLat,selectedLng))return Response.json({error:'Select both locations inside the Jaipur service area.'},{status:422});
+    const selected={lat:selectedLat,lng:selectedLng,label:destination};
     const key=JSON.stringify([lat,lng,selected?.lat,selected?.lng,destination.toLowerCase()]);
     const now=Date.now();
     if(cache.has(key)&&now-cache.get(key).time<10*60*1000)return Response.json(cache.get(key).value);
     if(!await withinLimit(getDb(),request,'road-route',16,user.id))return Response.json({error:'Too many route requests. Try again shortly.'},{status:429});
     // Public best-effort routing endpoints for low-volume testing; no paid API key.
     // Not appropriate for unlimited production use; replace with a contracted provider.
-    const nearest=selected||(await findPlaces(destination,lat,lng,3))[0];
-    if(!nearest)return Response.json({error:'Destination not found. Add city and locality.'},{status:422});
-    const {lng:toLng,lat:toLat}=nearest;
-    const value=await roadRoute(lat,lng,nearest);
+    const value=await roadRoute(lat,lng,selected);
     if(!value)return Response.json({error:'Road route not found. Check destination.'},{status:422});
     if(value.distanceKm>100)return Response.json({error:'Route exceeds 100 km ride limit.'},{status:422});
     if(cache.size>300)cache.clear();cache.set(key,{time:now,value});

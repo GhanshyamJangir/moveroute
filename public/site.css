@@ -980,3 +980,34 @@ html.mr-ride-mix .mr-redesign #captain-nav svg{width:22px;height:22px}
 @media(max-width:360px){
   .captain-photo-renewal{align-items:stretch;flex-direction:column}
 }
+
+/* Jaipur booking map and MoveRoute service pages */
+.mr-redesign .jaipur-booking-map{display:grid;place-content:stretch;grid-template-columns:minmax(0,1fr);height:auto;border:1px solid #e5dace;border-radius:14px;overflow:hidden;background:#f9f1e5;grid-column:1/-1}
+.jaipur-map-canvas{min-height:220px;height:clamp(220px,34dvh,320px);z-index:0;background:#eae3d7}
+.jaipur-map-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px}
+.jaipur-map-controls strong{flex:1;min-width:125px;font-size:.82rem}
+.jaipur-map-controls button{border:1px solid #e1cfb5;border-radius:8px;min-height:40px;padding:5px 9px;background:#fff9ef;color:#14233d;font-weight:700}
+.jaipur-map-controls button[aria-pressed=true]{background:#ffe2ac;border-color:#a87016}
+.jaipur-map-status{margin:0;padding:6px 10px;font-size:.78rem}
+.jaipur-map-status:empty{display:none}
+.parcel-screen-title{border-radius:13px;background:#faedd8;padding:12px;margin-bottom:10px}
+.parcel-screen-title p,.parcel-route-status{font-size:.84rem;color:#566176}
+.mr-redesign .parcel-form .ride-place-drop .ride-place-label{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+.mr-redesign .parcel-create,.mr-redesign .parcel-card,.mr-redesign .panel-cards .job-detail,.mr-redesign .customer-profile-card,.mr-redesign .captain-profile{background:#fffaf3;border-color:#eadfce}
+.mr-redesign .parcel-action-form[data-action=accept] .button,.mr-redesign #profile-photo-renewal{background:#08744e;color:#fff;border-color:#08744e}
+.mr-redesign .mr-profile-section{width:100%;padding:12px;border:1px solid #eadfce;border-radius:13px;background:#fffdf8;text-align:left}
+.mr-profile-section h3{font-size:1rem;margin-bottom:7px}
+.mr-profile-section summary{font-weight:800;cursor:pointer}
+#customer-saved-places p{display:flex;justify-content:space-between;gap:12px}
+#customer-saved-places p+p{margin-top:8px}
+#customer-saved-places span{color:#5b6573;text-align:right;overflow-wrap:anywhere}
+.mr-profile-identity{display:flex;gap:12px;align-items:center;text-align:left;margin-bottom:12px}
+.mr-profile-identity .profile-avatar{flex:none;width:54px;height:54px}
+.mr-redesign .captain-profile{display:grid;gap:9px}
+.mr-redesign .captain-profile .mr-profile-earnings{background:#e0efe5}
+.mr-profile-earnings strong{font-size:1.45rem}
+.mr-redesign .captain-profile .mr-profile-section .button{margin-top:5px}
+.captain-moves-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 10px}
+.captain-moves-tabs button{min-height:44px;border-radius:9px;border:1px solid #e4dace;background:#fffaf3;color:#14233d;font-weight:750;text-transform:capitalize}
+.captain-moves-tabs button[aria-pressed=true]{background:#f4ad39;border-color:#dda13d}
+.captain-move-detail summary{cursor:pointer;text-align:center;padding:9px;border-radius:9px;background:#fff0d2;color:#754b0b;list-style:none;font-weight:750}
