@@ -123,7 +123,7 @@ async function captainPickupDistance(db,user,rideId,request){
   }
   const pending=etaCache.get(key);
   if(pending&&Date.now()-pending.time<30_000)return liveEtaResponse(await pending.value);
-  const value=roadRoute(origin.lat,origin.lng,{lat,lng}).then(route=>route?{distanceKm:route.distanceKm}
+  const value=roadRoute(origin.lat,origin.lng,{lat,lng}).then(route=>route?{distanceKm:route.distanceKm,etaMinutes:route.etaMinutes}
     :{distanceKm:null,reason:'route_pending'}).catch(()=>({distanceKm:null,reason:'route_pending'}));
   if(etaCache.size>=300)etaCache.delete(etaCache.keys().next().value);
   etaCache.set(key,{time:now,value});

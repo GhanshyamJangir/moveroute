@@ -42,7 +42,7 @@ function jobActions(job, admin, pickers) {
 export function renderStaff(role) {
   const admin=role==="admin";
   renderShell('<section class="wrap page panel-page'+(admin?'':' captain-app mr-redesign')+'">'+
-    '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden>'+(admin?'<h1>Dashboard</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button>':'<div class="captain-status-head mr-app-heading"><h1 class="captain-heading"><img class="mr-header-logo" src="/moveroute-logo.png" alt="MoveRoute Captain"></h1><button type="button" class="captain-online-toggle" id="captain-online-toggle" role="switch" aria-label="Accept ride requests" aria-checked="false"><span class="captain-online-label">Offline</span><span class="captain-online-dot" aria-hidden="true"></span></button></div>')+'</div>'+
+    '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden>'+(admin?'<h1>Dashboard</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button>':'<div class="captain-status-head mr-app-heading"><h1 class="captain-heading"><img class="mr-header-logo" src="/moveroute-logo.png" alt="MoveRoute Captain"></h1><button type="button" class="captain-online-toggle" id="captain-online-toggle" role="switch" aria-label="Accept ride requests" aria-checked="false"><span class="captain-online-label">Offline</span><span class="captain-online-dot" aria-hidden="true"></span></button><button type="button" class="mr-header-button captain-notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg></button></div>')+'</div>'+
     (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
     (admin?'':'<section class="captain-earnings-strip" id="captain-earnings-strip" hidden aria-label="Captain earnings"><div><small>Today’s earnings</small><strong id="captain-earnings-total">₹0</strong></div><div><small>Completed</small><strong id="captain-earnings-trips">0 rides</strong></div><button type="button" id="captain-earnings-details" aria-label="Open earnings report">Details ↗</button></section>')+
     '<p class="form-error" id="panel-notice" role="alert"></p>'+
@@ -87,6 +87,22 @@ export function renderStaff(role) {
   const captainNav=document.querySelector("#captain-nav");
   const profileRoot=document.querySelector('#captain-profile');
   const earningsStrip=document.querySelector('#captain-earnings-strip');
+  if(!admin){
+    const notifications=document.createElement('dialog');
+    notifications.className='mr-notifications';
+    notifications.setAttribute('aria-labelledby','captain-notifications-title');
+    notifications.innerHTML='<div class="section-title"><h2 id="captain-notifications-title">Notifications</h2><form method="dialog"><button class="button secondary">Close</button></form></div><div class="mr-notifications-list" aria-live="polite"></div>';
+    panel.append(notifications);
+    panel.querySelector('.captain-notifications').addEventListener('click',async()=>{
+      const list=notifications.querySelector('.mr-notifications-list');
+      list.textContent='Loading…';
+      notifications.showModal();
+      try{
+        const {notifications:items}=await api('/api/app-notifications');
+        list.innerHTML=items.map(item=>'<article><strong>'+escape(item.title)+'</strong><p>'+escape(item.body)+'</p></article>').join('')||'<p>No unread notifications.</p>';
+      }catch(error){list.textContent=error.message;}
+    });
+  }
   const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n);
   const localDay=date=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
   async function refreshCaptainEarnings(){

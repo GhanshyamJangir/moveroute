@@ -1,15 +1,17 @@
+const searchIcon='<span class="ride-search-glyph" aria-hidden="true"></span>';
 const pinIcon='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8c0 5.2 8 12 8 12s8-6.8 8-12a8 8 0 0 0-8-8Zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z"/></svg>';
 
 export function placeField(name,label,placeholder){
-  return `<div class="ride-place ride-place-${name}"><input type="hidden" name="${name}"><button type="button" class="ride-place-trigger" data-place-trigger="${name}" aria-haspopup="dialog">${pinIcon}<span><small>${label}</small><strong data-place-value data-placeholder="${placeholder}">${placeholder}</strong></span><span aria-hidden="true">›</span></button></div>`;
+  return `<div class="ride-place ride-place-${name}"><input type="hidden" name="${name}"><button type="button" class="ride-place-trigger" data-place-trigger="${name}" aria-haspopup="dialog">${pinIcon}<span><small>${label}</small><strong data-place-value data-placeholder="${placeholder}">${placeholder}</strong></span>${searchIcon}</button></div>`;
 }
 
 export function mountRidePlaces(form){
   const dialog=document.createElement('dialog');
-  dialog.className='jaipur-address-search';
+  dialog.className='jaipur-address-search'+(form.id==='ride-book-form'?' ride-approved-search':'');
   const titleId=form.id+'-address-title',resultsId=form.id+'-address-results';
   dialog.setAttribute('aria-labelledby',titleId);
   dialog.innerHTML=`<div class="jaipur-address-panel">
+    ${form.id==='ride-book-form'?'<img class="ride-search-logo" src="/moveroute-logo.png" alt="MoveRoute">':''}
     <header><button type="button" data-address-back aria-label="Back">‹</button><h2 id="${titleId}"></h2></header>
     <label><span class="sr-only">Search Jaipur address</span><input type="search" data-address-query placeholder="Area, landmark or address" maxlength="120" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="${resultsId}" aria-expanded="false"></label>
     <p data-address-status role="status"></p>

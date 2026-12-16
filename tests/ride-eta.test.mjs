@@ -84,8 +84,8 @@ test('Captain pickup leg uses current GPS and only serves the Captain assigned t
   });
   const response=await GET(request());
   assert.equal(response.headers.get('cache-control'),'private, no-store');
-  assert.deepEqual(await response.json(),{distanceKm:4.3});
-  assert.deepEqual(await (await GET(request())).json(),{distanceKm:4.3});
+  assert.deepEqual(await response.json(),{distanceKm:4.3,etaMinutes:9});
+  assert.deepEqual(await (await GET(request())).json(),{distanceKm:4.3,etaMinutes:9});
   ride.captain_location_at=new Date(originAt.getTime()-125000);
   assert.deepEqual(await (await GET(request())).json(),{distanceKm:null,reason:'location_pending'});
   expired=true;

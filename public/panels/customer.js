@@ -36,6 +36,7 @@ export async function renderCustomer(){
       '<div class="profile-avatar" aria-hidden="true">'+escape((user.name||'C').trim().charAt(0).toUpperCase())+'</div>'+
       '<div class="mr-profile-identity-copy"><h2>'+escape(user.name||'Customer')+'</h2><p class="profile-status">'+escape(user.phone||'Customer account')+'</p></div>'+
       '<section class="mr-profile-section"><h3>Saved places</h3><div id="customer-saved-places"></div></section>'+
+      '<button type="button" class="button secondary" id="customer-trip-history">Trip history</button>'+
       '<details class="mr-profile-section"><summary>Support</summary><div class="profile-actions"><button type="button" class="button secondary" data-customer-support="rides">Ride support</button><button type="button" class="button secondary" data-customer-support="parcel">Parcel support</button></div></details>'+
       '<div class="profile-actions">'+action('New moving survey','/survey','secondary')+action('Get moving estimate','/estimate','secondary')+'</div>'+ 
       '<button class="button secondary profile-signout" id="customer-logout" type="button">Sign out</button></section></div>'+
@@ -91,6 +92,10 @@ export async function renderCustomer(){
   }
   document.querySelectorAll('[data-customer-tab]').forEach(button=>button.addEventListener('click',()=>selectTab(button.dataset.customerTab)));
   views.profile.querySelectorAll('[data-customer-support]').forEach(button=>button.addEventListener('click',()=>selectTab(button.dataset.customerSupport)));
+  document.querySelector('#customer-trip-history').addEventListener('click',()=>{
+    selectTab('rides');
+    views.rides.dispatchEvent(new Event('moveroute:trip-history'));
+  });
   const notifications=document.createElement('dialog');
   notifications.className='mr-notifications';
   notifications.setAttribute('aria-labelledby','mr-notifications-title');

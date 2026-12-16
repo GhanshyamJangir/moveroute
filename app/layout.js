@@ -13,6 +13,8 @@ export default function Layout({ children }) {
     <head>
       <meta name="theme-color" content="#142b43" />
       <link rel="stylesheet" href="/site.css" />
+      <link rel="stylesheet" href="/ride-approved.css" />
+      {process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY && <meta name="moveroute-maps-embed-key" content={process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY} />}
       <link rel="icon" type="image/svg+xml" href="/icons/moveroute.svg" />
       <link rel="apple-touch-icon" href="/icons/moveroute-192.png" />
       <script src="/app-install.js" defer></script>
