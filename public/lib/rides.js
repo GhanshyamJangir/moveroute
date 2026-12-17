@@ -1,3 +1,4 @@
+import {openRazorpay} from '/lib/razorpay-checkout.js';
 import {liveCaptainMap,mountLiveCaptainMaps} from '/lib/live-captain-map.js';
 import {api,escape,rupee} from '/lib/ui.js';
 import {inJaipur} from '/lib/jaipur-zone.js';
@@ -116,13 +117,16 @@ function tripHistory(rides){
   if(!history.length)return '';
   return `<section class="ride-history"><h3>Trip history</h3><ul>${history.map(r=>`<li><button type="button" data-ride-history="${clean(r.id)}">${clean(shortAddress(r.pickup_address))} → ${clean(shortAddress(r.drop_address))}<span aria-hidden="true">›</span></button></li>`).join('')}</ul></section>`;
 }
-function rideCompletion(r,rides){
+function rideCompletion(r,rides,online){
   const paid=r.payment_status==='collected';
+  const method=r.payment_method==='razorpay'?'Razorpay':r.payment_method==='upi'?'UPI':'Cash';
+  const refunded=Number(r.refunded_paise||0)/100;
   return `<article class="ride-card ride-completion" data-ride-card-id="${clean(r.id)}" data-ride-status="completed">
     <div class="ride-stage-head"><button type="button" class="ride-stage-back" data-ride-done aria-label="Back to rides">‹</button><h3>Ride complete</h3></div>
-    <section class="ride-completion-total"><div><strong>Total</strong><b>${rupee(r.fare)}</b></div><span>${paid?(r.payment_method==='upi'?'UPI':'Cash'):'Payment pending'}</span></section>
+    <section class="ride-completion-total"><div><strong>Total</strong><b>${rupee(r.fare)}</b></div><span>${paid?method:'Payment pending'}</span>
+    ${refunded?`<p>Refunded ${rupee(refunded)}</p>`:''}</section>
     ${paid?`<div class="ride-completion-actions"><button class="button secondary" type="button" data-ride-receipt="${clean(r.id)}">Receipt</button><button class="button secondary" type="button" data-ride-rate aria-expanded="false">Rate ride</button></div>
-      <div data-ride-rating hidden>${rideActions(r,'customer')}</div><button type="button" class="button primary ride-done" data-ride-done>Done</button>`:''}
+      <div data-ride-rating hidden>${rideActions(r,'customer')}</div><button type="button" class="button primary ride-done" data-ride-done>Done</button>`:online||r.online_payment_pending?`<button class="button primary" type="button" data-ride-razorpay="${clean(r.id)}">${r.online_payment_pending?'Resume online payment':'Pay '+rupee(r.fare)+' online'}</button>`:''}
     ${tripHistory(rides)}
     ${rideSupport(r)}
   </article>`;
@@ -148,7 +152,8 @@ function rideActions(r,role,options={}){
   if(role==='picker'&&r.status==='arrived')html+=`<form class="ride-action" data-id="${id}" data-action="start"><label>Ride start OTP<input class="ride-otp-field" name="code" type="text" pattern="[0-9]{6}" inputmode="numeric" minlength="6" maxlength="6" placeholder="••••••" required autocomplete="one-time-code"></label><p class="ride-code-feedback" role="alert" aria-live="assertive"></p><button class="button primary">Verify & start</button></form>`;
   if(!options.hideCancellation&&role==='picker'&&['accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="captain_cancel">${cancellationFields(role)}<button class="button secondary">Cancel and reassign</button></form>`;
   if(role==='picker'&&r.status==='in_progress')html+=`<form class="ride-action" data-id="${id}" data-action="finish"><button class="button primary" type="submit">Complete ride</button><p class="ride-code-feedback" role="alert"></p></form>`;
-  if(role==='picker'&&r.status==='completed'&&r.payment_status!=='collected')html+=`<form class="ride-action ride-payment-form" data-id="${id}" data-action="collect_payment">
+  if(role==='picker'&&r.status==='completed'&&r.payment_status!=='collected'&&r.online_payment_pending)html+='<p class="ride-payment-summary">Waiting for the customer’s Razorpay payment</p>';
+  if(role==='picker'&&r.status==='completed'&&r.payment_status!=='collected'&&!r.online_payment_pending)html+=`<form class="ride-action ride-payment-form" data-id="${id}" data-action="collect_payment">
     <div class="ride-payment-amount"><span>Collect fare</span><strong>${rupee(r.fare)}</strong></div>
     <fieldset class="ride-pay-options"><legend class="sr-only">Payment method</legend><label><input type="radio" name="paymentMethod" value="cash" required> Cash</label><label><input type="radio" name="paymentMethod" value="upi" required> UPI</label></fieldset>
     <button class="button primary" type="submit">Payment received</button><p class="ride-code-feedback" role="alert"></p>
@@ -479,7 +484,7 @@ export function mountRides(root,role){
         activeCustomerRideId=null;
       }
       receipt=active?.status==='completed'?active:!active?completedRides(rides).find(r=>r.id===receiptRideId):null;
-      if(receipt)html+=rideCompletion(receipt,rides);
+      if(receipt)html+=rideCompletion(receipt,rides,data.onlineFareEnabled);
       else if(showHistory&&!active)html+=`<section class="ride-card ride-completion"><div class="ride-stage-head"><button type="button" class="ride-stage-back" data-ride-done aria-label="Back to rides">‹</button><h3>Past rides</h3></div>${tripHistory(rides)||'<p>No completed rides yet.</p>'}</section>`;
       else if(data.enabled&&!active)html+=customerForm(rides);
       else if(active&&['scheduled','searching','offered'].includes(active.status)){
@@ -667,6 +672,19 @@ export function mountRides(root,role){
       finally{if(b.isConnected)b.disabled=false;}
       return;
     }
+    if(b.dataset.rideRazorpay){
+      if(b.disabled)return;
+      b.disabled=true;
+      try{
+        const result=await openRazorpay('ride_fare',b.dataset.rideRazorpay);
+        if(!result.cancelled){
+          notice.textContent=result.paid?'Payment received.':'Payment is being confirmed.';
+          await refresh();
+        }
+      }catch(error){notice.textContent=error.message;}
+      finally{if(b.isConnected)b.disabled=false;}
+      return;
+    }
     if(b.hasAttribute('data-ride-rate')){
       const rating=b.closest('.ride-completion').querySelector('[data-ride-rating]');
       rating.hidden=!rating.hidden;
@@ -685,7 +703,8 @@ export function mountRides(root,role){
       if(!ride)return;
       const details=['MoveRoute ride receipt',ride.id,showRideDate(ride.paid_at||ride.updated_at),
         'From '+ride.pickup_address,'To '+ride.drop_address,ride.distance_km+' km',
-        'Total '+rupee(ride.fare),'Paid by '+(ride.payment_method==='upi'?'UPI':'Cash')].join('\r\n');
+        'Total '+rupee(ride.fare),'Paid by '+(ride.payment_method==='razorpay'?'Razorpay':ride.payment_method==='upi'?'UPI':'Cash'),
+        'Refunded '+rupee(Number(ride.refunded_paise||0)/100)].join('\r\n');
       const url=URL.createObjectURL(new Blob([details],{type:'text/plain;charset=utf-8'}));
       const link=document.createElement('a');link.href=url;link.download=ride.id+'-receipt.txt';link.click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);

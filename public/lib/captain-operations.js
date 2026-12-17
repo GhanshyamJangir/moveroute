@@ -1,6 +1,8 @@
+import {openRazorpay} from '/lib/razorpay-checkout.js';
 import {api,escape} from '/lib/ui.js';
 
 const date=value=>value?new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—';
+const money=paise=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(Number(paise)/100);
 const future=value=>new Date(value).getTime()>Date.now();
 const documentNames={vehicleRc:'Vehicle RC',drivingLicense:'Driving licence',aadhaarFront:'Aadhaar front',aadhaarBack:'Aadhaar back'};
 const faq=[
@@ -9,34 +11,66 @@ const faq=[
   ['otp','Where do I get the pickup OTP?','Pickup OTP kahan milega?','Ask the customer for the pickup code when you reach the pickup location.','Pickup location par pahunchne ke baad customer se OTP lein.'],
   ['payment','How do I record payment?','Payment kaise record karun?','Complete the ride, select Cash or UPI, and confirm after payment is received.','Ride complete karke Cash ya UPI chunein. Payment milne ke baad confirm karein.'],
   ['gps','Why is my location missing?','Meri location kyun nahi dikh rahi?','Keep the app open, stay online, and allow precise location in your phone settings.','App khuli rakhein, Online rahein aur phone settings mein precise location allow karein.'],
-  ['pass','How does the Daily Drive Pass work?','Daily Drive Pass kaise kaam karta hai?','Request a pass from Profile. Once Admin activates it, it stays valid for 24 hours.','Profile se pass request karein. Admin activate kare to pass 24 ghante valid rahega.']
+  ['pass','How does the Daily Drive Pass work?','Daily Drive Pass kaise kaam karta hai?','Buy a Ride or Parcel Pass using Razorpay or your settlement balance. Each pass is valid for 24 hours.','Razorpay ya wallet se Ride ya Parcel Pass lein. Har pass 24 ghante valid rahega.']
 ];
 const copy={
-  en:{performance:'Performance',profile:'Profile information',id:'MoveRoute ID card',documents:'Documents',language:'Language',support:'Support',pass:'Daily Drive Pass',request:'Request daily pass',pending:'Requested',inactive:'No active pass',until:'Valid until',yes:'Yes',no:'No',helpful:'Was it helpful?',rides:'Completed rides',parcels:'Delivered parcels',rating:'Rating',apply:'Save language'},
-  hi:{performance:'काम का रिकॉर्ड',profile:'प्रोफ़ाइल जानकारी',id:'MoveRoute पहचान पत्र',documents:'दस्तावेज़',language:'भाषा',support:'सहायता',pass:'डेली ड्राइव पास',request:'डेली पास माँगें',pending:'अनुरोध भेजा गया',inactive:'कोई चालू पास नहीं',until:'वैधता',yes:'हाँ',no:'नहीं',helpful:'क्या यह मददगार था?',rides:'पूरी हुई राइड',parcels:'डिलीवर हुए पार्सल',rating:'रेटिंग',apply:'भाषा सहेजें'}
+  en:{performance:'Performance',profile:'Profile information',id:'MoveRoute ID card',documents:'Documents',language:'Language',support:'Support',pass:'Daily Drive Passes',wallet:'Wallet & dues',inactive:'No active pass',until:'Valid until',yes:'Yes',no:'No',helpful:'Was it helpful?',rides:'Completed rides',parcels:'Delivered parcels',rating:'Rating',apply:'Save language'},
+  hi:{performance:'काम का रिकॉर्ड',profile:'प्रोफ़ाइल जानकारी',id:'MoveRoute पहचान पत्र',documents:'दस्तावेज़',language:'भाषा',support:'सहायता',pass:'डेली ड्राइव पास',wallet:'वॉलेट और बकाया',inactive:'कोई चालू पास नहीं',until:'वैधता',yes:'हाँ',no:'नहीं',helpful:'क्या यह मददगार था?',rides:'पूरी हुई राइड',parcels:'डिलीवर हुए पार्सल',rating:'रेटिंग',apply:'भाषा सहेजें'}
 };
 
 export function mountCaptainProfile(host){
+  if(!host)return null;
   let sequence=0;
   const refresh=async()=>{
     const current=++sequence;
     try{
-      const {profile:p,stats,feedback}=await api('/api/captain-profile');
+      const [{profile:p,stats,feedback},wallet]=await Promise.all([
+        api('/api/captain-profile'),api('/api/captain-wallet').catch(()=>null)
+      ]);
       if(current!==sequence)return;
       const language=p.profile_language==='hi'?'hi':'en',t=copy[language];
       const opened=new Set([...host.querySelectorAll('details[open]')].map(node=>node.dataset.section));
       const section=(key,body)=>`<details data-section="${key}" ${opened.has(key)?'open':''}><summary>${t[key]}</summary><div>${body}</div></details>`;
-      const passActive=future(p.drive_pass_until);
+      const pending=purpose=>wallet?.pending.find(item=>item.purpose===purpose);
+      const passControls=wallet?Object.entries(wallet.passes).map(([purpose,pass])=>{
+        const active=future(pass.until),order=pending(purpose);
+        const title=purpose==='daily_pass'?'Ride Pass':'Parcel Pass';
+        return `<article class="wallet-pass"><strong>${title} · ${money(pass.pricePaise)}</strong><p>${active?t.until+' '+date(pass.until):'24 hours · ₹3 commission per accepted '+(purpose==='daily_pass'?'ride':'parcel')}</p>
+          ${wallet.online&&(!active||order)?`<button type="button" class="button primary" data-wallet-pay="${purpose}">${order?'Resume payment':'Pay with Razorpay'}</button>`:''}
+          ${!active&&!order?`<button type="button" class="button secondary" data-wallet-pass="${purpose}" data-pass-price="${pass.pricePaise}">Use wallet balance</button>`:''}</article>`;
+      }).join(''):'<p>Pass information is temporarily unavailable.</p>';
+      const dues=wallet?Math.max(0,-wallet.balancePaise):0;
+      const entryNames={ride_commission:'Ride commission',parcel_commission:'Parcel commission',online_ride_earnings:'Online ride earnings',daily_pass:'Ride Pass',parcel_pass:'Parcel Pass',dues_payment:'Dues payment',payment_refund:'Refund adjustment'};
+      const walletPanel=wallet?`<p class="wallet-balance"><strong>${money(wallet.balancePaise)}</strong> <span>${dues?'Dues outstanding':'Settlement balance'}</span></p>
+        ${wallet.online&&(dues>=100||pending('commission_due'))?`<button type="button" class="button primary" data-wallet-pay="commission_due">${pending('commission_due')?'Resume dues payment':'Pay dues · '+money(dues)}</button>`:''}
+        <ul class="wallet-entries">${wallet.entries.map(entry=>`<li><span>${entryNames[entry.kind]||'Adjustment'}<small>${date(entry.created_at)}</small></span><strong>${money(entry.amount_paise)}</strong></li>`).join('')||'<li>No transactions yet.</li>'}</ul>`:'<p>Wallet is temporarily unavailable.</p>';
       host.innerHTML=section('performance',`<dl><dt>${t.rides}</dt><dd>${stats.rides}</dd><dt>${t.parcels}</dt><dd>${stats.parcels}</dd><dt>${t.rating}</dt><dd>${escape(stats.rating??'—')}</dd></dl>`)+
         section('profile',`<strong>${escape(p.name)}</strong><p>${escape(p.email)} · ${escape(p.phone)}</p><p>${escape(p.city)} · ${escape(p.vehicle_no)}</p>`)+
         section('id',`<div class="captain-id-card"><img src="/moveroute-logo.png" alt="MoveRoute"><strong>${escape(p.name)}</strong><small>Captain ID</small><code>${escape(p.id)}</code><span>${escape(p.vehicle_no||'')}</span></div>`)+
         section('documents',Object.entries(documentNames).map(([key,name])=>p[key]?`<a class="button secondary" href="/api/picker-document?id=${encodeURIComponent(p.id)}&amp;kind=${key}" target="_blank" rel="noopener">${name}</a>`:`<p>${name} · —</p>`).join(''))+
         section('language',`<form data-profile-action="language"><label>${t.language}<select name="language"><option value="en" ${language==='en'?'selected':''}>English</option><option value="hi" ${language==='hi'?'selected':''}>हिन्दी</option></select></label><button class="button secondary">${t.apply}</button></form>`)+
-        section('pass',`<p>${passActive?t.until+' '+date(p.drive_pass_until):p.drive_pass_requested_at?t.pending:t.inactive}</p>${!passActive&&!p.drive_pass_requested_at?`<form data-profile-action="request-pass"><button class="button primary">${t.request}</button></form>`:''}`)+
+        section('pass',passControls)+section('wallet',walletPanel)+
         section('support',faq.map(([id,en,hi,answerEn,answerHi])=>`<details data-section="faq-${id}" ${opened.has('faq-'+id)?'open':''}><summary>${language==='hi'?hi:en}</summary><p>${language==='hi'?answerHi:answerEn}</p><form data-profile-action="feedback" data-question="${id}"><span>${t.helpful}</span><button class="button secondary" value="yes" aria-pressed="${feedback[id]===true}">👍 ${t.yes}</button><button class="button secondary" value="no" aria-pressed="${feedback[id]===false}">👎 ${t.no}</button></form></details>`).join(''))+
         '<p class="form-error" data-profile-message role="status"></p>';
     }catch(error){if(current===sequence)host.textContent=error.message;}
   };
+  host.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-wallet-pay],[data-wallet-pass]');
+    if(!button||button.disabled)return;
+    const purpose=button.dataset.walletPay||button.dataset.walletPass;
+    if(button.dataset.walletPass&&!window.confirm(`Activate this 24-hour pass for ${money(Number(button.dataset.passPrice))}? The amount is deducted from your balance. Any shortfall becomes dues.`))return;
+    button.disabled=true;
+    try{
+      const result=button.dataset.walletPay?await openRazorpay(purpose):await api('/api/captain-pass-balance',{purpose});
+      if(result.cancelled)return;
+      await refresh();
+      const message=host.querySelector('[data-profile-message]');
+      if(message)message.textContent=result.paid===false?'Payment is being confirmed. Check again shortly.':'Wallet updated.';
+    }catch(error){
+      const message=host.querySelector('[data-profile-message]');
+      if(message)message.textContent=error.message;
+    }finally{if(button.isConnected)button.disabled=false;}
+  });
   host.addEventListener('submit',async event=>{
     const form=event.target.closest('[data-profile-action]');
     if(!form)return;
@@ -61,8 +95,7 @@ export function mountAdminAccounts(host){
         return `<article class="card"><strong>${escape(a.name)}</strong><p>${a.role==='picker'?'Captain':'Customer'} · ${escape(a.phone)} · ${escape(a.email)}</p><small>${paused?'Inactive until '+date(a.suspended_until):escape(a.status)}</small>${a.role==='customer'?`<button type="button" class="button secondary" data-admin-account="delete-customer" data-id="${id}">Delete customer</button>`:
           active?`<form data-admin-account="suspend" data-id="${id}"><label>Deactivate for <input name="duration" type="number" value="1" min="1" max="525600" required></label><label><span class="sr-only">Duration unit</span><select name="unit"><option value="60">Hours</option><option value="1440">Days</option><option value="1">Minutes</option></select></label><button class="button secondary">Deactivate</button></form>
           ${paused?`<button type="button" class="button secondary" data-admin-account="activate" data-id="${id}">Reactivate now</button>`:''}
-          <small>${future(a.drive_pass_until)?'Daily pass expires '+date(a.drive_pass_until):a.drive_pass_requested_at?'Daily pass requested':'No active daily pass'}</small>
-          <button type="button" class="button secondary" data-admin-account="grant-pass" data-id="${id}">Activate 24-hour pass</button>`:''}</article>`;
+          `:''}</article>`;
       }).join('')||'<p>No accounts.</p>'}</div>`;
     }catch(error){host.textContent=error.message;}
   };

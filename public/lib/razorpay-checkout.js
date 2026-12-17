@@ -1,0 +1,39 @@
+import {api} from '/lib/ui.js';
+
+const labels={ride_fare:'Ride fare',commission_due:'Clear commission dues',daily_pass:'24-hour Ride Pass',parcel_pass:'24-hour Parcel Pass'};
+let loader;
+function loadCheckout(){
+  if(typeof window.Razorpay==='function')return Promise.resolve();
+  if(!loader)loader=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://checkout.razorpay.com/v1/checkout.js';
+    script.async=true;
+    script.onload=resolve;
+    script.onerror=()=>{loader=null;script.remove();reject(Error('Could not load Razorpay. Check your connection.'));};
+    document.head.append(script);
+  });
+  return loader;
+}
+
+export async function openRazorpay(purpose,rideId){
+  await loadCheckout();
+  if(typeof window.Razorpay!=='function')throw Error('Razorpay Checkout is unavailable.');
+  const order=await api('/api/payment-order',{purpose,rideId});
+  return new Promise((resolve,reject)=>{
+    let checking=false;
+    const checkout=new window.Razorpay({
+      key:order.key,amount:order.amount,currency:'INR',order_id:order.orderId,
+      name:'MoveRoute',description:labels[purpose],
+      theme:{color:'#94640c'},modal:{ondismiss:()=>{if(!checking)resolve({cancelled:true});}},
+      handler:async result=>{
+        checking=true;
+        try{
+          resolve(await api('/api/payment-verify',{
+            orderId:result.razorpay_order_id,paymentId:result.razorpay_payment_id,signature:result.razorpay_signature
+          }));
+        }catch(error){reject(error);}
+      }
+    });
+    checkout.open();
+  });
+}
