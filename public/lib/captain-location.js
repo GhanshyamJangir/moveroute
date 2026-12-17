@@ -1,0 +1,94 @@
+export function mountCaptainLocation(status){
+  const capacitor=window.Capacitor;
+  const geo=capacitor?.isNativePlatform?.()&&capacitor.isPluginAvailable?.('BackgroundGeolocation')
+    ?capacitor.Plugins?.BackgroundGeolocation||capacitor.registerPlugin?.('BackgroundGeolocation'):null;
+  let active=false,generation=0,watch=null,nativeWatch=null,requested=false,lastSent=0,sending=false;
+  const options={enableHighAccuracy:true,timeout:12000,maximumAge:5000};
+  const display=text=>{status.textContent=text;status.hidden=!text;};
+  async function upload(lat,lng,version){
+    if(!active||version!==generation||sending||Date.now()-lastSent<12000)return;
+    if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
+    sending=true;
+    lastSent=Date.now();
+    window.dispatchEvent(new CustomEvent('moveroute:captain-position',{detail:{lat,lng}}));
+    try{
+      const response=await fetch('/api/parcel-presence',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'location',lat,lng}),signal:AbortSignal.timeout(10000)
+      });
+      if(!response.ok)throw new Error('Location upload failed');
+      if(version===generation)display('');
+    }catch{
+      if(version===generation)display('Location will sync when the connection returns.');
+    }finally{if(version===generation)sending=false;}
+  }
+  function requestPosition(){
+    const gps=navigator.geolocation;
+    if(!active||document.hidden||requested||!gps||Date.now()-lastSent<12000)return;
+    const version=generation;
+    requested=true;
+    gps.getCurrentPosition(({coords})=>{
+      if(version!==generation)return;
+      requested=false;
+      void upload(coords.latitude,coords.longitude,version);
+    },error=>{
+      if(version!==generation)return;
+      requested=false;
+      if(!lastSent)display(error.code===1?'Allow location in phone settings to share your live position.':'Getting your live location…');
+    },options);
+  }
+  async function startNative(version){
+    try{
+      const id=await geo.addWatcher({
+        backgroundMessage:'MoveRoute shares your location while you are online.',
+        backgroundTitle:'MoveRoute Captain is online',
+        requestPermissions:true,stale:false,distanceFilter:20
+      },(location,error)=>{
+        if(error||!location)return;
+        void upload(location.latitude,location.longitude,version);
+      });
+      if(version!==generation){await geo.removeWatcher({id});return;}
+      nativeWatch=id;
+    }catch{
+      if(version===generation&&!navigator.geolocation)display('Location access is unavailable on this device.');
+    }
+  }
+  function start(version){
+    if(geo)void startNative(version);
+    if(!navigator.geolocation){
+      if(!geo)display('Location access is unavailable on this device.');
+      return;
+    }
+    watch=navigator.geolocation.watchPosition(({coords})=>void upload(coords.latitude,coords.longitude,version),error=>{
+      if(version===generation&&!lastSent&&error.code===1)display('Allow location in phone settings to share your live position.');
+    },options);
+    requestPosition();
+  }
+  function setOnline(online){
+    if(online===active)return;
+    active=online;
+    const version=++generation;
+    requested=false;
+    lastSent=0;
+    sending=false;
+    if(online){
+      display('Getting your live location…');
+      start(version);
+      return;
+    }
+    if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null;}
+    if(nativeWatch!==null){void geo.removeWatcher({id:nativeWatch}).catch(()=>{});nativeWatch=null;}
+    display('');
+  }
+  const timer=setInterval(requestPosition,25000);
+  document.addEventListener('visibilitychange',requestPosition);
+  window.addEventListener('online',requestPosition);
+  window.addEventListener('pagehide',event=>{
+    if(event.persisted)return;
+    setOnline(false);
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange',requestPosition);
+    window.removeEventListener('online',requestPosition);
+  });
+  return {setOnline};
+}

@@ -278,9 +278,9 @@ function adminSettings(s){
     <button class="button primary">Save ride settings</button></form></section>`;
 }
 /* MR_COMPACT_CAPTAIN_2026 */
-function captainAvailability(soundArmed,online){return `<details class="ride-captain-presence"><summary aria-label="Location and sound settings">⚙ Location & sound</summary><div class="ride-presence-top"><span>${online?'Online':'Offline'}</span><span class="ride-sound-status">${soundArmed?'Sound on':'Sound off'}</span></div><div class="ride-action-row"><button type="button" class="button secondary ride-location-start">Share GPS</button><button type="button" class="button secondary ride-sound-enable">${soundArmed?'Test buzzer':'Enable buzzer'}</button></div></details>`;}
+function captainAvailability(soundArmed,online){return `<details class="ride-captain-presence"><summary aria-label="Location and sound settings">⚙ Location & sound</summary><div class="ride-presence-top"><span>${online?'Online':'Offline'}</span><span class="ride-sound-status">${soundArmed?'Sound on':'Sound off'}</span></div><div class="ride-action-row"><button type="button" class="button secondary ride-sound-enable">${soundArmed?'Test buzzer':'Enable buzzer'}</button></div></details>`;}
 export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>{}}={}){
-  let data=null,pollTimer=null,gpsWatch=null,busy=false,bookingPending=false,actionPending=false;
+  let data=null,pollTimer=null,busy=false,bookingPending=false,actionPending=false;
   let customerDraft=null,receiptRideId=null,activeCustomerRideId=null,showHistory=false;
   let lastRenderedHTML=null;
   const actionErrors=new Map();
@@ -295,6 +295,8 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
   root.innerHTML='<section class="ride-workspace"><div class="section-title"><h2>Rides</h2><button class="button secondary ride-refresh" type="button">Refresh</button></div><div class="ride-message" role="status"></div><div class="ride-content"></div></section>';
   const view=root.querySelector('.ride-content'),notice=root.querySelector('.ride-message');
   const idleMap=role==='picker'?mountCaptainIdleMap(root):null;
+  const showCaptainPosition=({detail})=>idleMap?.location(detail.lat,detail.lng);
+  if(idleMap)window.addEventListener('moveroute:captain-position',showCaptainPosition);
   const liveMap=role==='admin'?null:mountLiveCaptainMaps(root);
   const earningsStrip=role==='picker'?root.closest('.captain-app')?.querySelector('#captain-earnings-strip'):null;
   if(earningsStrip)view.before(earningsStrip);
@@ -328,7 +330,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
           const target=ride.status==='accepted'?'Captain pickup':'Drop';
           state.text=target+' in about '+estimate.etaMinutes+' min'+(Number.isFinite(estimate.distanceKm)?' · '+estimate.distanceKm+' km':'');
         }else{
-          state.text=estimate.reason==='location_pending'?'Waiting for Captain’s location'
+          state.text=estimate.reason==='location_pending'?'ETA will update when Captain’s location connects'
             :estimate.reason==='destination_pending'?'Waiting for the drop location':'ETA temporarily unavailable';
         }
       })
@@ -378,7 +380,6 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
   }
   const captainPrefs=role==='picker'&&(()=>{try{return JSON.parse(localStorage.getItem('mrCaptainPrefsV1')||'{}')}catch{return {}}})();
   const rememberCaptainPref=(key,value)=>{if(!captainPrefs)return;captainPrefs[key]=value;try{localStorage.setItem('mrCaptainPrefsV1',JSON.stringify(captainPrefs))}catch{}};
-  let gpsStarting=false,gpsRefreshTimer=null;
   const upiDialog=role==='picker'?document.createElement('dialog'):null;
   if(upiDialog){
     upiDialog.className='ride-upi-dialog';
@@ -505,7 +506,6 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
 
     }
     if(role==='picker'){
-      if(data.captainOnline&&captainPrefs?.gps!==false&&gpsWatch===null){void startGpsSharing(false);}
       html+=captainAvailability(buzzer.isArmed(),data.captainOnline);
       if(count===0)html+=`<p class="ride-waiting" role="status">${data.captainOnline?'Waiting for ride requests':'You’re offline'}</p>`;
       const offers=rides.filter(r=>r.status==='offered');
@@ -674,54 +674,17 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
   root.addEventListener('cancel',event=>{
     if(event.target.matches('.ride-offer-sheet'))event.preventDefault();
   },true);
-  let lastHeartbeat=0;
   const poll=async()=>{
     if(busy||actionPending||document.hidden||root.hidden||!root.isConnected)return;
     if(role==='admin'&&adminTab==='pricing')return;
-    if(role==='picker'&&data?.captainOnline&&Date.now()-lastHeartbeat>30000){
-      lastHeartbeat=Date.now();
-      await api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});
-    }
     busy=true;
     try{await refresh();if(data?.enabled)void api('/api/ride-dispatch',{}).catch(()=>{});}
     catch(error){notice.textContent=error.message;}
     finally{busy=false;}
   };
-  function startGpsSharing(manual=true){
-    if(gpsWatch!==null||gpsStarting)return Promise.resolve();
-    if(!navigator.geolocation){if(manual)notice.textContent='GPS not supported.';return Promise.resolve();}
-    gpsStarting=true;
-    if(manual)rememberCaptainPref('gps',true);
-    let last=0;
-    async function sendLocation(pos){
-      idleMap?.location(pos.coords.latitude,pos.coords.longitude);
-      if(Date.now()-last<12000)return;last=Date.now();
-      try{await api('/api/parcel-presence',{action:'location',lat:pos.coords.latitude,lng:pos.coords.longitude});}
-      catch(err){notice.textContent=err.message;}
-    }
-    gpsWatch=navigator.geolocation.watchPosition(sendLocation,err=>{
-      gpsStarting=false;
-      const msg=err?.code===1?'GPS permission denied. Enable location in phone settings.':'GPS temporarily unavailable.';
-      notice.textContent=msg;
-      stopGps();
-      const gpsButton=view.querySelector('.ride-location-start');if(gpsButton)gpsButton.textContent='Share GPS';
-      // Do not keep prompting on every polling cycle when permission is denied.
-      if(err?.code===1)rememberCaptainPref('gps',false);
-    },{enableHighAccuracy:true,timeout:15000,maximumAge:5000});
-    gpsRefreshTimer=setInterval(()=>{
-      if(!document.hidden&&gpsWatch!==null&&Date.now()-last>25000){
-        navigator.geolocation.getCurrentPosition(pos=>{if(gpsWatch!==null)void sendLocation(pos);},()=>{},
-          {enableHighAccuracy:true,maximumAge:5000,timeout:12000});
-      }
-    },30000);
-    gpsStarting=false;
-    const gpsButton=view.querySelector('.ride-location-start');if(gpsButton)gpsButton.textContent='Stop GPS';
-    return Promise.resolve();
-  }
-  const stopGps=()=>{clearInterval(gpsRefreshTimer);gpsRefreshTimer=null;if(gpsWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;};
-  const stop=()=>{clearInterval(offerTimer);if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;etaRequest?.controller?.abort();for(const state of pickupDistances.values())state.controller?.abort();stopGps();liveMap?.stop();buzzer?.close();upiDialog?.remove();idleMap?.destroy();};
+  const stop=()=>{clearInterval(offerTimer);if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;etaRequest?.controller?.abort();for(const state of pickupDistances.values())state.controller?.abort();window.removeEventListener('moveroute:captain-position',showCaptainPosition);liveMap?.stop();buzzer?.close();upiDialog?.remove();idleMap?.destroy();};
   const resume=()=>{if(!document.hidden){if(etaRequest)etaRequest.startedAt=0;void poll();}};
-  if(role==='customer'){
+  if(role==='customer'||role==='picker'){
     document.addEventListener('visibilitychange',resume);
     window.addEventListener('online',resume);
     window.addEventListener('pagehide',()=>{
@@ -810,16 +773,12 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     if(b.matches('.ride-go-online')){
       // Arm sound synchronously from this user gesture where possible.
       rememberCaptainPref('buzzer',true);
-      rememberCaptainPref('gps',true);
       const armPromise=buzzer?.arm();
-      try{await api('/api/parcel-presence',{action:'online',online:true});await armPromise;notice.textContent=buzzer?.isArmed()?'':'Sound is unavailable. Open Location & sound.';await poll();}
+      try{await api('/api/parcel-presence',{action:'online',online:true});window.dispatchEvent(new CustomEvent('moveroute:captain-availability',{detail:{online:true}}));await armPromise;notice.textContent=buzzer?.isArmed()?'':'Sound is unavailable. Open Location & sound.';await poll();}
       catch(err){notice.textContent=err.message;}
       return;
     }
-    if(b.matches('.ride-location-start')){
-      if(gpsWatch!==null){stopGps();rememberCaptainPref('gps',false);b.textContent='Share GPS';notice.textContent='GPS paused.';return;}
-      rememberCaptainPref('gps',true);await startGpsSharing(true);
-    }
+
   });
   root.addEventListener('toggle',async e=>{
     const details=e.target.closest('.ride-detail');

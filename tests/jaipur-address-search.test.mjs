@@ -30,6 +30,7 @@ test('Jaipur address search biases predictions, expands named places and validat
     if(url instanceof URL){
       assert.equal(url.hostname,'maps.googleapis.com');
       assert.equal(url.searchParams.get('key'),'example-key');
+      if(!url.searchParams.has('place_id'))assert.equal(url.searchParams.get('latlng'),'26.88,75.78');
       const outside=url.searchParams.get('place_id')==='outside';
       return Response.json({status:'OK',results:[{formatted_address:'Shanti Nagar, Jaipur',geometry:{location:{lat:outside?28:26.88,lng:75.78}}}]});
     }
@@ -72,11 +73,15 @@ test('Jaipur address search biases predictions, expands named places and validat
   });
   assert.equal((await GET(request('',true,{placeId:'outside'}))).status,422);
   assert.equal((await GET(request('',true,{placeId:'invalid id'}))).status,400);
+  const gps = (lat, lng, signedIn = true) => request('', signedIn, {mode:'reverse',lat,lng});
+  assert.deepEqual(await (await GET(gps(26.88,75.78))).json(), {label:'Shanti Nagar, Jaipur'});
+  assert.equal((await GET(gps(28.7,77.1))).status,422);
+  assert.equal((await GET(gps(26.88,75.78,false))).status,401);
   assert.equal((await GET(request('Jaipur', false))).status, 401);
   assert.deepEqual(await (await GET(request('RJ'))).json(), {places: []});
   hits = 101;
   assert.equal((await GET(request('Jaipur'))).status, 429);
   delete process.env.GOOGLE_PLACES_API_KEY;
   assert.equal((await GET(request('Jaipur'))).status, 503);
-  assert.equal(google.mock.callCount(), 4);
+  assert.equal(google.mock.callCount(), 5);
 });

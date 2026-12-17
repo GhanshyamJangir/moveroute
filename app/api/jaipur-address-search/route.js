@@ -90,10 +90,13 @@ export async function GET(request) {
   const query = (params.get('q') || '').trim().slice(0, 120);
   const placeId = params.get('placeId');
   const full = params.get('mode') === 'more';
+  const reverse = params.get('mode') === 'reverse';
+  const gps = {lat:params.get('lat'),lng:params.get('lng')};
+  if (reverse && !inJaipur(gps.lat,gps.lng)) return result({error:'Choose a pickup location within Jaipur.'},422);
   if (placeId !== null && !/^[A-Za-z0-9_-]{1,512}$/.test(placeId)) {
     return result({error: 'Invalid location.'}, 400);
   }
-  if (!placeId && query.length < 3) return result({places: []});
+  if (!reverse && !placeId && query.length < 3) return result({places: []});
 
   try {
     const db = getDb();
@@ -103,11 +106,17 @@ export async function GET(request) {
     const key = process.env.GOOGLE_PLACES_API_KEY?.trim();
     if (!key) return result({error: 'Google address search is not configured.'}, 503);
 
-    const [scope, limit] = placeId ? ['resolve', 25] : full ? ['more', 12] : ['autocomplete', 100];
+    const [scope, limit] = reverse ? ['reverse', 20] : placeId ? ['resolve', 25] : full ? ['more', 12] : ['autocomplete', 100];
     if (!await withinLimit(db, request, 'google-jaipur-' + scope, limit, user.id)) {
       return result({error: 'Too many searches. Try again shortly.'}, 429);
     }
 
+    if (reverse) {
+      const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+      url.search = new URLSearchParams({latlng:Number(gps.lat)+','+Number(gps.lng),key,region:'in'});
+      const data = await googleJson(url, request, {}, 'reverse geocoding');
+      return result({label:data.status==='OK'?data.results?.[0]?.formatted_address?.slice(0,240)||null:null});
+    }
     if (placeId) return await resolvePlace(request, key, placeId);
     const places = await (full ? searchMore(request, key, query) : autocomplete(request, key, query));
     return result({places});

@@ -7,18 +7,6 @@ const statuses={requested:'Awaiting assignment',assigned:'Captain assigned',acce
 const vehicleLabels={bike:'Bike',auto:'Auto',tuktuk:'Tuk Tuk / Loader',mini_truck:'Mini truck',big_truck:'Big truck'};
 const clean=v=>escape(v??'');
 const geoLink=(lat,lng)=>`https://www.openstreetmap.org/?mlat=${encodeURIComponent(lat)}&mlon=${encodeURIComponent(lng)}#map=16/${encodeURIComponent(lat)}/${encodeURIComponent(lng)}`;
-let activeGps=null;
-let gpsParcelId=null;
-let captainGps=null;
-let heartbeatTimer=null;
-function stopHeartbeat(){if(heartbeatTimer!==null)clearInterval(heartbeatTimer);heartbeatTimer=null;}
-function startHeartbeat(){
-  stopHeartbeat();
-  heartbeatTimer=setInterval(()=>{if(!document.hidden)api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});},30000);
-}
-function stopGps(){if(activeGps!==null&&navigator.geolocation){navigator.geolocation.clearWatch(activeGps);}activeGps=null;gpsParcelId=null;}
-function stopCaptainGps(){if(captainGps!==null&&navigator.geolocation)navigator.geolocation.clearWatch(captainGps);captainGps=null;}
-window.addEventListener('pagehide',()=>{stopGps();stopCaptainGps();stopHeartbeat();});
 const policy='Parcels must weigh 10 kg or less, be safe and legal, and fit securely inside the selected vehicle. Do not send cash, jewellery, precious metals, weapons, explosives, drugs, alcohol, hazardous/flammable items, medicines, animals, or other illegal or high-value prohibited items. Sender is responsible for accurate item disclosure and secure packing.';
 function vehicleOptions(selected='bike'){
   return Object.entries(vehicleLabels).map(([value,label])=>`<option value="${value}" ${value===selected?'selected':''}>${label}</option>`).join('');
@@ -99,7 +87,6 @@ function actions(p,role,data){
   if(role==='picker'&&p.status==='accepted')html+=`<form class="parcel-action-form" data-id="${id}" data-action="pickup"><label>Pickup OTP<input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label><button class="button primary">Confirm pickup</button></form>`;
   if(role==='picker'&&p.status==='picked_up')html+=`<form class="parcel-action-form" data-id="${id}" data-action="in_transit"><button class="button secondary">Start delivery</button></form>`;
   if(role==='picker'&&p.status==='in_transit')html+=`<form class="parcel-action-form" data-id="${id}" data-action="deliver"><label>Delivery OTP<input name="code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></label><button class="button primary">Confirm delivery</button></form>`;
-  if(role==='picker'&&['assigned','accepted','picked_up','in_transit'].includes(p.status))html+=`<button type="button" class="button secondary parcel-gps" data-id="${id}">Share location</button>`;
   if(['requested','assigned','accepted'].includes(p.status)&&role!=='picker')html+=`<form class="parcel-action-form" data-id="${id}" data-action="cancel"><label>Cancel reason<input name="reason" maxlength="300" required minlength="3"></label><button class="button secondary">Cancel parcel</button></form>`;
   if(role==='customer'&&p.status==='delivered')html+=`<form class="parcel-action-form" data-id="${id}" data-action="rate"><label>Rate captain<select name="rating"><option value="5">★★★★★ (5)</option><option value="4">★★★★ (4)</option><option value="3">★★★ (3)</option><option value="2">★★ (2)</option><option value="1">★ (1)</option></select></label><label>Comment<input name="comment" maxlength="400"></label><button class="button secondary">Save rating</button></form>`;
   if(role!=='picker')html+=`<form class="parcel-action-form" data-id="${id}" data-action="dispute"><label>Report a problem<input name="reason" minlength="8" maxlength="800" required></label><button class="button secondary">Open dispute</button></form>`;
@@ -169,7 +156,6 @@ function captainView(data){
   return `<section class="captain-parcel-status" aria-label="Parcel availability">
     <strong>${captain.captain_online?'Online':'Offline'}</strong>
     <button type="button" class="button secondary captain-presence-toggle" data-online="${!captain.captain_online}">${captain.captain_online?'Go offline':'Go online'}</button>
-    ${captain.captain_online?'<button type="button" class="button secondary captain-location-toggle">Share location</button>':''}
   </section>`;
 }
 function printParcelReceipt(p){
@@ -217,10 +203,6 @@ function mainPanel(role,root){
     if(background&&contents.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,button'))return;
     lastSnapshot=snapshot;
     data=incoming;
-    if(role==='picker'&&data.captain?.captain_online){
-      await api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});
-      startHeartbeat();
-    }else if(role==='picker'){stopHeartbeat();}
     const activeParcels=role==='admin'?data.parcels:data.parcels.filter(p=>!['delivered','cancelled'].includes(p.status));
     const orders=`${role==='picker'?'':`<h3>${role==='admin'?'Parcel orders':'Current parcels'} (${activeParcels.length})</h3>`}<div class="parcel-list">${activeParcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No active parcels</p>'}</div>`;
     const liveHosts=new Map([...contents.querySelectorAll('[data-live-captain]')].map(host=>[host.dataset.liveCaptain,host]));
@@ -288,50 +270,15 @@ function mainPanel(role,root){
         const online=presence.dataset.online==='true';
         if(online)await requireCaptainPhoto();
         await api('/api/parcel-presence',{action:'online',online});
-        if(!online){stopCaptainGps();stopGps();stopHeartbeat();}
+        window.dispatchEvent(new CustomEvent('moveroute:captain-availability',{detail:{online}}));
         await refresh();
         notice.textContent=online?'Online':'Offline';
       }catch(err){notice.textContent=err.message;presence.disabled=false;}
       return;
     }
-    const locationToggle=e.target.closest('.captain-location-toggle');
-    if(locationToggle){
-      if(captainGps!==null){stopCaptainGps();locationToggle.textContent='Share location';notice.textContent='Location sharing stopped.';return;}
-      if(!navigator.geolocation){notice.textContent='GPS permission is unavailable in this browser.';return;}
-      locationToggle.textContent='Stop location sharing';
-      let posting=false,lastSent=0;
-      captainGps=navigator.geolocation.watchPosition(async pos=>{
-        if(posting||Date.now()-lastSent<12000)return;
-        lastSent=Date.now();posting=true;
-        try{await api('/api/parcel-presence',{action:'location',lat:pos.coords.latitude,lng:pos.coords.longitude});notice.textContent='My location updated at '+new Date().toLocaleTimeString('en-IN');}
-        catch(err){notice.textContent=err.message;}finally{posting=false;}
-      },err=>{stopCaptainGps();notice.textContent=err.message;locationToggle.textContent='Share location';},{enableHighAccuracy:true,maximumAge:8000,timeout:15000});
-      notice.textContent='Location sharing started. Keep this app open.';
-      return;
-    }
-
     if(e.target.closest('.parcel-refresh')){try{await refresh();}catch(err){notice.textContent=err.message;}}
     if(e.target.closest('[data-parcel-read]')){try{await api('/api/parcel-read',{});await refresh();}catch(err){notice.textContent=err.message;}}
-    const gps=e.target.closest('button.parcel-gps');
-    if(gps){
-      if(!navigator.geolocation){notice.textContent='Location is unavailable. Allow location permission.';return;}
-      if(activeGps!==null){stopGps();gps.textContent='Share location';notice.textContent='Location sharing stopped.';return;}
-      gps.disabled=true;
-      gpsParcelId=gps.dataset.id;
-      let lastSent=0, posting=false;
-      activeGps=navigator.geolocation.watchPosition(async position=>{
-        if(posting||Date.now()-lastSent<12000)return;
-        lastSent=Date.now();posting=true;
-        try{
-          await api('/api/parcel-action',{id:gpsParcelId,action:'location',lat:position.coords.latitude,lng:position.coords.longitude});
-          notice.textContent='Live GPS on. Last location shared at '+new Date().toLocaleTimeString('en-IN');
-        }catch(err){notice.textContent=err.message;}
-        finally{posting=false;gps.disabled=false;}
-      },err=>{notice.textContent=err.message;stopGps();gps.disabled=false;gps.textContent='Share location';},{enableHighAccuracy:true,timeout:15000,maximumAge:8000});
-      gps.disabled=false;
-      gps.textContent='Stop sharing';
-      notice.textContent='Location sharing on while this page remains open.';
-    }
+
   });
   panel.addEventListener('toggle',async e=>{
     const details=e.target.closest('.parcel-details');
@@ -369,7 +316,7 @@ function mainPanel(role,root){
     pollId=setInterval(()=>{void refresh({background:true}).catch(()=>{});
       if(!document.hidden&&!root.hidden)void api('/api/parcel-dispatch',{}).catch(()=>{});
     },15000);
-    window.addEventListener('pagehide',()=>{clearInterval(pollId);stopHeartbeat();stopGps();stopCaptainGps();},{once:true});
+    window.addEventListener('pagehide',()=>{clearInterval(pollId);},{once:true});
   }
   return {refresh};
 }

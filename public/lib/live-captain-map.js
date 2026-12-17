@@ -87,6 +87,7 @@ async function googleMap(canvas,key,center){
 async function gpsMap(canvas,center){
   const L=await loadLeaflet();
   const map=L.map(canvas,{scrollWheelZoom:false,zoomControl:false}).setView(center,16);
+  map.attributionControl.setPrefix(false);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
     attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',maxZoom:19
   }).addTo(map);
@@ -112,7 +113,7 @@ async function gpsMap(canvas,center){
 }
 
 export function liveCaptainMap(id,captain=false){
-  return `<section class="live-captain-map" data-live-captain="${id}" aria-label="${captain?'Ride navigation map':'Live Captain location'}"><div data-live-map-canvas hidden></div><div class="live-trip-legend" data-live-map-legend hidden><span><b>P</b> Pickup</span><span><b>D</b> Drop-off</span></div><p data-live-map-status role="status">${captain?'Loading your route…':'Waiting for Captain’s GPS…'}</p></section>`;
+  return `<section class="live-captain-map" data-live-captain="${id}" aria-label="${captain?'Ride navigation map':'Live Captain location'}"><div data-live-map-canvas hidden></div><div class="live-trip-legend" data-live-map-legend hidden><span><b>P</b> Pickup</span><span><b>D</b> Drop-off</span></div><p data-live-map-status role="status">${captain?'Loading your route…':'Connecting to Captain’s live location…'}</p></section>`;
 }
 
 const changed=(a,b)=>a?.lat!==b?.lat||a?.lng!==b?.lng;
@@ -172,13 +173,60 @@ function updateRoute(host,state,trip,point){
 
 function paintStatus(host,state,point){
   const status=host.querySelector('[data-live-map-status]');
-  const location=host.closest('.captain-app')?(point?'Your location':'Waiting for your location…'):point?'Captain location':'Waiting for Captain’s GPS…';
-  status.textContent=location+(point&&(!state.path&&(state.route?.failed||state.roadUnavailable))?' · Road route unavailable':'');
+  const location=host.closest('.captain-app')?(point?'Your location':'Waiting for your location…'):point?'Captain location':'Connecting to Captain’s live location…';
+  status.textContent=location+(!point&&state.path&&state.fallbackLeg==='planned'?' · Planned trip route':
+    point&&(!state.path&&(state.route?.failed||state.roadUnavailable))?' · Road route unavailable':'');
 }
 
 export function mountLiveCaptainMaps(root){
   const mounted=new Map();
   const key=document.querySelector('meta[name="moveroute-maps-js-key"]')?.content;
+  function refreshRoad(host,state,trip,planned){
+    const roadKey=planned?'planned':trip.leg;
+    if(state.roadRequest||Date.now()-(state.roadRequestedAt||0)<8000)return;
+    const controller=new AbortController();
+    state.roadRequest=controller;
+    state.roadRequestedAt=Date.now();
+    const query=new URLSearchParams({id:host.dataset.liveCaptain,map:'1',road:'1'});
+    const timeout=setTimeout(()=>controller.abort(),7200);
+    fetch('/api/live-trip-position?'+query,{cache:'no-store',signal:controller.signal})
+      .then(response=>response.ok?response.json():null)
+      .then(async data=>{
+        if(controller.signal.aborted||state.disposed||!host.isConnected||state.map?.route||state.fallbackLeg!==roadKey)return;
+        if(!data?.trip||data.trip.leg!==trip.leg)return;
+        const road=data.road;
+        state.roadUnavailable=!road?.path?.length;
+        if(road?.path?.length&&road.planned===planned){
+          if(!state.map){
+            const canvas=host.querySelector('[data-live-map-canvas]');
+            canvas.hidden=false;
+            const map=await gpsMap(canvas,road.path[0]);
+            if(controller.signal.aborted||state.disposed||state.fallbackLeg!==roadKey){map.destroy();return;}
+            state.map=map;
+            map.move('captain',state.point);
+          }
+          const key=JSON.stringify(road.path);
+          if(state.fallbackPathKey!==key){
+            const firstRoute=!state.path;
+            state.fallbackPathKey=key;
+            state.path=road.path;
+            state.progress=0;
+            state.map.stop(road.target,trip.leg==='pickup'?'Pickup':'Drop-off');
+            if(firstRoute)state.map.fit([state.point,road.target].filter(Boolean));
+          }
+          paintRoad(state,state.point);
+        }
+        paintStatus(host,state,state.point);
+      }).catch(()=>{
+        if(controller.signal.aborted||state.disposed||!host.isConnected||state.fallbackLeg!==roadKey)return;
+        state.roadUnavailable=true;
+        paintStatus(host,state,state.point);
+      }).finally(()=>{
+        clearTimeout(timeout);
+        if(state.roadRequest===controller)state.roadRequest=null;
+      });
+  }
+
   async function update(host,state){
     if(state.busy||Date.now()-state.lastUpdate<8000||!host.isConnected||host.getClientRects().length===0||document.hidden)return;
     state.busy=true;
@@ -187,10 +235,9 @@ export function mountLiveCaptainMaps(root){
     const status=host.querySelector('[data-live-map-status]');
     try{
       const query=new URLSearchParams({id:host.dataset.liveCaptain,map:'1'});
-      if(state.map&&!state.map.route)query.set('road','1');
       const response=await fetch('/api/live-trip-position?'+query,{cache:'no-store',signal:AbortSignal.timeout(6500)});
       if(!response.ok)throw Error('Location unavailable');
-      const {point,trip,road}=await response.json();
+      const {point,trip}=await response.json();
       if(!host.isConnected||state.disposed)return;
       if(!trip){
         dispose(state);
@@ -200,19 +247,20 @@ export function mountLiveCaptainMaps(root){
         status.textContent='Live tracking is unavailable for this trip.';
         return;
       }
-      if(googleDenied&&state.map?.route){
+      if((googleDenied||state.route?.failed)&&point&&state.map?.route&&!state.path){
         clearRoad(state);
         state.map.destroy();
         cancelAnimationFrame(state.animation);
         state.map=null;
         state.position=null;
         state.route=null;
+        state.useRoadFallback=true;
         host.querySelector('[data-live-map-legend]').hidden=true;
       }
       const center=point||trip.pickup||trip.drop;
-      if(!state.map&&center&&((key&&!googleDenied)||point)){
+      if(!state.map&&!state.roadRequest&&center&&((key&&!googleDenied)||point)){
         canvas.hidden=false;
-        if(key&&!googleDenied)state.map=await googleMap(canvas,key,center).catch(()=>null);
+        if(key&&!googleDenied&&!state.useRoadFallback)state.map=await googleMap(canvas,key,center).catch(()=>null);
         if(!state.map&&point)state.map=await gpsMap(canvas,point);
         if(state.disposed||!host.isConnected){state.map?.destroy();return;}
         canvas.hidden=!state.map;
@@ -220,39 +268,32 @@ export function mountLiveCaptainMaps(root){
       }
       canvas.hidden=!state.map;
       state.point=point;
-      if(state.map){
-        moveCaptain(state,point);
-        if(state.map.route){
-          const fitKey=[trip.leg,trip.pickup?.lat,trip.pickup?.lng,trip.drop?.lat,trip.drop?.lng].join(':');
-          state.map.move('pickup',trip.pickup);
-          state.map.move('drop',trip.drop);
-          if(state.fitKey!==fitKey&&center){
-            state.fitKey=fitKey;
-            state.map.fit([point,trip.pickup,trip.drop].filter(Boolean));
-          }else if(point)state.map.follow(point);
-          updateRoute(host,state,trip,point);
-        }else{
-          if(state.fallbackLeg!==trip.leg){
-            clearRoad(state);
-            state.fallbackLeg=trip.leg;
-            state.fallbackPathKey=null;
-          }
-          if(road?.path?.length){
-            const key=JSON.stringify(road.path);
-            if(state.fallbackPathKey!==key){
-              const firstRoute=!state.path;
-              state.fallbackPathKey=key;
-              state.path=road.path;
-              state.progress=0;
-              state.map.stop(road.target,trip.leg==='pickup'?'Pickup':'Drop-off');
-              if(firstRoute)state.map.fit([point,road.target].filter(Boolean));
-            }
-          }
-          if(point&&state.path)state.map.follow(point);
-          state.roadUnavailable=road===null;
+      if(state.map)moveCaptain(state,point);
+      if(state.map?.route){
+        const fitKey=[trip.leg,trip.pickup?.lat,trip.pickup?.lng,trip.drop?.lat,trip.drop?.lng].join(':');
+        state.map.move('pickup',trip.pickup);
+        state.map.move('drop',trip.drop);
+        if(state.fitKey!==fitKey&&center){
+          state.fitKey=fitKey;
+          state.map.fit([point,trip.pickup,trip.drop].filter(Boolean));
+        }else if(point)state.map.follow(point);
+        updateRoute(host,state,trip,point);
+      }else{
+        const planned=!point;
+        const roadKey=planned?'planned':trip.leg;
+        if(state.fallbackLeg!==roadKey){
+          if(state.map)clearRoad(state);
+          state.fallbackLeg=roadKey;
+          state.fallbackPathKey=null;
+          state.roadUnavailable=false;
+          state.roadRequestedAt=0;
+          state.roadRequest?.abort();
+          state.roadRequest=null;
         }
-        paintRoad(state,point);
+        refreshRoad(host,state,trip,planned);
+        if(point&&state.path)state.map.follow(point);
       }
+      if(state.map)paintRoad(state,point);
       paintStatus(host,state,point);
     }catch{
       if(state.disposed||!host.isConnected)return;
@@ -263,6 +304,7 @@ export function mountLiveCaptainMaps(root){
   }
   function dispose(state){
     state.disposed=true;
+    state.roadRequest?.abort();
     state.route=null;
     cancelAnimationFrame(state.animation);
     state.map?.destroy();

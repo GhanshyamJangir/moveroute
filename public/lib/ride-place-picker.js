@@ -1,3 +1,4 @@
+import {inJaipur} from '/lib/jaipur-zone.js';
 const searchIcon='<span class="ride-search-glyph" aria-hidden="true"></span>';
 const pinIcon='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8c0 5.2 8 12 8 12s8-6.8 8-12a8 8 0 0 0-8-8Zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z"/></svg>';
 
@@ -5,6 +6,7 @@ export function placeField(name,label,placeholder){
   return `<div class="ride-place ride-place-${name}"><input type="hidden" name="${name}"><button type="button" class="ride-place-trigger" data-place-trigger="${name}" aria-haspopup="dialog">${pinIcon}<span><small>${label}</small><strong data-place-value data-placeholder="${placeholder}">${placeholder}</strong></span>${searchIcon}</button></div>`;
 }
 
+let deniedAutomaticPickup=false;
 export function mountRidePlaces(form){
   const dialog=document.createElement('dialog');
   dialog.className='jaipur-address-search'+(form.id==='ride-book-form'?' ride-approved-search':'');
@@ -124,6 +126,23 @@ export function mountRidePlaces(form){
     search.focus();
     search.setSelectionRange(search.value.length,search.value.length);
     runSearch();
+  }
+
+  const pickup=form.elements.pickup;
+  if(navigator.geolocation&&!deniedAutomaticPickup&&!pickup.value){
+    navigator.geolocation.getCurrentPosition(async ({coords:{latitude:lat,longitude:lng}})=>{
+      if(!form.isConnected||pickup.value||!inJaipur(lat,lng))return;
+      let label='Current location · '+lat.toFixed(5)+', '+lng.toFixed(5);
+      try{
+        const {label:address}=await lookup({mode:'reverse',lat,lng},AbortSignal.timeout(4500));
+        if(address)label=address;
+      }catch{/* Keep the original GPS pin available if reverse geocoding has no result. */}
+      if(!form.isConnected||pickup.value||(dialog.open&&field==='pickup'))return;
+      pickup.value=label;
+      form.elements.pickupLat.value=lat;
+      form.elements.pickupLng.value=lng;
+      pickup.dispatchEvent(new Event('change',{bubbles:true}));
+    },error=>{if(error.code===1)deniedAutomaticPickup=true;},{enableHighAccuracy:true,timeout:10000,maximumAge:15000});
   }
 
   for(const name of ['pickup','drop']){

@@ -1,3 +1,4 @@
+import {mountCaptainLocation} from '/lib/captain-location.js';
 import {canHandleMoves} from '/lib/move-eligibility.js';
 import {mountAdminAccounts,mountCaptainProfile} from '/lib/captain-operations.js';
 import {mountAppExperience} from '/lib/app-experience.js';
@@ -141,6 +142,17 @@ export function renderStaff(role) {
   const photoButton=photoRenewal?.querySelector('button');
   let captainActive=false,photoTimer,photoCheck=0;
   let captainOnline=false;
+  const locationStatus=admin?null:document.createElement('p');
+  if(locationStatus){
+    locationStatus.className='captain-location-status';
+    locationStatus.hidden=true;
+    locationStatus.setAttribute('role','status');
+    onlineToggle.closest('.panel-title').after(locationStatus);
+  }
+  const captainLocation=locationStatus?mountCaptainLocation(locationStatus):null;
+  window.addEventListener('moveroute:captain-availability',event=>{
+    if(!admin&&captainActive)paintOnline(event.detail.online);
+  });
   function checkPhoto(){
     clearTimeout(photoTimer);
     if(!captainActive)return;
@@ -174,6 +186,7 @@ export function renderStaff(role) {
   if(!admin){presenceTimer=setInterval(()=>{if(captainOnline&&!document.hidden){api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});}},30000);window.addEventListener('pagehide',()=>clearInterval(presenceTimer),{once:true});}
   function paintOnline(value){
     captainOnline=Boolean(value);
+    captainLocation?.setOnline(captainOnline);
     if(!onlineToggle)return;
     onlineToggle.setAttribute('aria-checked',String(captainOnline));
     onlineToggle.querySelector('.captain-online-label').textContent=captainOnline?'Online':'Offline';
@@ -272,6 +285,7 @@ export function renderStaff(role) {
     rows();
   }
   function login() {
+    paintOnline(false);
     captainActive=false;
     clearTimeout(photoTimer);
     if(photoRenewal)photoRenewal.hidden=true;
