@@ -40,7 +40,7 @@ test('Admin cleanup requires confirmation and rejects active trips',async()=>{
   const calls=[];
   const db={connect:async()=>({query:async(sql)=>{
     calls.push(sql);
-    return {rows:sql.includes('SELECT status FROM rides')?[{status:'in_progress'}]:[]};
+    return {rows:sql.startsWith('SELECT status,payment_status,archived_at FROM rides')?[{status:'in_progress'}]:[]};
   },release(){}})};
   const admin={role:'admin',status:'active'};
   const id='RD-1234567890ABCD12';
@@ -93,4 +93,18 @@ test('Captain navigation map exposes only the signed-in Captain’s assigned act
   const other=await (await liveTripPosition(db,{...captain,id:'different-captain'},req)).json();
   assert.deepEqual(other,{point:null,trip:null});
   assert.equal((await liveTripPosition(db,{...captain,status:'suspended'},req)).status,403);
+});
+
+test('A settled ride is archived without deleting its payment or ride records',async()=>{
+  const id='RD-0123456789ABCDEF',calls=[];
+  const db={connect:async()=>({query:async(sql,args)=>{
+    calls.push([sql,args]);
+    if(sql.startsWith('SELECT status'))return {rows:[{status:'completed',payment_status:'collected'}]};
+    if(sql.includes('AS settled'))return {rows:[{pending:false,settled:true}]};
+    return {rows:[]};
+  },release(){}})};
+  const response=await adminManage(db,{role:'admin',status:'active'},{action:'delete-ride',id,confirmId:id});
+  assert.deepEqual(await response.json(),{ok:true,archived:true});
+  assert.ok(calls.some(([sql])=>sql.startsWith('UPDATE rides SET archived_at')));
+  assert.ok(calls.every(([sql])=>!/^DELETE FROM (rides|captain_ledger|razorpay_orders)/.test(sql)));
 });

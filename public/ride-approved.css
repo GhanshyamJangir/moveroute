@@ -203,3 +203,14 @@
 .ride-payment-choice{border:1px solid var(--ride-border);border-radius:10px;padding:0 12px}
 .ride-payment-choice summary{min-height:44px;align-content:center;font-weight:700;cursor:pointer}
 .ride-payment-choice p{margin:0 0 10px;color:#465465;font-size:.9rem}
+
+.ride-book-payment{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ride-book-payment label{padding:5px;overflow-wrap:anywhere;text-align:center;font-size:.8rem}
+.ride-book-payment label:has(:disabled){color:#596776;background:#f1f3f3}
+.captain-app #captain-nav button[hidden]{display:none}
+.captain-app #captain-nav:has([data-captain-tab="moving"][hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}
+.captain-parcel-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:9px 12px;background:#e6f0eb;border-radius:12px}
+.captain-parcel-status strong{margin-inline-end:auto}
+.captain-parcel-card{border-radius:16px;padding:12px}
+.captain-parcel-card .section-title>strong{color:#006645;font-size:1.35rem}
+.captain-parcel-card .parcel-meta{margin:0}

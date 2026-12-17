@@ -1,3 +1,4 @@
+import {remainingRoad} from '/lib/route-progress.js';
 import {loadLeaflet} from '/lib/captain-idle-map.js';
 
 const colors={pickup:'#006645',drop:'#b25314',captain:'#142b43'};
@@ -39,7 +40,7 @@ async function googleMap(canvas,key,center){
   const maps=await loadGoogleMaps(key);
   const {Map,OverlayView,Polyline}=await maps.importLibrary('maps');
   const map=new Map(canvas,{center,zoom:15,disableDefaultUI:true,zoomControl:false,gestureHandling:'cooperative'});
-  const line=new Polyline({map,strokeColor:'#007a59',strokeOpacity:.95,strokeWeight:5});
+  const line=new Polyline({map,strokeColor:'#2563eb',strokeOpacity:.95,strokeWeight:5});
   class Pin extends OverlayView{
     constructor(kind){
       super();
@@ -77,7 +78,7 @@ async function googleMap(canvas,key,center){
     async route(origin,destination){
       const {Route}=await maps.importLibrary('routes');
       const {routes}=await Route.computeRoutes({origin,destination,travelMode:'DRIVING',fields:['path']});
-      return routes?.[0]?.path;
+      return routes?.[0]?.path?.map(point=>({lat:typeof point.lat==='function'?point.lat():point.lat,lng:typeof point.lng==='function'?point.lng():point.lng}));
     },
     destroy(){line.setMap(null);for(const pin of Object.values(pins))pin.setMap(null);maps.event.clearInstanceListeners(map);canvas.replaceChildren();}
   };
@@ -89,7 +90,8 @@ async function gpsMap(canvas,center){
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
     attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',maxZoom:19
   }).addTo(map);
-  let marker;
+  let marker,stop;
+  const line=L.polyline([],{color:'#2563eb',weight:5,opacity:.95}).addTo(map);
   const icon=L.divIcon({className:'live-captain-map-pin',html:'<span aria-hidden="true">🏍</span>',iconSize:[40,40],iconAnchor:[20,20]});
   return {
     move(kind,point){
@@ -98,7 +100,13 @@ async function gpsMap(canvas,center){
       else if(marker)marker.setLatLng(point);
       else marker=L.marker(point,{icon,title:'Captain location',alt:'Captain location'}).addTo(map);
     },
+    fit(points){if(points.length>1)map.fitBounds(points,{padding:[32,32],maxZoom:17});},
     follow(point){if(!map.getBounds().pad(-.18).contains(point))map.panTo(point);},
+    draw(path){line.setLatLngs(path||[]);},
+    stop(point,label){
+      stop?.remove();
+      stop=point?L.circleMarker(point,{radius:6,color:'#fff',weight:2,fillColor:'#2563eb',fillOpacity:1}).addTo(map).bindTooltip(label):null;
+    },
     destroy(){map.remove();}
   };
 }
@@ -126,21 +134,35 @@ function moveCaptain(state,point){
   state.animation=requestAnimationFrame(animate);
 }
 
+function paintRoad(state,point){
+  if(!state.path||(!point&&state.progress))return;
+  const remaining=remainingRoad(state.path,point,state.progress);
+  state.progress=remaining.progress;
+  state.map.draw(remaining.path);
+}
+
+function clearRoad(state){
+  state.path=null;
+  state.progress=0;
+  state.map.draw(null);
+  state.map.stop?.(null);
+}
+
 function updateRoute(host,state,trip,point){
-  if(!state.map.route)return;
+  if(!state.map.route||(!point&&state.path&&state.route?.leg===trip.leg))return;
   const origin=point||trip.pickup;
   const target=point?trip[trip.leg]:trip.drop;
   const leg=point?trip.leg:'planned';
   const old=state.route;
   const newLeg=old?.leg!==leg||changed(old?.target,target);
-  if(newLeg)state.map.draw(null);
-  if(!origin||!target||!changed(origin,target)){state.route=null;state.map.draw(null);return;}
+  if(newLeg)clearRoad(state);
+  if(!origin||!target||!changed(origin,target)){state.route=null;clearRoad(state);return;}
   if(!newLeg&&(old.pending||Date.now()-old.time<30000||(!old.failed&&!changed(old.origin,origin))))return;
   const request={leg,origin,target,time:Date.now(),pending:true};
   state.route=request;
   state.map.route(origin,target).then(path=>{
     if(state.route!==request||!host.isConnected)return;
-    if(path?.length)state.map.draw(path);
+    if(path?.length){state.path=path;state.progress=0;paintRoad(state,state.point);}
     request.failed=!path?.length;
   }).catch(()=>{request.failed=true;}).finally(()=>{
     request.pending=false;
@@ -151,7 +173,7 @@ function updateRoute(host,state,trip,point){
 function paintStatus(host,state,point){
   const status=host.querySelector('[data-live-map-status]');
   const location=host.closest('.captain-app')?(point?'Your location':'Waiting for your location…'):point?'Captain location':'Waiting for Captain’s GPS…';
-  status.textContent=location+(state.route?.failed||point&&!state.map?.route?' · Road route unavailable':'');
+  status.textContent=location+(point&&(!state.path&&(state.route?.failed||state.roadUnavailable))?' · Road route unavailable':'');
 }
 
 export function mountLiveCaptainMaps(root){
@@ -165,9 +187,10 @@ export function mountLiveCaptainMaps(root){
     const status=host.querySelector('[data-live-map-status]');
     try{
       const query=new URLSearchParams({id:host.dataset.liveCaptain,map:'1'});
+      if(state.map&&!state.map.route)query.set('road','1');
       const response=await fetch('/api/live-trip-position?'+query,{cache:'no-store',signal:AbortSignal.timeout(6500)});
       if(!response.ok)throw Error('Location unavailable');
-      const {point,trip}=await response.json();
+      const {point,trip,road}=await response.json();
       if(!host.isConnected||state.disposed)return;
       if(!trip){
         dispose(state);
@@ -178,6 +201,7 @@ export function mountLiveCaptainMaps(root){
         return;
       }
       if(googleDenied&&state.map?.route){
+        clearRoad(state);
         state.map.destroy();
         cancelAnimationFrame(state.animation);
         state.map=null;
@@ -197,23 +221,43 @@ export function mountLiveCaptainMaps(root){
       canvas.hidden=!state.map;
       state.point=point;
       if(state.map){
-        const fitKey=[trip.leg,trip.pickup?.lat,trip.pickup?.lng,trip.drop?.lat,trip.drop?.lng].join(':');
-        state.map.move('pickup',trip.pickup);
-        state.map.move('drop',trip.drop);
         moveCaptain(state,point);
-        if(state.map.fit&&state.fitKey!==fitKey&&center){
-          state.fitKey=fitKey;
-          state.map.fit([point,trip.pickup,trip.drop].filter(Boolean));
-        }else if(point)state.map.follow(point);
-        updateRoute(host,state,trip,point);
+        if(state.map.route){
+          const fitKey=[trip.leg,trip.pickup?.lat,trip.pickup?.lng,trip.drop?.lat,trip.drop?.lng].join(':');
+          state.map.move('pickup',trip.pickup);
+          state.map.move('drop',trip.drop);
+          if(state.fitKey!==fitKey&&center){
+            state.fitKey=fitKey;
+            state.map.fit([point,trip.pickup,trip.drop].filter(Boolean));
+          }else if(point)state.map.follow(point);
+          updateRoute(host,state,trip,point);
+        }else{
+          if(state.fallbackLeg!==trip.leg){
+            clearRoad(state);
+            state.fallbackLeg=trip.leg;
+            state.fallbackPathKey=null;
+          }
+          if(road?.path?.length){
+            const key=JSON.stringify(road.path);
+            if(state.fallbackPathKey!==key){
+              const firstRoute=!state.path;
+              state.fallbackPathKey=key;
+              state.path=road.path;
+              state.progress=0;
+              state.map.stop(road.target,trip.leg==='pickup'?'Pickup':'Drop-off');
+              if(firstRoute)state.map.fit([point,road.target].filter(Boolean));
+            }
+          }
+          if(point&&state.path)state.map.follow(point);
+          state.roadUnavailable=road===null;
+        }
+        paintRoad(state,point);
       }
       paintStatus(host,state,point);
     }catch{
       if(state.disposed||!host.isConnected)return;
       status.textContent='Live location temporarily unavailable.';
       state.point=null;
-      state.route=null;
-      state.map?.draw?.(null);
       if(state.map)moveCaptain(state,null);
     }finally{state.busy=false;}
   }

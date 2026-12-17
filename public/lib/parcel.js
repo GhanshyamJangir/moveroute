@@ -95,17 +95,24 @@ function actions(p,role,data){
   const id=clean(p.id);
   let html='';
   if(role==='admin'&&['requested','assigned','accepted'].includes(p.status))html+=`<form class="parcel-action-form" data-id="${id}" data-action="assign"><label>Assign approved captain (${clean(vehicleLabels[p.vehicle_type]||p.vehicle_type)})<select name="captainId" required><option value="">Choose captain</option>${captainOptions(p,data)}</select></label><button class="button secondary">Assign / Reassign</button></form>`;
-  if(role==='picker'&&p.status==='assigned')html+=`<form class="parcel-action-form" data-id="${id}" data-action="accept"><button class="button primary">Accept delivery</button></form><form class="parcel-action-form" data-id="${id}" data-action="decline"><button class="button secondary">Decline</button></form>`;
-  if(role==='picker'&&p.status==='accepted')html+=`<form class="parcel-action-form" data-id="${id}" data-action="pickup"><label>Enter pickup code<input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label><button class="button primary">Confirm pickup</button></form>`;
+  if(role==='picker'&&p.status==='assigned')html+=`<form class="parcel-action-form" data-id="${id}" data-action="accept"><button class="button primary">Accept</button></form><form class="parcel-action-form" data-id="${id}" data-action="decline"><button class="button secondary">Decline</button></form>`;
+  if(role==='picker'&&p.status==='accepted')html+=`<form class="parcel-action-form" data-id="${id}" data-action="pickup"><label>Pickup OTP<input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label><button class="button primary">Confirm pickup</button></form>`;
   if(role==='picker'&&p.status==='picked_up')html+=`<form class="parcel-action-form" data-id="${id}" data-action="in_transit"><button class="button secondary">Start delivery</button></form>`;
-  if(role==='picker'&&['picked_up','in_transit'].includes(p.status))html+=`<form class="parcel-action-form" data-id="${id}" data-action="deliver"><label>Enter delivery code<input name="code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></label><button class="button primary">Confirm delivery</button></form>`;
-  if(role==='picker'&&['assigned','accepted','picked_up','in_transit'].includes(p.status))html+=`<button type="button" class="button secondary parcel-gps" data-id="${id}">Start live GPS (while app open)</button>`;
+  if(role==='picker'&&p.status==='in_transit')html+=`<form class="parcel-action-form" data-id="${id}" data-action="deliver"><label>Delivery OTP<input name="code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></label><button class="button primary">Confirm delivery</button></form>`;
+  if(role==='picker'&&['assigned','accepted','picked_up','in_transit'].includes(p.status))html+=`<button type="button" class="button secondary parcel-gps" data-id="${id}">Share location</button>`;
   if(['requested','assigned','accepted'].includes(p.status)&&role!=='picker')html+=`<form class="parcel-action-form" data-id="${id}" data-action="cancel"><label>Cancel reason<input name="reason" maxlength="300" required minlength="3"></label><button class="button secondary">Cancel parcel</button></form>`;
   if(role==='customer'&&p.status==='delivered')html+=`<form class="parcel-action-form" data-id="${id}" data-action="rate"><label>Rate captain<select name="rating"><option value="5">★★★★★ (5)</option><option value="4">★★★★ (4)</option><option value="3">★★★ (3)</option><option value="2">★★ (2)</option><option value="1">★ (1)</option></select></label><label>Comment<input name="comment" maxlength="400"></label><button class="button secondary">Save rating</button></form>`;
-  if(role==='customer'||role==='picker'||role==='admin')html+=`<form class="parcel-action-form" data-id="${id}" data-action="dispute"><label>Report a problem<input name="reason" minlength="8" maxlength="800" required></label><button class="button secondary">Open dispute</button></form>`;
+  if(role!=='picker')html+=`<form class="parcel-action-form" data-id="${id}" data-action="dispute"><label>Report a problem<input name="reason" minlength="8" maxlength="800" required></label><button class="button secondary">Open dispute</button></form>`;
   return html;
 }
 function parcelCard(p,role,data){
+  if(role==='picker')return `<article class="card parcel-card captain-parcel-card">
+    <div class="section-title"><h3>${clean(p.status==='assigned'?'New parcel':statuses[p.status]||p.status)}</h3><strong>${rupee(p.fare)}</strong></div>
+    <ol class="ride-offer-places"><li><small>Pickup</small><strong>${clean(p.pickup_address)}</strong></li><li><small>Drop</small><strong>${clean(p.drop_address)}</strong></li></ol>
+    <p class="parcel-meta">${clean(p.weight_kg)} kg</p>
+    ${actions(p,role,data)}
+    <details><summary>Help</summary><form class="parcel-action-form" data-id="${clean(p.id)}" data-action="dispute"><label>Issue<input name="reason" minlength="8" maxlength="800" required></label><button class="button secondary">Send</button></form></details>
+  </article>`;
   const gps=p.captain_lat!=null&&p.captain_lng!=null;
   return `<article class="card parcel-card"><div class="section-title"><h3>${clean(p.id)}</h3><span class="badge">${clean(statuses[p.status]||p.status)}</span></div>
     ${role==='picker'? `<ol class="ride-offer-places"><li><small>Pickup</small><strong>${clean(p.pickup_address)}</strong></li><li><small>Delivery</small><strong>${clean(p.drop_address)}</strong></li></ol>`:`<p>${route(p)}</p>`}<div class="parcel-meta"><span>Parcel: ${clean(p.weight_kg)} kg</span><span>${rupee(p.fare)}</span><span>${clean(p.description)}</span></div>
@@ -158,17 +165,11 @@ function adminView(data){
 </section>`;
 }
 function captainView(data){
-  const captain=data.captain||{},active=data.parcels.filter(p=>!['cancelled','delivered'].includes(p.status));
-  const delivered=data.parcels.filter(p=>p.status==='delivered');
-  const gross=delivered.reduce((total,p)=>total+Number(p.fare||0),0);
-  const commission=delivered.reduce((total,p)=>total+Number(p.commission||0),0);
-  return `<section class="card captain-availability"><h3>My availability</h3><p>Vehicle: ${clean(vehicleLabels[captain.vehicle_type]||captain.vehicle_type||'Not set')}</p>
-    <p>Status: <strong>${captain.captain_online?'Online (while panel stays active)':'Offline'}</strong></p>
-    <button type="button" class="button ${captain.captain_online?'secondary':'primary'} captain-presence-toggle" data-online="${captain.captain_online?'false':'true'}">Go ${captain.captain_online?'offline':'online'}</button>
-    ${captain.captain_online?'<button type="button" class="button secondary captain-location-toggle">Share my location (while app open)</button>':''}
-    <small>Online status is required for new parcel assignments. Background location is not available in this web version.</small>
-    <div class="parcel-admin-meta"><div class="card"><strong>${active.length}</strong><small>Active jobs</small></div><div class="card"><strong>${delivered.length}</strong><small>Completed</small></div><div class="card"><strong>${rupee(gross-commission)}</strong><small>Estimated net earnings (not paid)</small></div></div>
-    <small>Gross ${rupee(gross)} · Commission ${rupee(commission)}. Earnings records are estimates, not proof of payment.</small>
+  const captain=data.captain||{};
+  return `<section class="captain-parcel-status" aria-label="Parcel availability">
+    <strong>${captain.captain_online?'Online':'Offline'}</strong>
+    <button type="button" class="button secondary captain-presence-toggle" data-online="${!captain.captain_online}">${captain.captain_online?'Go offline':'Go online'}</button>
+    ${captain.captain_online?'<button type="button" class="button secondary captain-location-toggle">Share location</button>':''}
   </section>`;
 }
 function printParcelReceipt(p){
@@ -221,11 +222,11 @@ function mainPanel(role,root){
       startHeartbeat();
     }else if(role==='picker'){stopHeartbeat();}
     const activeParcels=role==='admin'?data.parcels:data.parcels.filter(p=>!['delivered','cancelled'].includes(p.status));
-    const orders=`<h3>${role==='admin'?'Parcel orders':'Current parcels'} (${activeParcels.length})</h3><div class="parcel-list">${activeParcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No active parcels</p>'}</div>`;
+    const orders=`${role==='picker'?'':`<h3>${role==='admin'?'Parcel orders':'Current parcels'} (${activeParcels.length})</h3>`}<div class="parcel-list">${activeParcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No active parcels</p>'}</div>`;
     const liveHosts=new Map([...contents.querySelectorAll('[data-live-captain]')].map(host=>[host.dataset.liveCaptain,host]));
     contents.innerHTML=role==='admin'
       ?adminView(data)+`<section class="parcel-tab-panel card" data-parcel-panel="orders">${renderNotes(data)}${orders}</section>`
-      :renderNotes(data)+(role==='customer'?renderBookingForm(data.settings):'')+(role==='picker'?captainView(data):'')+orders;
+      :(role==='customer'?renderNotes(data)+renderBookingForm(data.settings):captainView(data))+orders;
     for(const host of contents.querySelectorAll('[data-live-captain]')){
       const existing=liveHosts.get(host.dataset.liveCaptain);
       if(existing)host.replaceWith(existing);
@@ -289,13 +290,13 @@ function mainPanel(role,root){
         await api('/api/parcel-presence',{action:'online',online});
         if(!online){stopCaptainGps();stopGps();stopHeartbeat();}
         await refresh();
-        notice.textContent=online?'You are online and eligible for Admin assignments.':'You are offline. Existing assigned jobs remain visible.';
+        notice.textContent=online?'Online':'Offline';
       }catch(err){notice.textContent=err.message;presence.disabled=false;}
       return;
     }
     const locationToggle=e.target.closest('.captain-location-toggle');
     if(locationToggle){
-      if(captainGps!==null){stopCaptainGps();locationToggle.textContent='Share my location (while app open)';notice.textContent='Location sharing stopped.';return;}
+      if(captainGps!==null){stopCaptainGps();locationToggle.textContent='Share location';notice.textContent='Location sharing stopped.';return;}
       if(!navigator.geolocation){notice.textContent='GPS permission is unavailable in this browser.';return;}
       locationToggle.textContent='Stop location sharing';
       let posting=false,lastSent=0;
@@ -304,7 +305,7 @@ function mainPanel(role,root){
         lastSent=Date.now();posting=true;
         try{await api('/api/parcel-presence',{action:'location',lat:pos.coords.latitude,lng:pos.coords.longitude});notice.textContent='My location updated at '+new Date().toLocaleTimeString('en-IN');}
         catch(err){notice.textContent=err.message;}finally{posting=false;}
-      },err=>{stopCaptainGps();notice.textContent=err.message;locationToggle.textContent='Share my location (while app open)';},{enableHighAccuracy:true,maximumAge:8000,timeout:15000});
+      },err=>{stopCaptainGps();notice.textContent=err.message;locationToggle.textContent='Share location';},{enableHighAccuracy:true,maximumAge:8000,timeout:15000});
       notice.textContent='Location sharing started. Keep this app open.';
       return;
     }
@@ -314,7 +315,7 @@ function mainPanel(role,root){
     const gps=e.target.closest('button.parcel-gps');
     if(gps){
       if(!navigator.geolocation){notice.textContent='Location is unavailable. Allow location permission.';return;}
-      if(activeGps!==null){stopGps();gps.textContent='Start live GPS (while app open)';notice.textContent='Location sharing stopped.';return;}
+      if(activeGps!==null){stopGps();gps.textContent='Share location';notice.textContent='Location sharing stopped.';return;}
       gps.disabled=true;
       gpsParcelId=gps.dataset.id;
       let lastSent=0, posting=false;
@@ -326,9 +327,9 @@ function mainPanel(role,root){
           notice.textContent='Live GPS on. Last location shared at '+new Date().toLocaleTimeString('en-IN');
         }catch(err){notice.textContent=err.message;}
         finally{posting=false;gps.disabled=false;}
-      },err=>{notice.textContent=err.message;stopGps();gps.disabled=false;gps.textContent='Start live GPS (while app open)';},{enableHighAccuracy:true,timeout:15000,maximumAge:8000});
+      },err=>{notice.textContent=err.message;stopGps();gps.disabled=false;gps.textContent='Share location';},{enableHighAccuracy:true,timeout:15000,maximumAge:8000});
       gps.disabled=false;
-      gps.textContent='Stop live GPS';
+      gps.textContent='Stop sharing';
       notice.textContent='Location sharing on while this page remains open.';
     }
   });

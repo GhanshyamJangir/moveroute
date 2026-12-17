@@ -1,3 +1,4 @@
+import {canHandleMoves} from '/lib/move-eligibility.js';
 import {mountAdminAccounts,mountCaptainProfile} from '/lib/captain-operations.js';
 import {mountAppExperience} from '/lib/app-experience.js';
 import {mountCaptainUpiProfile} from '/lib/captain-upi.js';
@@ -31,7 +32,7 @@ function jobActions(job, admin, pickers) {
   let controls="";
   if(admin && i>=3 && i<6) {
     controls+='<form class="job-form" data-job="'+escape(job.id)+'" data-version="'+job.version+'" data-action="assign">'+
-      '<label>Assign picker<select name="picker" required><option value="">Choose picker</option>'+pickers.filter(p=>p.status==="active").map(p=>'<option value="'+escape(p.id)+'"'+(job.picker===p.id?' selected':'')+'>'+escape(p.name)+' ('+escape(p.vehicle_type||'vehicle pending')+')</option>').join('')+'</select></label>'+
+      '<label>Assign picker<select name="picker" required><option value="">Choose picker</option>'+pickers.filter(p=>p.status==="active"&&canHandleMoves(p.vehicle_type)).map(p=>'<option value="'+escape(p.id)+'"'+(job.picker===p.id?' selected':'')+'>'+escape(p.name)+' ('+escape(p.vehicle_type||'vehicle pending')+')</option>').join('')+'</select></label>'+
       '<button class="button secondary" type="submit">Save Assignment</button></form>';
   }
   if(i<6 && (admin ? i<3 || job.picker : i>=3)) {
@@ -54,7 +55,7 @@ export function renderStaff(role) {
     (admin?'':'<nav class="captain-bottom-nav" id="captain-nav" aria-label="Captain navigation" hidden>'+
       '<button type="button" data-captain-tab="rides" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="2.4"/><circle cx="18.5" cy="17.5" r="2.4"/><path d="M8 17.5h5l2.4-6H9.5L7.5 8H4"/><path d="M15.5 11.5l3 2.4v1.1"/></svg><span>Rides</span></button>'+
       '<button type="button" data-captain-tab="parcels" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg><span>Parcel</span></button>'+
-      '<button type="button" data-captain-tab="moving" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h12v10H2zM14 10h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Moves</span></button>'+
+      '<button type="button" data-captain-tab="moving" hidden aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h12v10H2zM14 10h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Moves</span></button>'+
       '<button type="button" data-captain-tab="profile" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.7"/><path d="M4.5 20c.2-3.8 3.2-6 7.5-6s7.3 2.2 7.5 6"/></svg><span>Profile</span></button></nav>')+'</section>');
   const content=document.querySelector("#staff-content");
   const panel=content.closest(".panel-page");
@@ -87,6 +88,7 @@ export function renderStaff(role) {
   const parcelRoot=document.querySelector("#staff-parcels");
   const ridesRoot=document.querySelector("#staff-rides");
   const captainNav=document.querySelector("#captain-nav");
+  const movesButton=captainNav?.querySelector('[data-captain-tab="moving"]');
   const profileRoot=document.querySelector('#captain-profile');
   const accountsRoot=document.querySelector('#staff-accounts');
   const accountsPanel=admin?mountAdminAccounts(accountsRoot):null;
@@ -213,6 +215,7 @@ export function renderStaff(role) {
     }).catch(()=>{document.querySelector('#captain-profile-vehicle').textContent='Vehicle details unavailable.';});
   };
   function selectCaptainTab(tab,section){
+    if(tab==='moving'&&movesButton?.hidden)return;
     captainNav.querySelectorAll('[data-captain-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.captainTab===tab?'page':'false'));
     if(tab==='profile')viewProfile(section);
     else if(tab==='parcels')viewParcel();
@@ -322,6 +325,7 @@ export function renderStaff(role) {
       captainActive=user.status==='active';await syncOnline();checkPhoto();
       if(!experienceMounted){experienceMounted=true;mountAppExperience('picker',profileRoot);upiProfile=mountCaptainUpiProfile(profileRoot);}}
     if(nav)nav.hidden=false;
+    if(movesButton)movesButton.hidden=!data.canMove;
     if(captainNav)captainNav.hidden=false;
     showJobs();
     if(admin&&section===6)viewParcel();
