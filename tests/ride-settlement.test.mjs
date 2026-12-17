@@ -103,3 +103,37 @@ test('Signed duplicate capture applies one dues credit',async t=>{
   assert.equal((await razorpayWebhook(db,request(signature))).status,200);
   assert.equal(credits,3500);
 });
+
+test('Captured prepayment confirms a booking once and never restarts a cancelled booking',async t=>{
+  const secret='test-prepayment-webhook';
+  const previous=process.env.RAZORPAY_WEBHOOK_SECRET;
+  process.env.RAZORPAY_WEBHOOK_SECRET=secret;
+  t.after(()=>{if(previous===undefined)delete process.env.RAZORPAY_WEBHOOK_SECRET;else process.env.RAZORPAY_WEBHOOK_SECRET=previous;});
+  for(const initialStatus of ['awaiting_payment','cancelled']){
+    const order={id:'order_prepay',payer_id:'customer',ride_id:'RD-0123456789ABCDEF',purpose:'ride_prepaid',amount_paise:4500};
+    const ride={id:order.ride_id,status:initialStatus};
+    let updates=0;
+    const db={connect:async()=>({query:async(sql,args)=>{
+      if(sql.startsWith('SELECT * FROM razorpay_orders'))return {rows:[order]};
+      if(sql.startsWith('SELECT * FROM rides'))return {rows:[ride]};
+      if(sql.startsWith('UPDATE rides')){ride.status=args[1];updates++;}
+      if(sql.startsWith('UPDATE razorpay_orders'))order.payment_id=args[1];
+      assert.doesNotMatch(sql,/INSERT INTO captain_ledger/);
+      return {rows:[]};
+    },release(){}})};
+    async function capture(status,amount){
+      const entity={id:'pay_prepay',order_id:order.id,currency:'INR',status,captured:status==='captured',amount};
+      const body=JSON.stringify({event:'payment.captured',payload:{payment:{entity}}});
+      return razorpayWebhook(db,new Request('https://moveroute.test/api/razorpay-webhook',{
+        method:'POST',body,headers:{'x-razorpay-signature':createHmac('sha256',secret).update(body).digest('hex')}
+      }));
+    }
+    assert.equal((await capture('authorized',4500)).status,409);
+    assert.equal((await capture('captured',4400)).status,409);
+    assert.equal(ride.status,initialStatus);
+    assert.equal((await capture('captured',4500)).status,200);
+    assert.equal((await capture('captured',4500)).status,200);
+    assert.equal(updates,1);
+    assert.equal(ride.status,initialStatus==='cancelled'?'cancelled':'searching');
+  }
+});

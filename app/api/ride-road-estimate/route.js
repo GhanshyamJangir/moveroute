@@ -1,3 +1,4 @@
+import {getJson,roadRoute} from '../../../lib/ride-road-quote.js';
 import {JAIPUR_BOUNDS,inJaipur} from '../../../public/lib/jaipur-zone.js';
 import {parseDropPin} from '../../../public/lib/ride-drop-pin.js';
 import {getDb} from '../../../lib/db.js';
@@ -9,11 +10,6 @@ const placeCache=new Map();
 const etaCache=new Map();
 const liveEtaResponse=value=>Response.json(value,{headers:{'Cache-Control':'private, no-store'}});
 const number=(value,min,max)=>{if(value==null||String(value).trim()==='')return null;const n=Number(value);return Number.isFinite(n)&&n>=min&&n<=max?n:null;};
-const getJson=async(url)=>{
-  const response=await fetch(url,{headers:{'Accept':'application/json','User-Agent':'MoveRoutePilot/1.0 (road-distance calculator)'},signal:AbortSignal.timeout(9500),cache:'no-store'});
-  if(!response.ok)throw new Error('Route provider unavailable');
-  return response.json();
-};
 function placeFromFeature(feature){
   const [lng,lat]=feature.geometry?.type==='Point'&&Array.isArray(feature.geometry.coordinates)?feature.geometry.coordinates:[];
   const latitude=number(lat,-90,90),longitude=number(lng,-180,180);
@@ -61,19 +57,6 @@ async function suggestPlaces(query,lat,lng){
   const wider=await findPlaces(fallback,lat??26.9124,lng??75.7873,20,true).catch(()=>[]);
   return [...new Map([...wider,...places].map(place=>[place.label,place])).values()]
     .sort((a,b)=>Number(b.label.toLowerCase().startsWith(firstPart.toLowerCase()))-Number(a.label.toLowerCase().startsWith(firstPart.toLowerCase()))).slice(0,8);
-}
-async function roadRoute(lat,lng,destination){
-  const result=await getJson(`https://router.project-osrm.org/route/v1/driving/${lng},${lat};${destination.lng},${destination.lat}?overview=simplified&geometries=geojson&alternatives=false&steps=false`);
-  const match=result.routes?.[0];
-  if(!match||!Number.isFinite(match.distance)||match.distance<=0||!Number.isFinite(match.duration)||match.duration<0)return null;
-  const points=match.geometry?.coordinates||[];
-  return {
-    distanceKm:Math.max(.1,Math.ceil(match.distance/100)/10),
-    etaMinutes:Math.max(1,Math.ceil(match.duration/60)),
-    destinationMatch:destination.label,
-    routeCoordinates:points.filter((_,index)=>index===points.length-1||index%Math.max(1,Math.ceil(points.length/450))===0).map(([x,y])=>[y,x]),
-    provider:'pilot-road-routing'
-  };
 }
 async function captainRoute(db,user,rideId,request){
   if(user?.role!=='picker')return Response.json({error:'Captain login required.'},{status:401});

@@ -17,8 +17,8 @@ const vehicleArt={
   auto:'<circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M4 16H2v-5l3-5h11l6 6v4h-2m-12 0h8m-9-9-2 5h7V7m1 5h7"/>',
   cab:'<circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M4 17H2v-5l3-1 2-5h10l2 5 3 1v5h-2M8 17h8M5 11h14"/>'
 };
-const statuses={scheduled:'Scheduled',searching:'Finding Captain',offered:'Request sent to Captain',accepted:'Captain accepted',arrived:'Captain arrived',in_progress:'Ride in progress',completed:'Ride completed',cancelled:'Cancelled'};
-const activeStatuses=new Set(['scheduled','searching','offered','accepted','arrived','in_progress']);
+const statuses={awaiting_payment:'Payment pending',scheduled:'Scheduled',searching:'Finding Captain',offered:'Request sent to Captain',accepted:'Captain accepted',arrived:'Captain arrived',in_progress:'Ride in progress',completed:'Ride completed',cancelled:'Cancelled'};
+const activeStatuses=new Set(['awaiting_payment','scheduled','searching','offered','accepted','arrived','in_progress']);
 const mapLink=(lat,lng)=>`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lat+','+lng)}`;
 const routeLink=(from,to)=>`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}&travelmode=driving`;
 const pickupNavigation=(pickup)=>`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(pickup)}&travelmode=driving&dir_action=navigate`;
@@ -81,7 +81,7 @@ function recentTrips(rides){
   }
   return [...trips.values()];
 }
-function customerForm(rides,savedPlaces,online){
+function customerForm(rides,savedPlaces,online,wallet){
   const recent=recentTrips(rides);
   return `<section class="card ride-book-panel">
   <form id="ride-book-form" class="ride-form">
@@ -107,11 +107,13 @@ function customerForm(rides,savedPlaces,online){
    <label>Distance (km)<input name="distance" type="number" min="0.1" max="100" step="0.1" required placeholder="Enter approximate road km"></label>
    <fieldset class="ride-vehicle-grid"><legend class="sr-only">Choose vehicle</legend>${Object.entries(vehicleArt).map(([type,icon],index)=>`<label><input type="radio" name="vehicleType" value="${type}" ${index===0?'checked':''}><svg aria-hidden="true" class="ride-vehicle-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icon}</svg><strong>${bookingLabels[type]}</strong><span data-ride-fare="${type}">—</span><span class="ride-choice-dot" aria-hidden="true"></span></label>`).join('')}</fieldset>
    <p class="ride-fare-preview" data-ride-price></p>
-   <fieldset class="ride-pay-options ride-book-payment"><legend>Payment after ride</legend>
+   <fieldset class="ride-pay-options ride-book-payment"><legend>Payment method</legend>
      <label><input type="radio" name="paymentPreference" value="cash" checked> Cash</label>
      <label><input type="radio" name="paymentPreference" value="online_upi" ${online?'':'disabled'}> Online UPI${online?'':' · Unavailable'}</label>
-     <label><input type="radio" name="paymentPreference" value="wallet" disabled> Wallet · Unavailable</label>
+     ${wallet===undefined?'':'<label><input type="radio" name="paymentPreference" value="wallet"> Wallet</label>'}
    </fieldset>
+   ${wallet===undefined?'':`<div class="ride-action-row"><span>Wallet balance ${rupee(wallet/100)}</span>
+     <button type="button" class="button secondary" data-wallet-topup>Add money</button></div>`}
    <details class="ride-schedule-choice"><summary>Schedule pickup</summary><div class="ride-pickup-time"><label>Pickup time<select name="pickupMode"><option value="now">Now</option><option value="later">Schedule</option></select></label><label class="ride-schedule-label" hidden>Scheduled pickup<input name="scheduledAt" type="datetime-local"></label></div></details>
    <a class="button secondary ride-preview-route" href="https://www.google.com/maps" target="_blank" rel="noopener">Check route in Google Maps</a>
    <label class="check"><input type="checkbox" name="consent" required> Confirm details</label>
@@ -139,7 +141,6 @@ function ridePaymentChoices(ride,online,failed){
       <p>${pending?'An online order is open for this ride. Check its status or resume UPI payment before paying separately.':'Pay your Captain in cash. Your Captain confirms when it is received.'}</p>
     </details>
     ${online||pending?`<button class="button primary" type="button" data-ride-razorpay="${clean(ride.id)}">${label}</button>`:'<button class="button secondary" type="button" disabled>Online UPI · Unavailable</button>'}
-    <button class="button secondary" type="button" disabled>MoveRoute Wallet · Unavailable</button>
   </section>`;
 }
 function rideCompletion(r,online,failed){
@@ -148,6 +149,7 @@ function rideCompletion(r,online,failed){
     <div class="ride-stage-head"><button type="button" class="ride-stage-back" data-ride-done aria-label="Back to rides">‹</button><h3>Ride cancelled</h3></div>
     ${rideAddresses(r)}
     <p>Cancellation fee ${rupee(r.cancellation_fee||0)}${r.cancellation_fee_status==='provisional'?' · provisional':''}</p>
+    ${r.prepaid_refund_pending?'<p>Online refund pending. Contact support with your ride ID.</p>':Number(r.refunded_paise)>0?`<p>Online refund processed · ${rupee(Number(r.refunded_paise)/100)}</p>`:r.payment_method==='wallet'?'<p>Fare returned to your Wallet.</p>':''}
     ${rideSupport(r,'customer')}
   </article>`;
   const back='<button type="button" class="ride-stage-back" data-ride-done aria-label="Back to rides">‹</button>';
@@ -218,6 +220,13 @@ function captainOfferSummary(r){
 }
 function rideCard(r,role){
   const attributes=`data-ride-card-id="${clean(r.id)}" data-ride-status="${clean(r.status)}"`;
+  if(role==='customer'&&r.status==='awaiting_payment')return `<article class="card ride-card" ${attributes}>
+    <h3>Complete payment · ${rupee(r.fare)}</h3>
+    ${rideAddresses(r)}
+    <p>Captain search starts after payment is confirmed.</p>
+    <button type="button" class="button primary" data-ride-prepaid="${clean(r.id)}">Pay by UPI</button>
+    <button type="button" class="button secondary" data-close-prepaid="${clean(r.id)}">Cancel booking</button>
+  </article>`;
   if(role==='picker'&&r.status==='offered')return `<dialog class="ride-offer-sheet" ${attributes} aria-labelledby="captain-offer-title">
     <section class="ride-card ride-offer-card">
       <div class="ride-offer-heading"><div><h3 id="captain-offer-title">New ${clean(bookingLabels[r.vehicle_type]||'ride')} request</h3><strong>${rupee(r.fare)}</strong><span> Estimated fare</span></div>
@@ -263,9 +272,10 @@ function rideCard(r,role){
     <div class="parcel-meta"><span>Estimated fare ${rupee(r.fare)}</span><span>Distance ${clean(r.distance_km)} km</span>${r.scheduled_at?`<span>Pickup ${clean(new Date(r.scheduled_at).toLocaleString('en-IN'))}</span>`:''}</div>
     ${r.status==='cancelled'?`<p>Cancellation fee: ${rupee(r.cancellation_fee||0)} ${r.cancellation_fee_status==='provisional'?'(provisional, not charged)':r.cancellation_fee_status==='waived'?'(waived)':'(free)'}</p>`:''}
     <p>Passenger: ${clean(r.customer_name)} · ${clean(r.customer_phone)}</p>
-    ${r.status==='completed'?`<p class="ride-payment-summary">${r.payment_status==='collected'?'Paid · '+(r.payment_method==='upi'?'UPI':'Cash'):'Payment pending'} · ${rupee(r.fare)}</p>`:''}
+    ${r.status==='completed'?`<p class="ride-payment-summary">${r.payment_status==='collected'?'Paid · '+({upi:'Direct UPI',razorpay:'Online UPI',wallet:'Wallet',cash:'Cash'}[r.payment_method]||'Paid'):'Payment pending'} · ${rupee(r.fare)}</p>`:''}
     ${rideActions(r,role)}
-    ${!['accepted','arrived','in_progress'].includes(r.status)?`<button type="button" class="button secondary" data-delete-ride="${clean(r.id)}">Remove test ride</button>`:''}
+    ${!r.prepaid_refund_pending&&!['awaiting_payment','accepted','arrived','in_progress'].includes(r.status)?`<button type="button" class="button secondary" data-delete-ride="${clean(r.id)}">Remove test ride</button>`:''}
+    ${r.prepaid_refund_pending?`<p>Razorpay refund required · ${rupee(Number(r.fare)-Number(r.refunded_paise)/100)} · Payment ID ${clean(r.prepaid_payment_id)}</p>`:''}
     ${rideSupport(r,'admin')}
   </article>`;
 }
@@ -475,6 +485,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     const incoming=await api('/api/ride-list');
     if(role==='customer'&&bookingPending)return;
     if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
+    const walletChanged=incoming.walletBalancePaise!==data?.walletBalancePaise;
     data=incoming;
     const rides=(data.rides||[]).filter(ride=>role!=='picker'||ride.status!=='offered'||Date.parse(ride.offer_expires_at)>Date.now());
     if(role==='picker') {
@@ -502,7 +513,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
       receipt=active?.status==='completed'?active:!active?pastRides(rides).find(r=>r.id===receiptRideId):null;
       if(receipt)html+=rideCompletion(receipt,data.onlineFareEnabled,failedPayments.has(receipt.id));
       else if(showHistory&&!active)html+=`<section class="ride-card ride-completion"><div class="ride-stage-head"><button type="button" class="ride-stage-back" data-ride-done aria-label="Back to rides">‹</button><h3>Past rides</h3></div>${tripHistory(rides)||'<p>No past rides yet.</p>'}</section>`;
-      else if(data.enabled&&!active)html+=customerForm(rides,readSavedPlace,data.onlineFareEnabled);
+      else if(data.enabled&&!active)html+=customerForm(rides,readSavedPlace,data.onlineFareEnabled,data.walletBalancePaise);
 
     }
     if(role==='picker'){
@@ -529,7 +540,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     }
     const shownRides=role==='admin'?rides:rides.filter(r=>activeStatuses.has(r.status)||(role==='picker'&&r.status==='completed'&&r.payment_status!=='collected')||(role==='customer'&&r.status==='completed'&&r.payment_status!=='collected'));
     if(!receipt&&(role!=='admin'||adminTab==='requests')&&(role==='admin'||shownRides.length))html+=`<h3 class="${role==='admin'?'':'sr-only'}">${role==='picker'?'Rides':role==='customer'?'My ride':'Ride requests'}</h3><div class="ride-cards">${shownRides.map(r=>rideCard(r,role)).join('')||'<p class="empty">No active rides</p>'}</div>`;
-    if(role==='customer'&&!receipt&&!showHistory&&count===0&&data.enabled&&view.querySelector('#ride-book-form'))return; // MR_STABLE_CUSTOMER_FORM
+    if(!walletChanged&&role==='customer'&&!receipt&&!showHistory&&count===0&&data.enabled&&view.querySelector('#ride-book-form'))return; // MR_STABLE_CUSTOMER_FORM
     if(html===lastRenderedHTML){
       showOfferSheet();
       if(role==='customer')showLiveEta();
@@ -636,7 +647,8 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
         const grace=Number(data.settings.cancel_free_grace_seconds);
         const policy=cap>0?'Free before acceptance'+(grace>0?' and for '+(grace%60===0?grace/60+' min':grace+' sec')+' after acceptance':'')+'; then up to '+rupee(cap):cap===0?'Free cancellation':'';
         form.querySelector('[data-ride-price]').textContent=fare===null?'':'Estimated fare '+rupee(fare)+' · '+policy;
-        form.querySelector('.ride-book-button').textContent=(form.elements.pickupMode.value==='later'?'Schedule ride':'Book '+(bookingLabels[type]||'ride'))+(fare===null?'':' · '+rupee(fare));
+        const method=form.elements.paymentPreference.value;
+        form.querySelector('.ride-book-button').textContent=(method==='online_upi'?'Pay by UPI':method==='wallet'?'Pay with Wallet':form.elements.pickupMode.value==='later'?'Schedule ride':'Book '+(bookingLabels[type]||'ride'))+(fare===null?'':' · '+rupee(fare));
       };
       const scheduledVisible=form.elements.pickupMode?.value==='later';
       const schedLabel=form.querySelector('.ride-schedule-label');
@@ -723,6 +735,31 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
       finally{if(b.isConnected)b.disabled=false;}
       return;
     }
+    if(b.dataset.ridePrepaid||b.dataset.closePrepaid||b.hasAttribute('data-wallet-topup')){
+      if(actionPending)return;
+      const topup=b.hasAttribute('data-wallet-topup');
+      const input=topup?window.prompt('Add how many rupees to your wallet?'):null;
+      const amount=Number(input);
+      if(topup&&(input===null||!/^\d+(\.\d{1,2})?$/.test(input.trim())||amount<1||amount>5000)){
+        if(input!==null)notice.textContent='Enter an amount between ₹1 and ₹5,000.';
+        return;
+      }
+      if(b.dataset.closePrepaid&&!window.confirm('Cancel this booking? Any confirmed online payment will require a refund.'))return;
+      actionPending=true;
+      b.disabled=true;
+      try{
+        if(b.dataset.closePrepaid){
+          await api('/api/ride-action',{id:b.dataset.closePrepaid,action:'cancel'});
+          notice.textContent='Booking cancelled.';
+        }else if(topup){
+          const result=await openRazorpay('wallet_topup',undefined,{amountPaise:Math.round(amount*100)});
+          notice.textContent=result.paid?'Wallet topped up.':result.cancelled?'Wallet checkout closed.':result.failed?'Wallet top-up failed.':'Waiting for payment confirmation.';
+        }else await finishPrepaidCheckout(b.dataset.ridePrepaid);
+      }catch(error){notice.textContent=error.message;}
+      finally{actionPending=false;b.disabled=false;}
+      await refresh().catch(error=>{notice.textContent=error.message;});
+      return;
+    }
     if(b.dataset.rideRazorpay){
       if(b.disabled)return;
       b.disabled=true;
@@ -797,6 +834,17 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     field.required=other;
     field.closest('[data-cancel-detail]').hidden=!other;
   });
+  async function finishPrepaidCheckout(id){
+    try{
+      const result=await openRazorpay('ride_prepaid',id);
+      if(result.paid){
+        notice.textContent='';
+        await api('/api/ride-dispatch',{}).catch(()=>{});
+      }else{
+        notice.textContent=result.failed?'Payment failed. Retry when ready.':result.cancelled?'Checkout closed. You can resume your payment.':'Waiting for payment confirmation.';
+      }
+    }catch(error){notice.textContent=error.message;}
+  }
   root.addEventListener('submit',e=>{
     const form=e.target;
     if(!(form instanceof HTMLFormElement))return;
@@ -808,19 +856,18 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
           throw new Error('Choose pickup and drop points within the Jaipur service area.');
         }
         bookingPending=true;
-        const existing=notice.querySelector('.ride-finding');
-        if(!existing)notice.innerHTML=findingVisual('Finding your Captain…');
+        notice.textContent=values.paymentPreference==='online_upi'?'Opening secure checkout…':'Confirming booking…';
         try{
-          const created=await api('/api/ride-book',{...values,destinationLat,destinationLng,scheduledAt:values.pickupMode==='later'&&values.scheduledAt?new Date(values.scheduledAt).toISOString():null,consent:form.elements.consent.checked});
+          const expectedFare=quote(data.settings,values.vehicleType,Number(values.distance));
+          const created=await api('/api/ride-book',{...values,expectedFare,destinationLat,destinationLng,scheduledAt:values.pickupMode==='later'&&values.scheduledAt?new Date(values.scheduledAt).toISOString():null,consent:form.elements.consent.checked});
           customerDraft=null;
           const active=document.activeElement;
           if(active instanceof HTMLElement)active.blur();
-          form.remove(); // Prevent the prior form draft from overwriting the new booking view.
-          bookingPending=false;
-          await refresh().catch(()=>{notice.textContent='Ride booked ('+created.id+'). Tap Refresh to see matching status.';});
-          const result=view.querySelector('.ride-finding');
-          if(!result)notice.textContent='Searching. Ride ID: '+created.id;
+          form.remove();
+          if(created.status==='awaiting_payment'&&!created.resumeRequired)await finishPrepaidCheckout(created.id);
           else notice.textContent='';
+          bookingPending=false;
+          await refresh().catch(()=>{notice.textContent='Tap Refresh to check ride '+created.id+'.';});
         }catch(error){
           bookingPending=false;
           notice.textContent='';
