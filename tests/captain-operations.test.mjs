@@ -75,3 +75,22 @@ test('Tracking map keeps booking pins available without fresh GPS and switches l
     assert.deepEqual(await (await liveTripPosition(db,{...owner,id:'other'},req)).json(),{point:null,trip:null});
   }
 });
+
+test('Captain navigation map exposes only the signed-in Captain’s assigned active ride',async()=>{
+  const id='RD-1234567890ABCD12';
+  const captain={role:'picker',status:'active',id:'captain'};
+  const req=new Request('https://moveroute.test/api/live-trip-position?map=1&id='+id);
+  const db={query:async(sql,[rideId,owner,stages])=>{
+    assert.match(sql,/t\.captain_id=\$2/);
+    assert.equal(rideId,id);
+    assert.deepEqual(stages,['accepted','arrived','in_progress']);
+    const trip={status:'in_progress',pickup_lat:26.91,pickup_lng:75.81,drop_lat:26.92,drop_lng:75.82,lat:null,lng:null};
+    return {rows:owner==='captain'?[trip]:[]};
+  }};
+  const own=await (await liveTripPosition(db,captain,req)).json();
+  assert.equal(own.trip.leg,'drop');
+  assert.deepEqual(own.trip.drop,{lat:26.92,lng:75.82});
+  const other=await (await liveTripPosition(db,{...captain,id:'different-captain'},req)).json();
+  assert.deepEqual(other,{point:null,trip:null});
+  assert.equal((await liveTripPosition(db,{...captain,status:'suspended'},req)).status,403);
+});

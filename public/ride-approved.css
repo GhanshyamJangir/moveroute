@@ -155,3 +155,45 @@
 .ride-fare-preview{margin:0;color:var(--ride-ink);font-size:.88rem}
 .ride-fare-preview:empty{display:none}
 .captain-idle-map .captain-map-head a[hidden]{display:none}
+
+/* Route-first ride workspace */
+.customer-app .ride-book-panel{padding:0;border:0;background:transparent;box-shadow:none}
+.customer-app .ride-book-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 2px;color:#122e29}
+.customer-app .ride-book-heading h2{font-size:clamp(1.35rem,5.7vw,2rem);line-height:1.12;margin:0;letter-spacing:-.035em}
+.customer-app .ride-book-heading span{flex:none;color:#43665c;font-weight:700;font-size:.8rem}
+.customer-app .ride-book-stops{display:grid;gap:1px;padding:6px 10px;background:#fff;border:1px solid #bfccc4;border-radius:16px}
+.customer-app .ride-book-stops .ride-place-trigger{border:0;border-radius:0;padding-inline:2px;min-height:59px}
+.customer-app .ride-book-stops .ride-place-drop{border-top:1px solid #dce7df}
+.customer-app .ride-book-stops .ride-place-trigger:focus-visible{outline-offset:-2px}
+.customer-app .ride-book-stops .ride-place-trigger strong{font-size:1.05rem}
+.customer-app .ride-address-step{gap:14px}
+.customer-app .ride-vehicle-step{padding:10px;border:1px solid #dce5dd;background:#fff;border-radius:16px}
+.customer-app .ride-vehicle-grid label{min-height:55px}
+.customer-app .ride-confirm-bar{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:3;padding:8px;background:#fff;border-top:1px solid #e0e8e1}
+.customer-app .ride-confirm-bar .button{width:100%;min-height:52px;border-radius:12px}
+.customer-app .ride-confirm-bar .form-error:empty{display:none}
+:is(.customer-app,.captain-app) .ride-map-stage{padding:0;gap:0;background:#eaf1ec;border-radius:17px}
+.ride-map-stage>.live-captain-map{margin:0;background:#eaf1ec;border-radius:17px 17px 0 0}
+.ride-map-stage>.live-captain-map [data-live-map-canvas]{height:clamp(220px,33svh,370px);border-radius:17px 17px 0 0}
+.ride-map-stage>.live-captain-map :is(.live-trip-legend,p){padding-inline:12px}
+.ride-stage-sheet{display:grid;gap:10px;min-width:0;padding:14px;border-radius:16px;background:#fff}
+.ride-stage-sheet .ride-stage-head{justify-content:space-between;background:none;padding:0}
+.ride-stage-sheet .ride-stage-head strong{flex:none;color:#125940;font-size:1.2rem}
+.ride-stage-sheet .ride-stage-head h3{font-size:1.3rem;line-height:1.15}
+.ride-stage-sheet .ride-stage-actions{display:grid;gap:7px}
+.ride-stage-sheet .ride-stage-actions:empty{display:none}
+.ride-stage-sheet .ride-stage-actions>.button,.ride-stage-sheet .ride-stage-actions form>.button{width:100%;min-height:48px;border-radius:11px}
+.captain-app .ride-stage-actions .ride-action>.button.primary{background:#006645;border-color:#006645}
+.ride-offer-sheet{padding:0;width:min(100% - 20px,540px);max-width:none;max-height:calc(100dvh - 28px);margin:auto auto max(12px,env(safe-area-inset-bottom));border:1px solid #acc7b9;border-radius:20px;background:#fff;overflow:auto;overscroll-behavior:contain;box-shadow:0 14px 55px #16392e66}
+.ride-offer-sheet::backdrop{background:#10282180}
+.captain-app .ride-offer-sheet .ride-offer-card{display:grid;padding:16px;border:0;gap:13px}
+.ride-offer-heading{display:flex;align-items:start;justify-content:space-between;gap:12px}
+.ride-offer-heading h3{margin:0 0 4px;font-size:1.13rem}
+.ride-offer-heading strong{font-size:1.8rem;color:#125940}
+.ride-offer-heading span:not(.ride-offer-clock){color:#4c645a;font-size:.8rem}
+.ride-offer-clock{display:grid;place-items:center;min-width:48px;min-height:44px;padding:4px 8px;border-radius:11px;background:#e4f2e8;color:#125940;font-weight:800;font-variant-numeric:tabular-nums}
+.ride-offer-sheet .ride-offer-summary{grid-template-columns:1fr 1fr;margin:0}
+.ride-offer-sheet .ride-offer-actions{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.ride-offer-sheet .ride-offer-actions button{width:100%;min-height:50px}
+.ride-offer-sheet [data-offer-message]:empty{display:none}
+@media (min-width:750px){.ride-offer-sheet{margin:auto}.customer-app .ride-confirm-bar{bottom:calc(80px + env(safe-area-inset-bottom,0px))}}

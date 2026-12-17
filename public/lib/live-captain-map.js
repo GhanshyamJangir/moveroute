@@ -103,8 +103,8 @@ async function gpsMap(canvas,center){
   };
 }
 
-export function liveCaptainMap(id){
-  return `<section class="live-captain-map" data-live-captain="${id}" aria-label="Live Captain location"><div data-live-map-canvas hidden></div><div class="live-trip-legend" data-live-map-legend hidden><span><b>P</b> Pickup</span><span><b>D</b> Drop-off</span></div><p data-live-map-status role="status">Waiting for Captain’s GPS…</p></section>`;
+export function liveCaptainMap(id,captain=false){
+  return `<section class="live-captain-map" data-live-captain="${id}" aria-label="${captain?'Ride navigation map':'Live Captain location'}"><div data-live-map-canvas hidden></div><div class="live-trip-legend" data-live-map-legend hidden><span><b>P</b> Pickup</span><span><b>D</b> Drop-off</span></div><p data-live-map-status role="status">${captain?'Loading your route…':'Waiting for Captain’s GPS…'}</p></section>`;
 }
 
 const changed=(a,b)=>a?.lat!==b?.lat||a?.lng!==b?.lng;
@@ -150,7 +150,7 @@ function updateRoute(host,state,trip,point){
 
 function paintStatus(host,state,point){
   const status=host.querySelector('[data-live-map-status]');
-  const location=point?'Captain location':'Waiting for Captain’s GPS…';
+  const location=host.closest('.captain-app')?(point?'Your location':'Waiting for your location…'):point?'Captain location':'Waiting for Captain’s GPS…';
   status.textContent=location+(state.route?.failed||point&&!state.map?.route?' · Road route unavailable':'');
 }
 

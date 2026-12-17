@@ -43,7 +43,7 @@
         const chat=button('Chat','mr-peer-chat');chat.addEventListener('click',()=>openChat(id,info.peerName||'Chat'));actions.append(chat);
       }
       if(actions.childElementCount){
-        const placement=card.querySelector('.ride-map-actions')||card.querySelector('.ride-action');
+        const placement=card.querySelector('.ride-stage-actions')||card.querySelector('.ride-map-actions')||card.querySelector('.ride-action');
         if(placement)placement.before(panel);else card.append(panel);
       }
     }catch{}
