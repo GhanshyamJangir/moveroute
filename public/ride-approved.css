@@ -197,3 +197,9 @@
 .ride-offer-sheet .ride-offer-actions button{width:100%;min-height:50px}
 .ride-offer-sheet [data-offer-message]:empty{display:none}
 @media (min-width:750px){.ride-offer-sheet{margin:auto}.customer-app .ride-confirm-bar{bottom:calc(80px + env(safe-area-inset-bottom,0px))}}
+
+.ride-payment-choices{display:grid;gap:8px}
+.ride-payment-choices .button{width:100%;min-height:46px}
+.ride-payment-choice{border:1px solid var(--ride-border);border-radius:10px;padding:0 12px}
+.ride-payment-choice summary{min-height:44px;align-content:center;font-weight:700;cursor:pointer}
+.ride-payment-choice p{margin:0 0 10px;color:#465465;font-size:.9rem}

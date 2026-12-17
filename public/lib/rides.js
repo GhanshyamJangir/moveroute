@@ -124,6 +124,18 @@ function tripHistory(rides){
   if(!history.length)return '';
   return `<section class="ride-history"><h3>Trip history</h3><ul>${history.map(r=>`<li><button type="button" data-ride-history="${clean(r.id)}">${clean(shortAddress(r.pickup_address))} → ${clean(shortAddress(r.drop_address))}<span aria-hidden="true">›</span></button></li>`).join('')}</ul></section>`;
 }
+function ridePaymentChoices(ride,online,failed){
+  const pending=ride.online_payment_pending;
+  const label=failed?'Retry UPI payment':pending?'Resume UPI payment':'Pay '+rupee(ride.fare)+' by UPI';
+  return `<section class="ride-payment-choices" aria-label="Payment options">
+    <details class="ride-payment-choice" ${pending?'':'open'}>
+      <summary>Cash</summary>
+      <p>${pending?'An online order is open for this ride. Check its status or resume UPI payment before paying separately.':'Pay your Captain in cash. Your Captain confirms when it is received.'}</p>
+    </details>
+    ${online||pending?`<button class="button primary" type="button" data-ride-razorpay="${clean(ride.id)}">${label}</button>`:'<button class="button secondary" type="button" disabled>Online UPI · Unavailable</button>'}
+    <button class="button secondary" type="button" disabled>MoveRoute Wallet · Unavailable</button>
+  </section>`;
+}
 function rideCompletion(r,rides,online,failed){
   const paid=r.payment_status==='collected';
   const method=r.payment_method==='razorpay'?'Razorpay':r.payment_method==='upi'?'UPI':'Cash';
@@ -139,7 +151,7 @@ function rideCompletion(r,rides,online,failed){
     <section class="ride-completion-total"><div><strong>Total</strong><b>${rupee(r.fare)}</b></div><span>${paid?'Paid · '+method:failed?'Last payment attempt failed':'Payment pending'}</span>
     ${refunded?`<p>Refunded ${rupee(refunded)}</p>`:''}</section>
     ${paid?`<div class="ride-completion-actions"><button class="button secondary" type="button" data-ride-receipt="${clean(r.id)}">Receipt</button><button class="button secondary" type="button" data-ride-rate aria-expanded="false">Rate ride</button></div>
-      <div data-ride-rating hidden>${rideActions(r,'customer')}</div><button type="button" class="button primary ride-done" data-ride-done>Done</button>`:online||r.online_payment_pending?`<button class="button primary" type="button" data-ride-razorpay="${clean(r.id)}">${failed?'Retry payment':r.online_payment_pending?'Resume online payment':'Pay '+rupee(r.fare)+' online'}</button>`:''}
+      <div data-ride-rating hidden>${rideActions(r,'customer')}</div><button type="button" class="button primary ride-done" data-ride-done>Done</button>`:ridePaymentChoices(r,online,failed)}
     ${tripHistory(rides)}
     ${rideSupport(r)}
   </article>`;

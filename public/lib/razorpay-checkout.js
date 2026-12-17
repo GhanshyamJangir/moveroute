@@ -1,6 +1,11 @@
 import {api} from '/lib/ui.js';
 
 const labels={ride_fare:'Ride fare',commission_due:'Clear commission dues',daily_pass:'24-hour Ride Pass',parcel_pass:'24-hour Parcel Pass'};
+const rideUpiDisplay={
+  blocks:{upi:{name:'Pay with a UPI app',instruments:[{method:'upi'}]}},
+  sequence:['block.upi'],
+  preferences:{show_default_blocks:false}
+};
 let loader;
 function loadCheckout(){
   if(typeof window.Razorpay==='function')return Promise.resolve();
@@ -24,6 +29,7 @@ export async function openRazorpay(purpose,rideId){
     const checkout=new window.Razorpay({
       key:order.key,amount:order.amount,currency:'INR',order_id:order.orderId,
       name:'MoveRoute',description:labels[purpose],
+      ...(purpose==='ride_fare'?{config:{display:rideUpiDisplay}}:{}),
       theme:{color:'#94640c'},modal:{ondismiss:()=>{if(!checking)resolve(failed&&purpose==='ride_fare'?{failed:true}:{cancelled:true});}},
       handler:async result=>{
         checking=true;
