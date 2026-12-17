@@ -1,3 +1,4 @@
+import {liveCaptainMap,mountLiveCaptainMaps} from '/lib/live-captain-map.js';
 import {requireCaptainPhoto} from '/lib/captain-live-photo.js';
 import {mountRidePlaces,placeField} from '/lib/ride-place-picker.js';
 import {inJaipur} from '/lib/jaipur-zone.js';
@@ -94,7 +95,7 @@ function actions(p,role,data){
   const id=clean(p.id);
   let html='';
   if(role==='admin'&&['requested','assigned','accepted'].includes(p.status))html+=`<form class="parcel-action-form" data-id="${id}" data-action="assign"><label>Assign approved captain (${clean(vehicleLabels[p.vehicle_type]||p.vehicle_type)})<select name="captainId" required><option value="">Choose captain</option>${captainOptions(p,data)}</select></label><button class="button secondary">Assign / Reassign</button></form>`;
-  if(role==='picker'&&p.status==='assigned')html+=`<form class="parcel-action-form" data-id="${id}" data-action="accept"><button class="button primary">Accept delivery</button></form>`;
+  if(role==='picker'&&p.status==='assigned')html+=`<form class="parcel-action-form" data-id="${id}" data-action="accept"><button class="button primary">Accept delivery</button></form><form class="parcel-action-form" data-id="${id}" data-action="decline"><button class="button secondary">Decline</button></form>`;
   if(role==='picker'&&p.status==='accepted')html+=`<form class="parcel-action-form" data-id="${id}" data-action="pickup"><label>Enter pickup code<input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label><button class="button primary">Confirm pickup</button></form>`;
   if(role==='picker'&&p.status==='picked_up')html+=`<form class="parcel-action-form" data-id="${id}" data-action="in_transit"><button class="button secondary">Start delivery</button></form>`;
   if(role==='picker'&&['picked_up','in_transit'].includes(p.status))html+=`<form class="parcel-action-form" data-id="${id}" data-action="deliver"><label>Enter delivery code<input name="code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></label><button class="button primary">Confirm delivery</button></form>`;
@@ -110,11 +111,13 @@ function parcelCard(p,role,data){
     ${role==='picker'? `<ol class="ride-offer-places"><li><small>Pickup</small><strong>${clean(p.pickup_address)}</strong></li><li><small>Delivery</small><strong>${clean(p.drop_address)}</strong></li></ol>`:`<p>${route(p)}</p>`}<div class="parcel-meta"><span>Parcel: ${clean(p.weight_kg)} kg</span><span>${rupee(p.fare)}</span><span>${clean(p.description)}</span></div>
     <p>Vehicle: ${clean(vehicleLabels[p.vehicle_type]||p.vehicle_type||'Bike')}</p>
     ${role==='admin'?`<p>Customer: ${clean(p.customer_name)} · ${clean(p.customer_phone)}</p>`:''}
-    <p>Captain: ${clean(p.captain_name||'Awaiting Admin assignment')}</p>
-    ${gps?`<p><a href="${geoLink(p.captain_lat,p.captain_lng)}" target="_blank" rel="noopener">View latest captain location on map</a> <small>Updated ${new Date(p.location_updated_at).toLocaleTimeString('en-IN')}</small></p>`:''}
+    <p>Captain: ${clean(p.captain_name||'Finding a Captain')}</p>
+    ${role==='customer'&&['accepted','picked_up','in_transit'].includes(p.status)?liveCaptainMap(clean(p.id)):''}
+    ${gps&&role!=='customer'?`<p><a href="${geoLink(p.captain_lat,p.captain_lng)}" target="_blank" rel="noopener">View latest captain location on map</a> <small>Updated ${new Date(p.location_updated_at).toLocaleTimeString('en-IN')}</small></p>`:''}
     ${role==='customer'?codes(p):''}
     ${p.status==='delivered'?`<button type="button" class="button secondary parcel-print-receipt" data-id="${clean(p.id)}">Print delivery record</button>`:''}
     ${actions(p,role,data)}
+    ${role==='admin'&&!['accepted','picked_up','in_transit'].includes(p.status)?`<button type="button" class="button secondary" data-delete-parcel="${clean(p.id)}">Delete test parcel</button>`:''}
     <details class="parcel-details" data-id="${clean(p.id)}"><summary>Timeline & in-app support</summary><div class="parcel-extra">Open to view timeline and messages.</div><form class="parcel-action-form" data-id="${clean(p.id)}" data-action="message"><label>Message (visible to Admin, customer and assigned captain)<input maxlength="1000" name="message" required></label><button class="button secondary">Send message</button></form></details>
   </article>`;
 }
@@ -191,6 +194,7 @@ function mainPanel(role,root){
       button.classList.toggle('is-active',active);
     });
   }
+  const liveMap=role==='customer'?mountLiveCaptainMaps(root):null;
   let refreshing=false,lastSnapshot='',pollId=null;
   async function refresh({background=false}={}){
     if(refreshing)return;
@@ -221,6 +225,7 @@ function mainPanel(role,root){
     contents.innerHTML=role==='admin'
       ?adminView(data)+`<section class="parcel-tab-panel card" data-parcel-panel="orders">${renderNotes(data)}${orders}</section>`
       :renderNotes(data)+(role==='customer'?renderBookingForm(data.settings):'')+(role==='picker'?captainView(data):'')+orders;
+    liveMap?.refresh();
     if(role==='admin')showParcelTab();
     const simulator=contents.querySelector('#parcel-fare-simulator');
     if(simulator){
@@ -246,6 +251,17 @@ function mainPanel(role,root){
     } finally { refreshing=false; }
   }
   panel.addEventListener('click',async e=>{
+    const remove=e.target.closest('[data-delete-parcel]');
+    if(remove){
+      const id=remove.dataset.deleteParcel;
+      const confirmId=window.prompt('Permanently delete this test parcel? Type the parcel ID to confirm:',id);
+      if(confirmId!==id)return;
+      remove.disabled=true;
+      try{await api('/api/admin-manage',{action:'delete-parcel',id,confirmId});await refresh();}
+      catch(error){notice.textContent=error.message;}
+      finally{if(remove.isConnected)remove.disabled=false;}
+      return;
+    }
     const tabButton=e.target.closest('[data-parcel-tab]');
     if(tabButton&&role==='admin'){
       selectedParcelTab=tabButton.dataset.parcelTab;
@@ -344,7 +360,9 @@ function mainPanel(role,root){
   });
   refresh().catch(error=>{notice.textContent=error.message;});
   if(role==='customer'||role==='picker'){
-    pollId=setInterval(()=>{void refresh({background:true}).catch(()=>{});},15000);
+    pollId=setInterval(()=>{void refresh({background:true}).catch(()=>{});
+      if(!document.hidden&&!root.hidden)void api('/api/parcel-dispatch',{}).catch(()=>{});
+    },15000);
     window.addEventListener('pagehide',()=>{clearInterval(pollId);stopHeartbeat();stopGps();stopCaptainGps();},{once:true});
   }
   return {refresh};

@@ -112,3 +112,21 @@
 .captain-app .captain-notifications svg{width:21px;height:21px}
 .ride-recent button::before{margin-inline-end:5px}
 .ride-recent button::after{font-size:1.25rem}
+
+.live-captain-map{display:grid;gap:6px;min-width:0}
+.live-captain-map [data-live-map-canvas]{width:100%;min-height:210px;border-radius:12px;z-index:0}
+.live-captain-map [data-live-map-canvas][hidden]{display:none}
+.live-captain-map p{margin:0;padding:5px 2px;color:#456269}
+.live-captain-map-pin{display:grid;place-items:center;background:#006645;color:#fff;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px #15392e4d;font-size:17px}
+#captain-profile-menu{display:grid;gap:8px}
+#captain-profile-menu details{padding:8px 10px;border:1px solid #dbe3e5;border-radius:9px}
+#captain-profile-menu summary{min-height:36px;align-content:center;font-weight:700;cursor:pointer}
+#captain-profile-menu details>div{display:grid;gap:7px}
+#captain-profile-menu dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:0}
+#captain-profile-menu dd{margin:0}
+#captain-profile-menu button[aria-pressed=true]{background:#ddf0e2;color:#155440}
+.captain-id-card{display:grid;gap:5px;background:#f6f5ee;border-radius:8px;padding:10px;overflow-wrap:anywhere}
+.captain-id-card img{width:120px}
+.admin-account-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:10px}
+.admin-account-grid article,.admin-account-grid form{display:grid;gap:7px;overflow-wrap:anywhere}
+.admin-account-grid input,.admin-account-grid select{width:100%}
