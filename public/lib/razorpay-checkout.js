@@ -1,7 +1,7 @@
 import {api} from '/lib/ui.js';
 
 const labels={ride_fare:'Ride fare',ride_prepaid:'Prepay ride fare',wallet_topup:'Add to MoveRoute Wallet',commission_due:'Clear commission dues',daily_pass:'24-hour Ride Pass',parcel_pass:'24-hour Parcel Pass'};
-const rideUpiDisplay={
+const upiDisplay={
   blocks:{upi:{name:'Pay with a UPI app',instruments:[{method:'upi'}]}},
   sequence:['block.upi'],
   preferences:{show_default_blocks:false}
@@ -20,27 +20,58 @@ function loadCheckout(){
   return loader;
 }
 
+function verify(result){
+  return api('/api/payment-verify',{
+    orderId:result.razorpay_order_id,paymentId:result.razorpay_payment_id,signature:result.razorpay_signature
+  });
+}
+
+async function waitForCapture(orderId){
+  if(!orderId)return {paid:false};
+  for(let attempt=0;attempt<4;attempt++){
+    if(attempt)await new Promise(resolve=>setTimeout(resolve,2000));
+    const status=await api('/api/payment-status',{orderId}).catch(()=>null);
+    if(status?.paid)return status;
+  }
+  return {paid:false};
+}
+
+async function completePayment(result,orderId){
+  if(result.razorpay_payment_id&&result.razorpay_order_id&&result.razorpay_signature){
+    const verified=await verify(result).catch(()=>null);
+    if(verified?.paid)return verified;
+  }
+  return waitForCapture(orderId);
+}
+
 export async function openRazorpay(purpose,rideId,details={}){
+  const capacitor=window.Capacitor;
+  const android=capacitor?.getPlatform?.()==='android';
+  const native=android&&capacitor.isPluginAvailable?.('MoveRoutePayment')?capacitor.Plugins?.MoveRoutePayment||capacitor.registerPlugin?.('MoveRoutePayment'):null;
+  if(android&&!native)throw Error('Update the MoveRoute app to use in-app UPI payment.');
   const order=await api('/api/payment-order',{purpose,rideId,...details});
-  if(typeof order.paid==='boolean')return order;
+  if(typeof order.paid==='boolean')return order.paid?order:waitForCapture(order.orderId);
+  const prefill={...order.prefill};
+  if(prefill.contact&&prefill.email)prefill.method='upi';
+  const options={
+    key:order.key,amount:order.amount,currency:'INR',order_id:order.orderId,
+    name:'MoveRoute',description:labels[purpose],prefill,
+    ...(order.prefill?.contact?{readonly:{contact:true},hidden:{contact:true}}:{}),
+    config:{display:upiDisplay},theme:{color:'#94640c'}
+  };
+  if(native){
+    const result=await native.open(options);
+    if(result.cancelled||result.failed)return result;
+    return completePayment(result,order.orderId);
+  }
   await loadCheckout();
   if(typeof window.Razorpay!=='function')throw Error('Razorpay Checkout is unavailable.');
-  const customerPayment=['ride_fare','ride_prepaid','wallet_topup'].includes(purpose);
   return new Promise((resolve,reject)=>{
     let checking=false,failed=false;
     const checkout=new window.Razorpay({
-      key:order.key,amount:order.amount,currency:'INR',order_id:order.orderId,
-      name:'MoveRoute',description:labels[purpose],
-      ...(customerPayment?{config:{display:rideUpiDisplay}}:{}),
-      theme:{color:'#94640c'},modal:{ondismiss:()=>{if(!checking)resolve(failed&&customerPayment?{failed:true}:{cancelled:true});}},
-      handler:async result=>{
-        checking=true;
-        try{
-          resolve(await api('/api/payment-verify',{
-            orderId:result.razorpay_order_id,paymentId:result.razorpay_payment_id,signature:result.razorpay_signature
-          }));
-        }catch(error){reject(error);}
-      }
+      ...options,
+      modal:{ondismiss:()=>{if(!checking)resolve(failed?{failed:true}:{cancelled:true});}},
+      handler:result=>{checking=true;completePayment(result,order.orderId).then(resolve,reject);}
     });
     checkout.on?.('payment.failed',()=>{failed=true;});
     checkout.open();

@@ -228,3 +228,7 @@ html body .captain-app #captain-nav:not([hidden])>button:not([hidden]){
 html body .captain-app #captain-nav[hidden],
 html body .captain-app #captain-nav>button[hidden]{display:none!important}
 .captain-location-status{margin:4px 0 10px;color:#47675a;font-size:.84rem}
+
+.captain-app .captain-idle-map [data-live-map-canvas]{height:clamp(220px,33svh,370px);border-radius:17px}
+.captain-app .captain-idle-map .captain-map-caption:not(:empty){display:block}
+.captain-app .captain-idle-map .captain-map-caption:empty{display:none}

@@ -1,5 +1,5 @@
 package in.moveroute.app;
 
-import com.getcapacitor.BridgeActivity;
+import in.moveroute.nativebridge.PaymentActivity;
 
-public class MainActivity extends BridgeActivity {}
+public class MainActivity extends PaymentActivity {}

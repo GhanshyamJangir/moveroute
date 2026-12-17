@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {bookingCommission,passPricePaise,paymentMatches,payFromBalance,razorpayWebhook,recordCollectedRide,validSignature} from '../lib/ride-settlement.js';
+import {bookingCommission,checkoutStatus,createCheckout,passPricePaise,paymentMatches,payFromBalance,razorpayWebhook,recordCollectedRide,validSignature} from '../lib/ride-settlement.js';
 
 test('Captain page emits the profile mount point',()=>{
   const page=readFileSync(new URL('../public/panels/operations.js',import.meta.url),'utf8');
@@ -136,4 +136,31 @@ test('Captured prepayment confirms a booking once and never restarts a cancelled
     assert.equal(updates,1);
     assert.equal(ride.status,initialStatus==='cancelled'?'cancelled':'searching');
   }
+});
+
+test('Pass checkout uses the signed-in mobile number and recovered status is scoped to the payer',async t=>{
+  const settings={RAZORPAY_KEY_ID:'rzp_test_sample',RAZORPAY_KEY_SECRET:'secret',RAZORPAY_WEBHOOK_SECRET:'webhook'};
+  const previous=Object.fromEntries(Object.keys(settings).map(key=>[key,process.env[key]]));
+  Object.assign(process.env,settings);
+  t.after(()=>{
+    for(const [key,value] of Object.entries(previous)){
+      if(value===undefined)delete process.env[key];
+      else process.env[key]=value;
+    }
+  });
+  const vendor=t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(url,'https://api.razorpay.com/v1/orders');
+    assert.equal(JSON.parse(options.body).amount,3500);
+    return Response.json({id:'order_pass',currency:'INR',amount:3500});
+  });
+  const owner={id:'captain',role:'picker',status:'active',phone:'9876543210',name:'Captain'};
+  const db={
+    query:async(sql,args)=>({rows:args[1]===owner.id?[{id:'order_pass',amount_paise:3500,payment_id:'pay_pass'}]:[]}),
+    connect:async()=>({query:async sql=>({rows:sql.startsWith('SELECT drive_pass_until')?[{}]:[]}),release(){}})
+  };
+  const response=await createCheckout(db,owner,{purpose:'daily_pass',phone:'1111111111'});
+  assert.deepEqual((await response.json()).prefill,{contact:'+919876543210',name:'Captain'});
+  assert.equal((await checkoutStatus(db,{...owner,id:'another-account'},{orderId:'order_pass'})).status,404);
+  assert.deepEqual(await (await checkoutStatus(db,owner,{orderId:'order_pass'})).json(),{paid:true});
+  assert.equal(vendor.mock.callCount(),1);
 });

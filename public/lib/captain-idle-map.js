@@ -1,8 +1,5 @@
-/* MR_CRISP_MAP_2026 */
-/* Idle Captain map. No paid map key needed for pilot; OSM tile server use is
- * subject to https://operations.osmfoundation.org/policies/tiles/ .
- * This is NOT Google Maps. Open Google Maps for turn-by-turn navigation.
- */
+import {googleMap,googleDenied} from '/lib/google-trip-map.js';
+
 let leafletPromise;
 const valid=(lat,lng)=>Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180;
 export function loadLeaflet(){
@@ -22,86 +19,101 @@ export function loadLeaflet(){
 export function mountCaptainIdleMap(root){
   const workspace=root.querySelector('.ride-workspace');
   if(!workspace)return {update(){},location(){},destroy(){}};
-  const panel=document.createElement('section');panel.className='captain-idle-map';panel.hidden=true;
-  panel.innerHTML=`<div class="captain-map-head"><strong>Nearby map</strong><a hidden target="_blank" rel="noopener">Navigate ↗</a></div>
-    <div class="captain-map-canvas" aria-label="Map of your approximate current location"></div>
+  const panel=document.createElement('section');
+  panel.className='captain-idle-map live-captain-map';
+  panel.hidden=true;
+  panel.innerHTML=`<div class="captain-map-canvas" data-live-map-canvas aria-label="Nearby map"></div>
     <div class="captain-demand-key" hidden aria-label="Pickup demand in the last 7 days"><span>Pickup demand</span><span data-level="high">High</span><span data-level="medium">Medium</span><span data-level="low">Low</span></div>
-    <p class="captain-map-caption">Loading map…</p>`;
+    <p class="captain-map-caption" role="status">Loading map…</p>`;
   workspace.insertBefore(panel,workspace.querySelector('.ride-content'));
-  const caption=panel.querySelector('.captain-map-caption');
   const canvas=panel.querySelector('.captain-map-canvas');
+  const caption=panel.querySelector('.captain-map-caption');
   const demandKey=panel.querySelector('.captain-demand-key');
-  let map=null,leaflet=null,marker=null,zoneLayer=null,trip=null,active=false,ready=false,cacheLocation=null,lastDemand=0;
-  function showTrip(){
-    canvas.hidden=Boolean(trip);
-    const title=panel.querySelector('.captain-map-head strong');
-    const link=panel.querySelector('.captain-map-head a');
-    link.hidden=!trip;
-    if(trip){
-      demandKey.hidden=true;
-      zoneLayer?.clearLayers();
-      title.textContent='Ride route';
-      const origin=trip.pickup_lat!=null&&trip.pickup_lng!=null?trip.pickup_lat+','+trip.pickup_lng:trip.pickup_address;
-      const destination=trip.drop_lat!=null&&trip.drop_lng!=null?trip.drop_lat+','+trip.drop_lng:trip.drop_address;
-      link.href='https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1',origin,destination,travelmode:'driving'});
-      caption.textContent='';
-    }else{
-      title.textContent='Nearby map';
-      link.removeAttribute('href');
-    }
+  const defaultCenter={lat:26.9124,lng:75.7873};
+  const key=document.querySelector('meta[name="moveroute-maps-js-key"]')?.content;
+  let map,position,loading=false,lastDemand=0,centered=false,googleActive=false;
+  async function leafletMap(center){
+    const L=await loadLeaflet();
+    const fallback=L.map(canvas,{scrollWheelZoom:false,zoomControl:false}).setView(center,position?16:13);
+    fallback.attributionControl.setPrefix(false);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',maxZoom:19
+    }).addTo(fallback);
+    const layer=L.layerGroup().addTo(fallback);
+    const icon=L.divIcon({className:'live-captain-map-pin',html:'<span aria-hidden="true">🏍</span>',iconSize:[40,40],iconAnchor:[20,20]});
+    let marker;
+    return {
+      move(kind,point){
+        if(marker)marker.setLatLng(point);
+        else marker=L.marker(point,{icon,title:'Captain location',alt:'Captain location'}).addTo(fallback);
+      },
+      fit([point]){fallback.setView(point,16);},
+      follow(point){if(!fallback.getBounds().pad(-.18).contains(point))fallback.panTo(point);},
+      drawDemand(zones){
+        layer.clearLayers();
+        for(const {lat,lng,color,opacity} of zones)L.rectangle([[lat-.01,lng-.01],[lat+.01,lng+.01]],
+          {color,weight:2,fillColor:color,fillOpacity:opacity}).addTo(layer);
+      },
+      resize(){fallback.invalidateSize();},
+      destroy(){fallback.remove();}
+    };
   }
   async function display(){
-    if(!active||trip||ready)return;
-    ready=true;
+    if(loading||map||panel.hidden)return;
+    loading=true;
     try{
-      leaflet=await loadLeaflet();
-      if(!active||trip||!panel.isConnected){ready=false;return;}
-      map=leaflet.map(canvas,{zoomControl:false,attributionControl:true}).setView(cacheLocation?[cacheLocation.lat,cacheLocation.lng]:[26.9124,75.7873],cacheLocation?16:13);
-      leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
-        attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',maxZoom:19
-      }).addTo(map);
-      zoneLayer=leaflet.layerGroup().addTo(map);
-      if(cacheLocation)location(cacheLocation.lat,cacheLocation.lng);
-      showTrip();
+      const center=position||defaultCenter;
+      if(key&&!googleDenied)map=await googleMap(canvas,key,center,position?16:13).catch(()=>null);
+      googleActive=Boolean(map);
+      if(!map)map=await leafletMap(center);
+      if(!panel.isConnected){map.destroy();map=null;return;}
+      if(position)location(position.lat,position.lng);
       caption.textContent='';
-      await loadDemand();
-      requestAnimationFrame(()=>map?.invalidateSize());
-    }catch{caption.textContent='Map temporarily unavailable.';ready=false;}
+      void loadDemand();
+    }catch{caption.textContent='Map temporarily unavailable.';}
+    finally{loading=false;}
   }
   async function loadDemand(){
-    if(trip||!map||!zoneLayer||Date.now()-lastDemand<120000)return;
+    if(panel.hidden||!map||Date.now()-lastDemand<120000)return;
     lastDemand=Date.now();
     try{
-      const res=await fetch('/api/captain-demand',{credentials:'same-origin',cache:'no-store'});
-      if(!res.ok)throw Error('No data');
-      const payload=await res.json();
-      if(trip||!map)return;
-      const zones=(payload.zones||[]).filter(z=>valid(Number(z.lat),Number(z.lng))&&Number(z.rides)>=3);
-      demandKey.hidden=!zones.length;
-      zoneLayer.clearLayers();
-      const peak=Math.max(3,...zones.map(z=>z.rides));
-      for(const z of zones){
+      const response=await fetch('/api/captain-demand',{credentials:'same-origin',cache:'no-store'});
+      if(!response.ok)return;
+      const {zones=[]}=await response.json();
+      if(!map||!panel.isConnected)return;
+      const nearby=zones.map(z=>({lat:Number(z.lat),lng:Number(z.lng),rides:Number(z.rides)})).filter(z=>valid(z.lat,z.lng)&&z.rides>=3);
+      const peak=Math.max(3,...nearby.map(z=>z.rides));
+      demandKey.hidden=!nearby.length;
+      map.drawDemand(nearby.map(z=>{
         const ratio=z.rides/peak;
-        const color=ratio>=.7?'#c93526':ratio>=.4?'#dc7900':'#c9a000';
-        const lat=Number(z.lat),lng=Number(z.lng);
-        leaflet.rectangle([[lat-.01,lng-.01],[lat+.01,lng+.01]],{color,weight:2,fillColor:color,fillOpacity:ratio>=.7?.34:.2})
-          .bindPopup(`${z.rides} accepted or completed pickups in this area in the past 7 days`)
-          .addTo(zoneLayer);
-      }
-      caption.textContent='';
-    }catch{caption.textContent='Demand indicators temporarily unavailable.';}
+        return {...z,color:ratio>=.7?'#c93526':ratio>=.4?'#dc7900':'#c9a000',opacity:ratio>=.7?.34:.2};
+      }));
+    }catch{/* The map and GPS marker work without pickup demand. */}
   }
   function location(lat,lng){
     lat=Number(lat);lng=Number(lng);
     if(!valid(lat,lng))return;
-    cacheLocation={lat,lng};
-    if(!map||!leaflet)return;
-    if(!marker){marker=leaflet.circleMarker([lat,lng],{radius:8,color:'#ffffff',weight:3,fillColor:'#176ce0',fillOpacity:1}).addTo(map).bindPopup('Your location');if(!trip)map.setView([lat,lng],16);}
-    else marker.setLatLng([lat,lng]);
+    position={lat,lng};
+    if(!map)return;
+    map.move('captain',position);
+    if(centered)map.follow(position);
+    else{map.fit([position]);centered=true;}
   }
   return {
-    update(show,ride){active=Boolean(show);if(trip&&!ride)lastDemand=0;trip=ride;panel.hidden=!active;if(active){showTrip();void display();if(map&&!trip){requestAnimationFrame(()=>map.invalidateSize());void loadDemand();}}},
+    update(show){
+      panel.hidden=!show;
+      if(!show)return;
+      if(googleActive&&googleDenied){
+        map?.destroy();
+        map=null;
+        googleActive=false;
+        centered=false;
+        lastDemand=0;
+      }
+      if(map){requestAnimationFrame(()=>map?.resize?.());void loadDemand();}
+      else void display();
+    },
     location,
-    destroy(){map?.remove();map=null;panel.remove();}
+    destroy(){map?.destroy();map=null;panel.remove();}
   };
 }

@@ -1,0 +1,92 @@
+const colors={pickup:'#006645',drop:'#b25314',captain:'#142b43'};
+let googleMapsPromise;
+export let googleDenied=false;
+function loadGoogleMaps(key){
+  if(window.google?.maps?.importLibrary)return Promise.resolve(window.google.maps);
+  googleMapsPromise??=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    const callback='moverouteGoogleMapsReady';
+    const previousAuthFailure=window.gm_authFailure;
+    function fail(){
+      googleDenied=true;
+      clearTimeout(timeout);
+      delete window[callback];
+      script.remove();
+      reject(new Error('Google Maps unavailable'));
+    }
+    const timeout=setTimeout(fail,12000);
+    window.gm_authFailure=()=>{
+      window.gm_authFailure=previousAuthFailure;
+      fail();
+      previousAuthFailure?.();
+    };
+    window[callback]=()=>{
+      clearTimeout(timeout);
+      delete window[callback];
+      resolve(window.google.maps);
+    };
+    script.src='https://maps.googleapis.com/maps/api/js?'+new URLSearchParams({key,callback,loading:'async',v:'weekly'});
+    script.async=true;
+    script.onerror=fail;
+    document.head.append(script);
+  });
+  return googleMapsPromise;
+}
+
+export async function googleMap(canvas,key,center,zoom=15){
+  const maps=await loadGoogleMaps(key);
+  const {Map,OverlayView,Polyline,Rectangle}=await maps.importLibrary('maps');
+  const map=new Map(canvas,{center,zoom,disableDefaultUI:true,zoomControl:false,gestureHandling:'cooperative'});
+  let demand=[];
+  const line=new Polyline({map,strokeColor:'#2563eb',strokeOpacity:.95,strokeWeight:5});
+  class Pin extends OverlayView{
+    constructor(kind){
+      super();
+      this.element=document.createElement('span');
+      this.element.className='live-captain-map-pin live-captain-map-pin--'+kind;
+      this.element.style.backgroundColor=colors[kind];
+      this.element.textContent={captain:'🏍',pickup:'P',drop:'D'}[kind];
+      this.element.title={captain:'Captain location',pickup:'Pickup',drop:'Drop-off'}[kind];
+      this.element.setAttribute('role','img');
+      this.element.setAttribute('aria-label',this.element.title);
+    }
+    onAdd(){this.getPanes().overlayLayer.append(this.element);}
+    onRemove(){this.element.remove();}
+    draw(){
+      const pixel=this.getProjection()?.fromLatLngToDivPixel(this.location);
+      if(pixel){this.element.style.left=pixel.x+'px';this.element.style.top=pixel.y+'px';}
+    }
+    move(location){
+      this.location=new maps.LatLng(location);
+      if(!this.getMap())this.setMap(map);
+      else this.draw();
+    }
+  }
+  const pins={captain:new Pin('captain'),pickup:new Pin('pickup'),drop:new Pin('drop')};
+  function drawDemand(zones){
+    for(const zone of demand)zone.setMap(null);
+    demand=zones.map(({lat,lng,color,opacity})=>new Rectangle({
+      map,bounds:{south:lat-.01,west:lng-.01,north:lat+.01,east:lng+.01},
+      strokeColor:color,strokeWeight:2,fillColor:color,fillOpacity:opacity,clickable:false
+    }));
+  }
+  return {
+    drawDemand,
+    move(kind,point){if(point)pins[kind].move(point);else pins[kind].setMap(null);},
+    fit(points){
+      const bounds=new maps.LatLngBounds();
+      for(const point of points)bounds.extend(point);
+      if(points.length===1||bounds.getNorthEast().equals(bounds.getSouthWest())){map.setCenter(points[0]);map.setZoom(16);}
+      else map.fitBounds(bounds,44);
+    },
+    follow(point){if(!map.getBounds()?.contains(point))map.panTo(point);},
+    draw(path){line.setPath(path||[]);},
+    async route(origin,destination){
+      const {Route}=await maps.importLibrary('routes');
+      const {routes}=await Route.computeRoutes({origin,destination,travelMode:'DRIVING',fields:['path']});
+      return routes?.[0]?.path?.map(point=>({lat:typeof point.lat==='function'?point.lat():point.lat,lng:typeof point.lng==='function'?point.lng():point.lng}));
+    },
+    destroy(){drawDemand([]);line.setMap(null);for(const pin of Object.values(pins))pin.setMap(null);maps.event.clearInstanceListeners(map);canvas.replaceChildren();}
+  };
+}
+

@@ -110,9 +110,9 @@ function customerForm(rides,savedPlaces,online,wallet){
    <fieldset class="ride-pay-options ride-book-payment"><legend>Payment method</legend>
      <label><input type="radio" name="paymentPreference" value="cash" checked> Cash</label>
      <label><input type="radio" name="paymentPreference" value="online_upi" ${online?'':'disabled'}> Online UPI${online?'':' · Unavailable'}</label>
-     ${wallet===undefined?'':'<label><input type="radio" name="paymentPreference" value="wallet"> Wallet</label>'}
+     <label><input type="radio" name="paymentPreference" value="wallet" ${wallet===undefined?'disabled aria-describedby="ride-wallet-status"':''}> Wallet</label>
    </fieldset>
-   ${wallet===undefined?'':`<div class="ride-action-row"><span>Wallet balance ${rupee(wallet/100)}</span>
+   ${wallet===undefined?'<small id="ride-wallet-status">Wallet top-ups are currently disabled.</small>':`<div class="ride-action-row"><span>Wallet balance ${rupee(wallet/100)}</span>
      <button type="button" class="button secondary" data-wallet-topup>Add money</button></div>`}
    <details class="ride-schedule-choice"><summary>Schedule pickup</summary><div class="ride-pickup-time"><label>Pickup time<select name="pickupMode"><option value="now">Now</option><option value="later">Schedule</option></select></label><label class="ride-schedule-label" hidden>Scheduled pickup<input name="scheduledAt" type="datetime-local"></label></div></details>
    <a class="button secondary ride-preview-route" href="https://www.google.com/maps" target="_blank" rel="noopener">Check route in Google Maps</a>
@@ -490,7 +490,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     const rides=(data.rides||[]).filter(ride=>role!=='picker'||ride.status!=='offered'||Date.parse(ride.offer_expires_at)>Date.now());
     if(role==='picker') {
       const current=rides.find(r=>['offered','accepted','arrived','in_progress'].includes(r.status));
-      idleMap?.update(!current||current.status==='offered',null);
+      idleMap?.update(!current||current.status==='offered');
       if(earningsStrip){
         earningsStrip.classList.toggle('ride-earnings-inactive',Boolean(current));
         const collecting=rides.some(r=>r.status==='completed'&&r.payment_status!=='collected');

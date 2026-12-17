@@ -51,7 +51,7 @@ export function mountCaptainProfile(host){
         const active=future(pass.until),order=pending(purpose);
         const title=purpose==='daily_pass'?'Ride Pass':'Parcel Pass';
         return `<article class="wallet-pass"><strong>${title} · ${money(pass.pricePaise)}</strong><p>${active?t.until+' '+date(pass.until):'24 hours · ₹3 commission per '+(purpose==='daily_pass'?'ride':'parcel')}</p>
-          ${wallet?.online&&(!active||order)?`<button type="button" class="button primary" data-wallet-pay="${purpose}">${order?'Resume payment':'Pay with Razorpay'}</button>`:''}
+          ${wallet?.online&&(!active||order)?`<button type="button" class="button primary" data-wallet-pay="${purpose}">${order?'Resume payment':'Pay online'}</button>`:''}
           ${wallet&&!active&&!order?`<button type="button" class="button secondary" data-wallet-pass="${purpose}" data-pass-price="${pass.pricePaise}">Use wallet balance</button>`:''}</article>`;
       }).join('')+(wallet?'':'<p role="status">Pass activation is temporarily unavailable.</p><button type="button" class="button secondary" data-wallet-retry>Try again</button>');
       const dues=wallet?Math.max(0,-wallet.balancePaise):0;
@@ -89,11 +89,12 @@ export function mountCaptainProfile(host){
     try{
       const result=button.dataset.walletPay?await openRazorpay(purpose):await api('/api/captain-pass-balance',{purpose});
       if(result.cancelled)return;
+      if(result.failed){updateWalletMessage('Payment failed. You can retry.');return;}
       if(button.dataset.walletPass){
         const title=purpose==='daily_pass'?'Ride Pass':'Parcel Pass';
         updateWalletMessage(`${title} active · ${money(result.debitedPaise)} deducted. ${balanceLabel(result.balancePaise)} ${money(Math.abs(result.balancePaise))}.`);
       }else{
-        updateWalletMessage(result.paid===false?'Payment is being confirmed. Check again shortly.':'Razorpay payment confirmed.');
+        updateWalletMessage(result.paid===false?'Payment is being confirmed. Check again shortly.':purpose==='commission_due'?'Online payment confirmed.':(purpose==='daily_pass'?'Ride Pass':'Parcel Pass')+' active · Online payment confirmed.');
       }
       await refresh();
       host.querySelector('[data-wallet-message]')?.scrollIntoView({block:'nearest'});
