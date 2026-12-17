@@ -114,7 +114,7 @@
 .ride-recent button::after{font-size:1.25rem}
 
 .live-captain-map{display:grid;gap:6px;min-width:0}
-.live-captain-map [data-live-map-canvas]{width:100%;min-height:210px;border-radius:12px;z-index:0}
+.live-captain-map [data-live-map-canvas]{width:100%;height:clamp(240px,46vw,390px);border-radius:14px;overflow:hidden;z-index:0}
 .live-captain-map [data-live-map-canvas][hidden]{display:none}
 .live-captain-map p{margin:0;padding:5px 2px;color:#456269}
 .live-captain-map-pin{display:grid;place-items:center;background:#006645;color:#fff;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px #15392e4d;font-size:17px}
@@ -138,4 +138,13 @@
 .wallet-entries{list-style:none;padding:0;margin:0}
 .wallet-entries li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #e1e7e5}
 .wallet-entries small{display:block;color:#536072}
-.captain-earnings-strip #captain-wallet-shortcut{grid-column:1/-1;justify-self:stretch;text-align:left}
+.captain-app .captain-pass-shortcut{display:flex;align-items:center;justify-content:space-between;min-height:44px;width:100%;margin:0 0 10px;text-align:left}
+.captain-app .captain-pass-shortcut[hidden]{display:none}
+
+.live-trip-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.82rem;color:#314b54}
+.live-trip-legend[hidden]{display:none}
+.live-trip-legend span{display:inline-flex;align-items:center;gap:4px}
+.live-trip-legend b{display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#006645;color:#fff}
+.live-trip-legend span+span b{background:#b25314}
+.live-captain-map-pin--captain,.live-captain-map-pin--pickup,.live-captain-map-pin--drop{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;box-sizing:border-box;font-size:13px;font-weight:800}
+.live-captain-map-pin--captain{width:40px;height:40px;font-size:19px;z-index:1}

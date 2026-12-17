@@ -50,3 +50,28 @@ test('Admin cleanup requires confirmation and rejects active trips',async()=>{
   assert.equal(calls.at(-1),'ROLLBACK');
   assert.ok(calls.every(sql=>!sql.startsWith('DELETE')));
 });
+
+test('Tracking map keeps booking pins available without fresh GPS and switches legs after pickup',async()=>{
+  const pickup={lat:26.91,lng:75.81},drop={lat:26.92,lng:75.82};
+  const owner={role:'customer',status:'active',id:'customer'};
+  const updatedAt='2026-12-17T04:00:00Z';
+  let trip;
+  const db={query:async(sql,[,customerId,stages])=>{
+    assert.match(sql,/LEFT JOIN accounts/);
+    assert.match(sql,/interval '90 seconds'/);
+    assert.match(sql,/t\.customer_id=\$2/);
+    assert.ok(stages.includes(trip.status));
+    return {rows:customerId===owner.id?[trip]:[]};
+  }};
+  for(const [id,before,after] of [
+    ['RD-1234567890ABCD12','arrived','in_progress'],
+    ['MP-1234567890ABCD12','accepted','picked_up']
+  ]){
+    const req=new Request('https://moveroute.test/api/live-trip-position?map=1&id='+id);
+    trip={status:before,pickup_lat:'26.91',pickup_lng:'75.81',drop_lat:'26.92',drop_lng:'75.82',lat:null,lng:null};
+    assert.deepEqual(await (await liveTripPosition(db,owner,req)).json(),{point:null,trip:{pickup,drop,leg:'pickup'}});
+    Object.assign(trip,{status:after,lat:'26.91',lng:'75.81',updatedAt});
+    assert.deepEqual(await (await liveTripPosition(db,owner,req)).json(),{point:{...pickup,updatedAt},trip:{pickup,drop,leg:'drop'}});
+    assert.deepEqual(await (await liveTripPosition(db,{...owner,id:'other'},req)).json(),{point:null,trip:null});
+  }
+});

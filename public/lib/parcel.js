@@ -222,9 +222,14 @@ function mainPanel(role,root){
     }else if(role==='picker'){stopHeartbeat();}
     const activeParcels=role==='admin'?data.parcels:data.parcels.filter(p=>!['delivered','cancelled'].includes(p.status));
     const orders=`<h3>${role==='admin'?'Parcel orders':'Current parcels'} (${activeParcels.length})</h3><div class="parcel-list">${activeParcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No active parcels</p>'}</div>`;
+    const liveHosts=new Map([...contents.querySelectorAll('[data-live-captain]')].map(host=>[host.dataset.liveCaptain,host]));
     contents.innerHTML=role==='admin'
       ?adminView(data)+`<section class="parcel-tab-panel card" data-parcel-panel="orders">${renderNotes(data)}${orders}</section>`
       :renderNotes(data)+(role==='customer'?renderBookingForm(data.settings):'')+(role==='picker'?captainView(data):'')+orders;
+    for(const host of contents.querySelectorAll('[data-live-captain]')){
+      const existing=liveHosts.get(host.dataset.liveCaptain);
+      if(existing)host.replaceWith(existing);
+    }
     liveMap?.refresh();
     if(role==='admin')showParcelTab();
     const simulator=contents.querySelector('#parcel-fare-simulator');

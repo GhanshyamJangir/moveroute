@@ -21,40 +21,53 @@ const copy={
 export function mountCaptainProfile(host){
   if(!host)return null;
   let sequence=0;
-  const refresh=async()=>{
+  let requestedSection;
+  const fallbackPasses={daily_pass:{pricePaise:3500},parcel_pass:{pricePaise:2100}};
+  const refresh=async(sectionToOpen)=>{
+    if(sectionToOpen)requestedSection=sectionToOpen;
     const current=++sequence;
     try{
-      const [{profile:p,stats,feedback},wallet]=await Promise.all([
-        api('/api/captain-profile'),api('/api/captain-wallet').catch(()=>null)
+      const [profileResult,wallet]=await Promise.all([
+        api('/api/captain-profile').catch(()=>null),api('/api/captain-wallet').catch(()=>null)
       ]);
       if(current!==sequence)return;
-      const language=p.profile_language==='hi'?'hi':'en',t=copy[language];
+      const {profile:p,stats,feedback}=profileResult||{};
+      const language=p?.profile_language==='hi'?'hi':'en',t=copy[language];
       const opened=new Set([...host.querySelectorAll('details[open]')].map(node=>node.dataset.section));
+      if(!host.querySelector('[data-section="pass"]'))opened.add('pass');
+      if(requestedSection)opened.add(requestedSection);
       const section=(key,body)=>`<details data-section="${key}" ${opened.has(key)?'open':''}><summary>${t[key]}</summary><div>${body}</div></details>`;
-      const pending=purpose=>wallet?.pending.find(item=>item.purpose===purpose);
-      const passControls=wallet?Object.entries(wallet.passes).map(([purpose,pass])=>{
+      const pending=purpose=>wallet?.pending?.find(item=>item.purpose===purpose);
+      const passControls=Object.entries(wallet?.passes||fallbackPasses).map(([purpose,pass])=>{
         const active=future(pass.until),order=pending(purpose);
         const title=purpose==='daily_pass'?'Ride Pass':'Parcel Pass';
-        return `<article class="wallet-pass"><strong>${title} · ${money(pass.pricePaise)}</strong><p>${active?t.until+' '+date(pass.until):'24 hours · ₹3 commission per accepted '+(purpose==='daily_pass'?'ride':'parcel')}</p>
-          ${wallet.online&&(!active||order)?`<button type="button" class="button primary" data-wallet-pay="${purpose}">${order?'Resume payment':'Pay with Razorpay'}</button>`:''}
-          ${!active&&!order?`<button type="button" class="button secondary" data-wallet-pass="${purpose}" data-pass-price="${pass.pricePaise}">Use wallet balance</button>`:''}</article>`;
-      }).join(''):'<p>Pass information is temporarily unavailable.</p>';
+        return `<article class="wallet-pass"><strong>${title} · ${money(pass.pricePaise)}</strong><p>${active?t.until+' '+date(pass.until):'24 hours · ₹3 commission per '+(purpose==='daily_pass'?'ride':'parcel')}</p>
+          ${wallet?.online&&(!active||order)?`<button type="button" class="button primary" data-wallet-pay="${purpose}">${order?'Resume payment':'Pay with Razorpay'}</button>`:''}
+          ${wallet&&!active&&!order?`<button type="button" class="button secondary" data-wallet-pass="${purpose}" data-pass-price="${pass.pricePaise}">Use wallet balance</button>`:''}</article>`;
+      }).join('')+(wallet?'':'<p role="status">Pass activation is temporarily unavailable.</p><button type="button" class="button secondary" data-wallet-retry>Try again</button>');
       const dues=wallet?Math.max(0,-wallet.balancePaise):0;
       const entryNames={ride_commission:'Ride commission',parcel_commission:'Parcel commission',online_ride_earnings:'Online ride earnings',daily_pass:'Ride Pass',parcel_pass:'Parcel Pass',dues_payment:'Dues payment',payment_refund:'Refund adjustment'};
       const walletPanel=wallet?`<p class="wallet-balance"><strong>${money(wallet.balancePaise)}</strong> <span>${dues?'Dues outstanding':'Settlement balance'}</span></p>
         ${wallet.online&&(dues>=100||pending('commission_due'))?`<button type="button" class="button primary" data-wallet-pay="commission_due">${pending('commission_due')?'Resume dues payment':'Pay dues · '+money(dues)}</button>`:''}
         <ul class="wallet-entries">${wallet.entries.map(entry=>`<li><span>${entryNames[entry.kind]||'Adjustment'}<small>${date(entry.created_at)}</small></span><strong>${money(entry.amount_paise)}</strong></li>`).join('')||'<li>No transactions yet.</li>'}</ul>`:'<p>Wallet is temporarily unavailable.</p>';
-      host.innerHTML=section('performance',`<dl><dt>${t.rides}</dt><dd>${stats.rides}</dd><dt>${t.parcels}</dt><dd>${stats.parcels}</dd><dt>${t.rating}</dt><dd>${escape(stats.rating??'—')}</dd></dl>`)+
+      host.innerHTML=section('pass',passControls)+section('wallet',walletPanel)+(p?section('performance',`<dl><dt>${t.rides}</dt><dd>${stats.rides}</dd><dt>${t.parcels}</dt><dd>${stats.parcels}</dd><dt>${t.rating}</dt><dd>${escape(stats.rating??'—')}</dd></dl>`)+
         section('profile',`<strong>${escape(p.name)}</strong><p>${escape(p.email)} · ${escape(p.phone)}</p><p>${escape(p.city)} · ${escape(p.vehicle_no)}</p>`)+
         section('id',`<div class="captain-id-card"><img src="/moveroute-logo.png" alt="MoveRoute"><strong>${escape(p.name)}</strong><small>Captain ID</small><code>${escape(p.id)}</code><span>${escape(p.vehicle_no||'')}</span></div>`)+
         section('documents',Object.entries(documentNames).map(([key,name])=>p[key]?`<a class="button secondary" href="/api/picker-document?id=${encodeURIComponent(p.id)}&amp;kind=${key}" target="_blank" rel="noopener">${name}</a>`:`<p>${name} · —</p>`).join(''))+
         section('language',`<form data-profile-action="language"><label>${t.language}<select name="language"><option value="en" ${language==='en'?'selected':''}>English</option><option value="hi" ${language==='hi'?'selected':''}>हिन्दी</option></select></label><button class="button secondary">${t.apply}</button></form>`)+
-        section('pass',passControls)+section('wallet',walletPanel)+
-        section('support',faq.map(([id,en,hi,answerEn,answerHi])=>`<details data-section="faq-${id}" ${opened.has('faq-'+id)?'open':''}><summary>${language==='hi'?hi:en}</summary><p>${language==='hi'?answerHi:answerEn}</p><form data-profile-action="feedback" data-question="${id}"><span>${t.helpful}</span><button class="button secondary" value="yes" aria-pressed="${feedback[id]===true}">👍 ${t.yes}</button><button class="button secondary" value="no" aria-pressed="${feedback[id]===false}">👎 ${t.no}</button></form></details>`).join(''))+
+        section('support',faq.map(([id,en,hi,answerEn,answerHi])=>`<details data-section="faq-${id}" ${opened.has('faq-'+id)?'open':''}><summary>${language==='hi'?hi:en}</summary><p>${language==='hi'?answerHi:answerEn}</p><form data-profile-action="feedback" data-question="${id}"><span>${t.helpful}</span><button class="button secondary" value="yes" aria-pressed="${feedback[id]===true}">👍 ${t.yes}</button><button class="button secondary" value="no" aria-pressed="${feedback[id]===false}">👎 ${t.no}</button></form></details>`).join(''))
+        :'<p role="status">Profile details temporarily unavailable.</p><button type="button" class="button secondary" data-wallet-retry>Try again</button>')+
         '<p class="form-error" data-profile-message role="status"></p>';
+      if(requestedSection){
+        const selected=host.querySelector('[data-section="'+requestedSection+'"]');
+        selected?.scrollIntoView({block:'nearest'});
+        selected?.querySelector('summary')?.focus({preventScroll:true});
+        requestedSection=null;
+      }
     }catch(error){if(current===sequence)host.textContent=error.message;}
   };
   host.addEventListener('click',async event=>{
+    if(event.target.closest('[data-wallet-retry]')){void refresh();return;}
     const button=event.target.closest('[data-wallet-pay],[data-wallet-pass]');
     if(!button||button.disabled)return;
     const purpose=button.dataset.walletPay||button.dataset.walletPass;

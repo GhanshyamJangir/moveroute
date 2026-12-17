@@ -46,7 +46,7 @@ export function renderStaff(role) {
   renderShell('<section class="wrap page panel-page'+(admin?'':' captain-app mr-redesign')+'">'+
     '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden>'+(admin?'<h1>Dashboard</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button>':'<div class="captain-status-head mr-app-heading"><h1 class="captain-heading"><img class="mr-header-logo" src="/moveroute-logo.png" alt="MoveRoute Captain"></h1><button type="button" class="captain-online-toggle" id="captain-online-toggle" role="switch" aria-label="Accept ride requests" aria-checked="false"><span class="captain-online-label">Offline</span><span class="captain-online-dot" aria-hidden="true"></span></button><button type="button" class="mr-header-button captain-notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg></button></div>')+'</div>'+
     (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
-    (admin?'':'<section class="captain-earnings-strip" id="captain-earnings-strip" hidden aria-label="Captain earnings"><div><small>Today’s earnings</small><strong id="captain-earnings-total">₹0</strong></div><div><small>Completed</small><strong id="captain-earnings-trips">0 rides</strong></div><button type="button" id="captain-earnings-details" aria-label="Open earnings report">Details ↗</button><button type="button" id="captain-wallet-shortcut">Wallet &amp; passes ›</button></section>')+
+    (admin?'':'<section class="captain-earnings-strip" id="captain-earnings-strip" hidden aria-label="Captain earnings"><div><small>Today’s earnings</small><strong id="captain-earnings-total">₹0</strong></div><div><small>Completed</small><strong id="captain-earnings-trips">0 rides</strong></div><button type="button" id="captain-earnings-details" aria-label="Open earnings report">Details ↗</button></section><button type="button" class="button secondary captain-pass-shortcut" id="captain-pass-shortcut" hidden>Daily Passes <span aria-hidden="true">›</span></button>')+
     '<p class="form-error" id="panel-notice" role="alert"></p>'+
     (admin?'':'<section id="captain-photo-renewal" class="captain-photo-renewal" hidden><div><strong>Captain verification</strong><p>Take a new photo every 24 hours to go online.</p></div><button type="button" class="button primary">Renew live photo</button></section>')+
     '<div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div><div id="staff-accounts" hidden></div>'+
@@ -131,13 +131,7 @@ export function renderStaff(role) {
       else document.querySelector('[data-captain-tab="profile"]')?.click();
     });
   }
-  document.querySelector('#captain-wallet-shortcut')?.addEventListener('click',()=>{
-    captainNav?.querySelector('[data-captain-tab="profile"]')?.click();
-    void captainProfile?.refresh().then(()=>{
-      const wallet=profileRoot?.querySelector('[data-section="wallet"]');
-      if(wallet){wallet.open=true;wallet.scrollIntoView({block:'nearest'});}
-    });
-  });
+  const passShortcut=document.querySelector('#captain-pass-shortcut');
   let experienceMounted=false;
   let upiProfile=null;
   const onlineToggle=document.querySelector('#captain-online-toggle');
@@ -209,8 +203,8 @@ export function renderStaff(role) {
     content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=true;accountsRoot.hidden=false;
     void accountsPanel?.refresh();
   };
-  const viewProfile=()=>{
-    void captainProfile?.refresh();
+  const viewProfile=(section)=>{
+    void captainProfile?.refresh(section);
     content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=true;
     if(profileRoot)profileRoot.hidden=false;
     upiProfile?.refresh();
@@ -218,7 +212,18 @@ export function renderStaff(role) {
       document.querySelector('#captain-profile-vehicle').textContent=[vehicle.vehicleType?.replaceAll('_',' '),vehicle.vehicleNumber].filter(Boolean).join(' · ')||'No vehicle details available.';
     }).catch(()=>{document.querySelector('#captain-profile-vehicle').textContent='Vehicle details unavailable.';});
   };
-  captainNav?.addEventListener("click",e=>{const b=e.target.closest("[data-captain-tab]");if(b){captainNav.querySelectorAll("[data-captain-tab]").forEach(tab=>tab.setAttribute("aria-current",tab===b?"page":"false"));if(b.dataset.captainTab==="profile")viewProfile();else if(b.dataset.captainTab==="parcels")viewParcel();else if(b.dataset.captainTab==="rides")viewRides();else viewMoving();}});
+  function selectCaptainTab(tab,section){
+    captainNav.querySelectorAll('[data-captain-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.captainTab===tab?'page':'false'));
+    if(tab==='profile')viewProfile(section);
+    else if(tab==='parcels')viewParcel();
+    else if(tab==='rides')viewRides();
+    else viewMoving();
+  }
+  captainNav?.addEventListener('click',event=>{
+    const button=event.target.closest('[data-captain-tab]');
+    if(button)selectCaptainTab(button.dataset.captainTab);
+  });
+  passShortcut?.addEventListener('click',()=>selectCaptainTab('profile','pass'));
   let movesTab="ongoing";
   let jobs=[],pickers=[],section=0, search="", statusFilter="", selectedId="";
   const matching=job=>sections[section].filter(job) &&
@@ -269,6 +274,7 @@ export function renderStaff(role) {
     if(photoRenewal)photoRenewal.hidden=true;
     title.hidden=true;
     if(earningsStrip)earningsStrip.hidden=true;
+    if(passShortcut)passShortcut.hidden=true;
     if(nav)nav.hidden=true;
     if(captainNav)captainNav.hidden=true;
     parcelRoot.hidden=true;content.hidden=false;
@@ -286,6 +292,7 @@ export function renderStaff(role) {
     content.classList.remove("panel-auth");
     title.hidden=false;
     if(earningsStrip){earningsStrip.hidden=user.status!=="active";if(!earningsStrip.hidden)void refreshCaptainEarnings();}
+    if(passShortcut)passShortcut.hidden=user.status!=='active';
     if(onlineToggle)onlineToggle.hidden=user.status!=="active";
     captainAccountStatus=user.status;
     if(!admin&&user.status==='suspended'){
