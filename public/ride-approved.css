@@ -150,3 +150,8 @@
 .live-trip-legend span+span b{background:#b25314}
 .live-captain-map-pin--captain,.live-captain-map-pin--pickup,.live-captain-map-pin--drop{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;box-sizing:border-box;font-size:13px;font-weight:800}
 .live-captain-map-pin--captain{width:40px;height:40px;font-size:19px;z-index:1}
+
+.ride-saved-places{display:flex;gap:8px;flex-wrap:wrap}
+.ride-fare-preview{margin:0;color:var(--ride-ink);font-size:.88rem}
+.ride-fare-preview:empty{display:none}
+.captain-idle-map .captain-map-head a[hidden]{display:none}

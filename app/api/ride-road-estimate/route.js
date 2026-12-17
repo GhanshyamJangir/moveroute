@@ -160,7 +160,7 @@ async function customerEta(db,user,rideId,request){
   const estimate=async()=>{
     try{
       const route=await roadRoute(origin.lat,origin.lng,destination);
-      return route?{stage,etaMinutes:route.etaMinutes,estimatedAt:new Date().toISOString()}
+      return route?{stage,etaMinutes:route.etaMinutes,distanceKm:route.distanceKm,estimatedAt:new Date().toISOString()}
         :{stage,etaMinutes:null,reason:'route_pending'};
     }catch{return {stage,etaMinutes:null,reason:'route_pending'};}
   };

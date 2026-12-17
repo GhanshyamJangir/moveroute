@@ -20,11 +20,11 @@ export async function openRazorpay(purpose,rideId){
   if(typeof window.Razorpay!=='function')throw Error('Razorpay Checkout is unavailable.');
   const order=await api('/api/payment-order',{purpose,rideId});
   return new Promise((resolve,reject)=>{
-    let checking=false;
+    let checking=false,failed=false;
     const checkout=new window.Razorpay({
       key:order.key,amount:order.amount,currency:'INR',order_id:order.orderId,
       name:'MoveRoute',description:labels[purpose],
-      theme:{color:'#94640c'},modal:{ondismiss:()=>{if(!checking)resolve({cancelled:true});}},
+      theme:{color:'#94640c'},modal:{ondismiss:()=>{if(!checking)resolve(failed&&purpose==='ride_fare'?{failed:true}:{cancelled:true});}},
       handler:async result=>{
         checking=true;
         try{
@@ -34,6 +34,7 @@ export async function openRazorpay(purpose,rideId){
         }catch(error){reject(error);}
       }
     });
+    checkout.on?.('payment.failed',()=>{failed=true;});
     checkout.open();
   });
 }

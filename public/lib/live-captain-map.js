@@ -38,7 +38,7 @@ function loadGoogleMaps(key){
 async function googleMap(canvas,key,center){
   const maps=await loadGoogleMaps(key);
   const {Map,OverlayView,Polyline}=await maps.importLibrary('maps');
-  const map=new Map(canvas,{center,zoom:15,disableDefaultUI:true,zoomControl:true,gestureHandling:'cooperative'});
+  const map=new Map(canvas,{center,zoom:15,disableDefaultUI:true,zoomControl:false,gestureHandling:'cooperative'});
   const line=new Polyline({map,strokeColor:'#007a59',strokeOpacity:.95,strokeWeight:5});
   class Pin extends OverlayView{
     constructor(kind){
@@ -85,7 +85,7 @@ async function googleMap(canvas,key,center){
 
 async function gpsMap(canvas,center){
   const L=await loadLeaflet();
-  const map=L.map(canvas,{scrollWheelZoom:false}).setView(center,16);
+  const map=L.map(canvas,{scrollWheelZoom:false,zoomControl:false}).setView(center,16);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
     attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',maxZoom:19
   }).addTo(map);
@@ -150,7 +150,7 @@ function updateRoute(host,state,trip,point){
 
 function paintStatus(host,state,point){
   const status=host.querySelector('[data-live-map-status]');
-  const location=point?'Captain location · '+new Date(point.updatedAt).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'}):'Waiting for Captain’s GPS…';
+  const location=point?'Captain location':'Waiting for Captain’s GPS…';
   status.textContent=location+(state.route?.failed||point&&!state.map?.route?' · Road route unavailable':'');
 }
 
@@ -236,7 +236,14 @@ export function mountLiveCaptainMaps(root){
     }
   }
   const timer=setInterval(refresh,8000);
-  function stop(){clearInterval(timer);for(const state of mounted.values())dispose(state);mounted.clear();}
+  function resume(){
+    if(document.hidden)return;
+    for(const state of mounted.values())state.lastUpdate=0;
+    refresh();
+  }
+  window.addEventListener('online',resume);
+  document.addEventListener('visibilitychange',resume);
+  function stop(){clearInterval(timer);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume);for(const state of mounted.values())dispose(state);mounted.clear();}
   window.addEventListener('pagehide',stop,{once:true});
   return {refresh,stop};
 }

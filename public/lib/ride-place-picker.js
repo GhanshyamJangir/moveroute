@@ -57,6 +57,7 @@ export function mountRidePlaces(form){
       const input=form.elements[field];
       input.value=data.place.label;
       if(field==='pickup'){
+        if(form.elements.pickupLandmark&&(Number(form.elements.pickupLat.value)!==Number(data.place.lat)||Number(form.elements.pickupLng.value)!==Number(data.place.lng)))form.elements.pickupLandmark.value='';
         form.elements.pickupLat.value=data.place.lat;
         form.elements.pickupLng.value=data.place.lng;
       }else{

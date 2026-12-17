@@ -23,7 +23,7 @@ export function mountCaptainIdleMap(root){
   const workspace=root.querySelector('.ride-workspace');
   if(!workspace)return {update(){},location(){},destroy(){}};
   const panel=document.createElement('section');panel.className='captain-idle-map';panel.hidden=true;
-  panel.innerHTML=`<div class="captain-map-head"><strong>Nearby map</strong><a href="https://www.google.com/maps" target="_blank" rel="noopener">Google Maps ↗</a></div>
+  panel.innerHTML=`<div class="captain-map-head"><strong>Nearby map</strong><a hidden target="_blank" rel="noopener">Navigate ↗</a></div>
     <div class="captain-map-canvas" aria-label="Map of your approximate current location"></div>
     <div class="captain-demand-key" hidden aria-label="Pickup demand in the last 7 days"><span>Pickup demand</span><span data-level="high">High</span><span data-level="medium">Medium</span><span data-level="low">Low</span></div>
     <p class="captain-map-caption">Loading map…</p>`;
@@ -36,6 +36,7 @@ export function mountCaptainIdleMap(root){
     canvas.hidden=Boolean(trip);
     const title=panel.querySelector('.captain-map-head strong');
     const link=panel.querySelector('.captain-map-head a');
+    link.hidden=!trip;
     if(trip){
       demandKey.hidden=true;
       zoneLayer?.clearLayers();
@@ -46,7 +47,7 @@ export function mountCaptainIdleMap(root){
       caption.textContent='';
     }else{
       title.textContent='Nearby map';
-      link.href='https://www.google.com/maps';
+      link.removeAttribute('href');
     }
   }
   async function display(){
@@ -55,7 +56,7 @@ export function mountCaptainIdleMap(root){
     try{
       leaflet=await loadLeaflet();
       if(!active||trip||!panel.isConnected){ready=false;return;}
-      map=leaflet.map(canvas,{zoomControl:true,attributionControl:true}).setView(cacheLocation?[cacheLocation.lat,cacheLocation.lng]:[26.9124,75.7873],cacheLocation?16:13);
+      map=leaflet.map(canvas,{zoomControl:false,attributionControl:true}).setView(cacheLocation?[cacheLocation.lat,cacheLocation.lng]:[26.9124,75.7873],cacheLocation?16:13);
       leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
         attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',maxZoom:19
       }).addTo(map);
@@ -65,7 +66,7 @@ export function mountCaptainIdleMap(root){
       caption.textContent='';
       await loadDemand();
       requestAnimationFrame(()=>map?.invalidateSize());
-    }catch{caption.textContent='Map unavailable. Use Open Google Maps.';ready=false;}
+    }catch{caption.textContent='Map temporarily unavailable.';ready=false;}
   }
   async function loadDemand(){
     if(trip||!map||!zoneLayer||Date.now()-lastDemand<120000)return;

@@ -37,7 +37,9 @@ test('Ride ETA is private, follows the ride stage and requires recent Captain GP
 
   const pickup = await GET(request());
   assert.equal(pickup.headers.get('cache-control'), 'private, no-store');
-  assert.equal((await pickup.json()).etaMinutes, 6);
+  const approach=await pickup.json();
+  assert.equal(approach.etaMinutes, 6);
+  assert.equal(approach.distanceKm, 2.6);
   assert.equal((await (await GET(request())).json()).etaMinutes, 6);
   assert.equal(provider.mock.callCount(), 1);
 
@@ -47,7 +49,8 @@ test('Ride ETA is private, follows the ride stage and requires recent Captain GP
   const drop = await (await GET(request())).json();
   assert.equal(drop.stage, 'in_progress');
   assert.equal(drop.etaMinutes, 8);
-  assert.deepEqual(Object.keys(drop), ['stage', 'etaMinutes', 'estimatedAt']);
+  assert.equal(drop.distanceKm, 4.1);
+  assert.deepEqual(Object.keys(drop), ['stage', 'etaMinutes', 'distanceKm', 'estimatedAt']);
 
   ride.captain_location_at = new Date(now - 125000);
   assert.deepEqual(await (await GET(request())).json(), {
