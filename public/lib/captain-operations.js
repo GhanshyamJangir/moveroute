@@ -22,7 +22,16 @@ export function mountCaptainProfile(host){
   if(!host)return null;
   let sequence=0;
   let requestedSection;
+  let walletMessage='';
+  let paymentInProgress=false;
   const fallbackPasses={daily_pass:{pricePaise:3500},parcel_pass:{pricePaise:2100}};
+  const balanceLabel=amount=>amount<0?'Amount due':'Wallet balance';
+  const balanceDisplay=amount=>`<p class="wallet-balance"><span>${balanceLabel(amount)}</span> <strong>${money(Math.abs(amount))}</strong></p>`;
+  const updateWalletMessage=message=>{
+    walletMessage=message;
+    const status=host.querySelector('[data-wallet-message]');
+    if(status)status.textContent=message;
+  };
   const refresh=async(sectionToOpen)=>{
     if(sectionToOpen)requestedSection=sectionToOpen;
     const current=++sequence;
@@ -47,10 +56,12 @@ export function mountCaptainProfile(host){
       }).join('')+(wallet?'':'<p role="status">Pass activation is temporarily unavailable.</p><button type="button" class="button secondary" data-wallet-retry>Try again</button>');
       const dues=wallet?Math.max(0,-wallet.balancePaise):0;
       const entryNames={ride_commission:'Ride commission',parcel_commission:'Parcel commission',online_ride_earnings:'Online ride earnings',daily_pass:'Ride Pass',parcel_pass:'Parcel Pass',dues_payment:'Dues payment',payment_refund:'Refund adjustment'};
-      const walletPanel=wallet?`<p class="wallet-balance"><strong>${money(wallet.balancePaise)}</strong> <span>${dues?'Dues outstanding':'Settlement balance'}</span></p>
+      const walletPanel=wallet?`${balanceDisplay(wallet.balancePaise)}
         ${wallet.online&&(dues>=100||pending('commission_due'))?`<button type="button" class="button primary" data-wallet-pay="commission_due">${pending('commission_due')?'Resume dues payment':'Pay dues · '+money(dues)}</button>`:''}
         <ul class="wallet-entries">${wallet.entries.map(entry=>`<li><span>${entryNames[entry.kind]||'Adjustment'}<small>${date(entry.created_at)}</small></span><strong>${money(entry.amount_paise)}</strong></li>`).join('')||'<li>No transactions yet.</li>'}</ul>`:'<p>Wallet is temporarily unavailable.</p>';
-      host.innerHTML=section('pass',passControls)+section('wallet',walletPanel)+(p?section('performance',`<dl><dt>${t.rides}</dt><dd>${stats.rides}</dd><dt>${t.parcels}</dt><dd>${stats.parcels}</dd><dt>${t.rating}</dt><dd>${escape(stats.rating??'—')}</dd></dl>`)+
+      const passPanel=(wallet?balanceDisplay(wallet.balancePaise):'')+passControls;
+      host.innerHTML=`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+
+        section('pass',passPanel)+section('wallet',walletPanel)+(p?section('performance',`<dl><dt>${t.rides}</dt><dd>${stats.rides}</dd><dt>${t.parcels}</dt><dd>${stats.parcels}</dd><dt>${t.rating}</dt><dd>${escape(stats.rating??'—')}</dd></dl>`)+
         section('profile',`<strong>${escape(p.name)}</strong><p>${escape(p.email)} · ${escape(p.phone)}</p><p>${escape(p.city)} · ${escape(p.vehicle_no)}</p>`)+
         section('id',`<div class="captain-id-card"><img src="/moveroute-logo.png" alt="MoveRoute"><strong>${escape(p.name)}</strong><small>Captain ID</small><code>${escape(p.id)}</code><span>${escape(p.vehicle_no||'')}</span></div>`)+
         section('documents',Object.entries(documentNames).map(([key,name])=>p[key]?`<a class="button secondary" href="/api/picker-document?id=${encodeURIComponent(p.id)}&amp;kind=${key}" target="_blank" rel="noopener">${name}</a>`:`<p>${name} · —</p>`).join(''))+
@@ -69,20 +80,29 @@ export function mountCaptainProfile(host){
   host.addEventListener('click',async event=>{
     if(event.target.closest('[data-wallet-retry]')){void refresh();return;}
     const button=event.target.closest('[data-wallet-pay],[data-wallet-pass]');
-    if(!button||button.disabled)return;
+    if(!button||button.disabled||paymentInProgress)return;
     const purpose=button.dataset.walletPay||button.dataset.walletPass;
     if(button.dataset.walletPass&&!window.confirm(`Activate this 24-hour pass for ${money(Number(button.dataset.passPrice))}? The amount is deducted from your balance. Any shortfall becomes dues.`))return;
+    paymentInProgress=true;
     button.disabled=true;
+    updateWalletMessage('');
     try{
       const result=button.dataset.walletPay?await openRazorpay(purpose):await api('/api/captain-pass-balance',{purpose});
       if(result.cancelled)return;
+      if(button.dataset.walletPass){
+        const title=purpose==='daily_pass'?'Ride Pass':'Parcel Pass';
+        updateWalletMessage(`${title} active · ${money(result.debitedPaise)} deducted. ${balanceLabel(result.balancePaise)} ${money(Math.abs(result.balancePaise))}.`);
+      }else{
+        updateWalletMessage(result.paid===false?'Payment is being confirmed. Check again shortly.':'Razorpay payment confirmed.');
+      }
       await refresh();
-      const message=host.querySelector('[data-profile-message]');
-      if(message)message.textContent=result.paid===false?'Payment is being confirmed. Check again shortly.':'Wallet updated.';
+      host.querySelector('[data-wallet-message]')?.scrollIntoView({block:'nearest'});
     }catch(error){
-      const message=host.querySelector('[data-profile-message]');
-      if(message)message.textContent=error.message;
-    }finally{if(button.isConnected)button.disabled=false;}
+      updateWalletMessage(error.message);
+    }finally{
+      paymentInProgress=false;
+      if(button.isConnected)button.disabled=false;
+    }
   });
   host.addEventListener('submit',async event=>{
     const form=event.target.closest('[data-profile-action]');

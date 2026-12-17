@@ -135,6 +135,8 @@
 .wallet-balance strong{font-size:1.35rem;color:#155440}
 .wallet-pass{display:grid;gap:7px;padding:10px;border:1px solid #dde7e1;border-radius:10px}
 .wallet-pass p{margin:0}
+.wallet-result{margin:0;padding:10px 12px;border:1px solid var(--ride-border);border-radius:9px}
+.wallet-result:empty{display:none}
 .wallet-entries{list-style:none;padding:0;margin:0}
 .wallet-entries li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #e1e7e5}
 .wallet-entries small{display:block;color:#536072}

@@ -33,9 +33,26 @@ test('A wallet pass can take a zero balance negative and touches only its own ex
     return {rows:[]};
   },release(){}})};
   const result=await payFromBalance(db,{id:'captain',role:'picker',status:'active'},{purpose:'parcel_pass'});
-  assert.deepEqual(await result.json(),{ok:true,balancePaise:-2100});
+  assert.deepEqual(await result.json(),{ok:true,debitedPaise:2100,balancePaise:-2100});
   assert.match(expiry,/SET parcel_pass_until=/);
   assert.match(expiry,/24 hours/);
+});
+
+test('Ride Pass reports the debit and resulting balance, and a repeated purchase cannot debit again',async()=>{
+  let amount=5000;
+  const account={drive_pass_until:null};
+  const db={connect:async()=>({query:async(sql,args)=>{
+    if(sql.startsWith('SELECT drive_pass_until'))return {rows:[account]};
+    if(sql.startsWith('INSERT INTO captain_ledger'))amount+=args[3];
+    if(sql.startsWith('UPDATE accounts SET drive_pass_until'))account.drive_pass_until=new Date(Date.now()+86400000);
+    if(sql.startsWith('SELECT COALESCE'))return {rows:[{amount}]};
+    return {rows:[]};
+  },release(){}})};
+  const captain={id:'captain',role:'picker',status:'active'};
+  const purchase={purpose:'daily_pass'};
+  assert.deepEqual(await (await payFromBalance(db,captain,purchase)).json(),{ok:true,debitedPaise:3500,balancePaise:1500});
+  assert.equal((await payFromBalance(db,captain,purchase)).status,409);
+  assert.equal(amount,1500);
 });
 
 test('Cash debits commission and online fare credits only net earnings',async()=>{
