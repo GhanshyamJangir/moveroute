@@ -51,11 +51,11 @@ export function renderStaff(role) {
   renderShell('<section class="wrap page panel-page'+(admin?'':' captain-app mr-redesign')+'">'+
     '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden>'+(admin?'<h1>Dashboard</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button>':'<div class="captain-status-head mr-app-heading"><h1 class="captain-heading"><img class="mr-header-logo" src="/moveroute-logo.png" alt="MoveRoute Captain"></h1><button type="button" class="captain-online-toggle" id="captain-online-toggle" role="switch" aria-label="Accept ride requests" aria-checked="false"><span class="captain-online-label">Offline</span><span class="captain-online-dot" aria-hidden="true"></span></button><button type="button" class="mr-header-button captain-notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg></button></div>')+'</div>'+
     (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
-    (admin?'':'<section class="captain-earnings-strip" id="captain-earnings-strip" hidden aria-label="Captain earnings"><div><small>Today’s earnings</small><strong id="captain-earnings-total">₹0</strong></div><div><small>Completed</small><strong id="captain-earnings-trips">0 rides</strong></div><button type="button" id="captain-earnings-details" aria-label="Open earnings report">Details ↗</button></section><button type="button" class="button secondary captain-pass-shortcut" id="captain-pass-shortcut" hidden>Daily Passes <span aria-hidden="true">›</span></button>')+
+    (admin?'':'<section class="captain-earnings-strip" id="captain-earnings-strip" hidden aria-label="Captain earnings"><div><small>Today’s earnings</small><strong id="captain-earnings-total">—</strong></div></section>')+
     '<p class="form-error" id="panel-notice" role="alert"></p>'+
     (admin?'':'<section id="captain-photo-renewal" class="captain-photo-renewal" hidden><div><strong>Captain verification</strong><p>Take a new photo every 24 hours to go online.</p></div><button type="button" class="button primary">Renew live photo</button></section>')+
     '<div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div><div id="staff-accounts" hidden></div><div id="staff-payouts" hidden></div>'+
-    (admin?'':'<section class="card captain-profile" id="captain-profile" hidden><div class="mr-profile-identity"><div class="profile-avatar" id="captain-initial" aria-hidden="true"></div><div><h2 id="captain-name">Captain</h2><p id="captain-profile-phone"></p></div></div><section class="mr-profile-section mr-profile-earnings"><h3>Today’s earnings</h3><strong id="captain-profile-earnings">—</strong></section><section class="mr-profile-section"><h3>Vehicle details</h3><p id="captain-profile-vehicle"></p></section>'+pageButton('verification','Captain verification')+appPage('verification','Captain verification','<button class="button primary" type="button" id="profile-photo-renewal">Renew live photo</button>')+'<div id="captain-profile-menu"></div><p><a href="/privacy" data-app-open="privacy">Privacy policy</a> · <a href="/delete-account" data-app-open="delete-account">Delete account</a></p><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+
+    (admin?'':'<section class="card captain-profile" id="captain-profile" hidden><div class="mr-profile-identity"><div class="profile-avatar" id="captain-initial" aria-hidden="true"></div><div><h2 id="captain-name">Captain</h2><p id="captain-profile-phone"></p></div></div><section class="mr-profile-section"><h3>Vehicle details</h3><p id="captain-profile-vehicle"></p></section>'+pageButton('verification','Captain verification')+appPage('verification','Captain verification','<button class="button primary" type="button" id="profile-photo-renewal">Renew live photo</button>')+'<div id="captain-profile-menu"></div><p data-captain-legal><a href="/privacy" data-app-open="privacy">Privacy policy</a> · <a href="/delete-account" data-app-open="delete-account">Delete account</a></p><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+
     (admin?'':'<nav class="captain-bottom-nav" id="captain-nav" aria-label="Captain navigation" hidden>'+
       '<button type="button" data-captain-tab="rides" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="2.4"/><circle cx="18.5" cy="17.5" r="2.4"/><path d="M8 17.5h5l2.4-6H9.5L7.5 8H4"/><path d="M15.5 11.5l3 2.4v1.1"/></svg><span>Rides</span></button>'+
       '<button type="button" data-captain-tab="parcels" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg><span>Parcel</span></button>'+
@@ -124,23 +124,15 @@ export function renderStaff(role) {
     try{
       const data=await api('/api/ride-list');
       const today=localDay(new Date());
-      const completed=(data.rides||[]).filter(r=>r.status==='completed'&&r.payment_status==='collected'&&r.updated_at&&localDay(new Date(r.updated_at))===today);
+      const completed=(data.rides||[]).filter(r=>r.status==='completed'&&r.payment_status==='collected'&&(r.paid_at||r.updated_at)&&localDay(new Date(r.paid_at||r.updated_at))===today);
       const amount=completed.reduce((sum,r)=>sum+Math.max(0,(Number(r.fare)||0)-(Number(r.commission)||0)),0);
       earningsStrip.querySelector('#captain-earnings-total').textContent=money(amount);
-      document.querySelector('#captain-profile-earnings').textContent=money(amount);
-      earningsStrip.querySelector('#captain-earnings-trips').textContent=completed.length+(completed.length===1?' ride':' rides');
     }catch{/* Preserve last confirmed result if the network temporarily drops. */}
   }
   if(!admin){
     const earningTimer=setInterval(refreshCaptainEarnings,30000);
     window.addEventListener('pagehide',()=>clearInterval(earningTimer),{once:true});
-    document.querySelector('#captain-earnings-details')?.addEventListener('click',()=>{
-      const report=document.querySelector('#mr-free-tools .mr-tool-earnings');
-      if(report)report.click();
-      else document.querySelector('[data-captain-tab="profile"]')?.click();
-    });
   }
-  const passShortcut=document.querySelector('#captain-pass-shortcut');
   let experienceMounted=false;
   let upiProfile=null;
   const onlineToggle=document.querySelector('#captain-online-toggle');
@@ -226,16 +218,8 @@ export function renderStaff(role) {
     }catch(error){notice.textContent=error.message;checkPhoto();}
     finally{onlineToggle.disabled=false;}
   });
-  let parcelMounted=false,ridesMounted=false,captainTab='rides',offerLocked=false,shortcutReturn=null;
-  const pages=admin?null:mountAppPages(panel,{onClose(){
-    if(!shortcutReturn)return;
-    const {tab,scroll}=shortcutReturn;
-    shortcutReturn=null;
-    if(!offerLocked){
-      selectCaptainTab(tab);
-      requestAnimationFrame(()=>window.scrollTo({top:scroll,behavior:'instant'}));
-    }
-  }});
+  let parcelMounted=false,ridesMounted=false,offerLocked=false;
+  const pages=admin?null:mountAppPages(panel);
   captainProfile?.bindPages(pages?.sync);
   function focusOffer(locked){
     if(locked===offerLocked)return;
@@ -277,7 +261,8 @@ export function renderStaff(role) {
   function selectCaptainTab(tab){
     if(offerLocked&&tab!=='rides')return;
     if(tab==='moving'&&movesButton?.hidden)return;
-    captainTab=tab;
+    earningsStrip.hidden=tab!=='rides'||!captainActive;
+    if(!earningsStrip.hidden)void refreshCaptainEarnings();
     captainNav.querySelectorAll('[data-captain-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.captainTab===tab?'page':'false'));
     if(tab==='profile')return viewProfile();
     else if(tab==='parcels')viewParcel();
@@ -287,16 +272,6 @@ export function renderStaff(role) {
   captainNav?.addEventListener('click',event=>{
     const button=event.target.closest('[data-captain-tab]');
     if(button)selectCaptainTab(button.dataset.captainTab);
-  });
-  passShortcut?.addEventListener('click',async()=>{
-    if(offerLocked||shortcutReturn)return;
-    const origin=captainTab;
-    shortcutReturn={tab:origin,scroll:window.scrollY};
-    await selectCaptainTab('profile');
-    if(!pages.show('pass',passShortcut)){
-      shortcutReturn=null;
-      if(!offerLocked)selectCaptainTab(origin);
-    }
   });
   let movesTab="ongoing";
   let jobs=[],pickers=[],section=0, search="", statusFilter="", selectedId="";
@@ -354,7 +329,6 @@ export function renderStaff(role) {
     if(photoRenewal)photoRenewal.hidden=true;
     title.hidden=true;
     if(earningsStrip)earningsStrip.hidden=true;
-    if(passShortcut)passShortcut.hidden=true;
     if(nav)nav.hidden=true;
     if(captainNav)captainNav.hidden=true;
     parcelRoot.hidden=true;content.hidden=false;
@@ -372,7 +346,6 @@ export function renderStaff(role) {
     content.classList.remove("panel-auth");
     title.hidden=false;
     if(earningsStrip){earningsStrip.hidden=user.status!=="active";if(!earningsStrip.hidden)void refreshCaptainEarnings();}
-    if(passShortcut)passShortcut.hidden=user.status!=='active';
     if(onlineToggle)onlineToggle.hidden=user.status!=="active";
     captainAccountStatus=user.status;
     if(!admin)configureCaptainLocationConsent(user.id);
@@ -401,7 +374,8 @@ export function renderStaff(role) {
       document.querySelector('#captain-initial').textContent=(user.name||'C').trim().charAt(0).toUpperCase();
       document.querySelector('#captain-profile-phone').textContent=user.phone||'';
       captainActive=user.status==='active';await syncOnline();checkPhoto();
-      if(!experienceMounted){experienceMounted=true;mountAppExperience('picker',profileRoot);upiProfile=mountCaptainUpiProfile(profileRoot);}}
+      if(!experienceMounted){experienceMounted=true;mountAppExperience('picker',profileRoot);upiProfile=mountCaptainUpiProfile(profileRoot);
+        profileRoot.append(profileRoot.querySelector('[data-captain-legal]'));}}
     if(nav)nav.hidden=false;
     if(movesButton)movesButton.hidden=!data.canMove;
     if(captainNav)captainNav.hidden=false;

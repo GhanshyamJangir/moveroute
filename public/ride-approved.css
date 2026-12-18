@@ -266,3 +266,11 @@ dialog.mr-app-subpage::backdrop{background:#142b4380}
 #staff-payouts .mr-payout-check input{width:auto}
 
 .ride-approved-search [data-pickup-actions]{display:flex;flex-wrap:wrap;gap:8px}
+
+.jaipur-address-search [data-pickup-actions]{display:flex;flex-wrap:wrap;gap:8px}
+.captain-app .captain-earnings-strip{grid-template-columns:1fr}
+html.mr-ride-mix .mr-redesign .captain-map-canvas{height:clamp(240px,48dvh,465px)!important}
+.mr-trip-help-actions,.mr-rating-tags{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:8px}
+.mr-rating-tags label{display:flex;align-items:flex-start;gap:6px}
+.mr-rating-tags input{width:auto;flex:none}
+.ride-captain-ticket small{overflow-wrap:anywhere}

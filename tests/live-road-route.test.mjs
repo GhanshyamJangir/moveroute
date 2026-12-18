@@ -33,7 +33,45 @@ test('Fallback routes to the independently matched address and shares recent rou
   assert.equal(provider.mock.callCount(),2);
 });
 
-test('Only registered auto, tuk tuk and truck Captains are eligible for Moves',()=>{
-  for(const type of ['auto','tuktuk','mini_truck','big_truck'])assert.equal(canHandleMoves(type),true);
-  for(const type of ['bike','cab',null,undefined])assert.equal(canHandleMoves(type),false);
+test('Only registered auto and truck Captains are eligible for Moves',()=>{
+  for(const type of ['auto','mini_truck','big_truck'])assert.equal(canHandleMoves(type),true);
+  for(const type of ['bike','cab','tuktuk',null,undefined])assert.equal(canHandleMoves(type),false);
+});
+
+test('OpenStreetMap fallback selects the matching stop near the booked pin, even with multiple street results',async t=>{
+  const feature=(lng,lat,street)=>({geometry:{coordinates:[lng,lat]},properties:{street,type:'house'}});
+  const provider=t.mock.method(globalThis,'fetch',async url=>{
+    if(url.hostname==='photon.komoot.io')return Response.json({features:[
+      feature(75.85,26.94,'Tonk Road'),
+      feature(75.8202,26.9202,'Tonk Road')
+    ]});
+    assert.match(url.pathname,/75\.81,26\.91;75\.8202,26\.9202$/);
+    return Response.json({routes:[{geometry:{coordinates:[[75.81,26.91],[75.8202,26.9202]]}}]});
+  });
+  const point={lat:26.91,lng:75.81},pin={lat:26.92,lng:75.82};
+  const route=await liveRoadRoute('RD-STREET','pickup','112, Tonk Road, Jaipur',point,pin);
+  assert.deepEqual(route.target,{lat:26.9202,lng:75.8202});
+  assert.deepEqual(route.path.at(-1),route.target);
+  const calls=provider.mock.callCount();
+  assert.equal(await liveRoadRoute('RD-DISTANT','pickup','112, Tonk Road, Jaipur',point,{lat:26.99,lng:75.9}),null);
+  assert.equal(provider.mock.callCount()-calls,2);
+});
+
+test('Without Captain GPS the fallback can draw an independently geocoded planned route',async t=>{
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.hostname==='photon.komoot.io'){
+      const pickup=url.searchParams.get('q').startsWith('Jaipur Hospital');
+      return Response.json({features:[{
+        geometry:{coordinates:pickup?[75.81,26.91]:[75.82,26.92]},
+        properties:{name:pickup?'Jaipur Hospital':'Tonk Road'}
+      }]});
+    }
+    assert.match(url.pathname,/75\.81,26\.91;75\.82,26\.92$/);
+    return Response.json({routes:[{geometry:{coordinates:[[75.81,26.91],[75.82,26.92]]}}]});
+  });
+  const pickup={lat:26.91,lng:75.81},drop={lat:26.92,lng:75.82};
+  const road=await liveRoadRoute('RD-PLANNED','planned','Tonk Road, Jaipur',null,drop,{
+    address:'Jaipur Hospital, Jaipur',pin:pickup
+  });
+  assert.deepEqual(road.path,[pickup,drop]);
 });

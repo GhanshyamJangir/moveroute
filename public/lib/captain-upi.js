@@ -12,9 +12,7 @@ export function mountCaptainUpiProfile(profile){
       <button class="button primary" type="submit">Save UPI details</button>
       <p class="captain-upi-feedback" role="status"></p>
     </form>`);
-  const history=profile.querySelector('.experience-history');
-  if(history)history.before(host);
-  else{const signout=profile.querySelector('#staff-logout');if(signout)signout.before(host);else profile.append(host);}
+  profile.querySelector('#captain-profile-menu').before(host);
   const form=host.querySelector('form');
   const msg=host.querySelector('.captain-upi-feedback');
   const preview=host.querySelector('.captain-upi-preview');

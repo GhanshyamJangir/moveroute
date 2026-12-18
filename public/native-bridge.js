@@ -69,14 +69,14 @@
         return;
       }
       message('');
+      if(role==='picker')await push.createChannel?.({
+        id:'moveroute-ride-offers',name:'Incoming rides',description:'Ride offers while you are online',
+        importance:5,visibility:0,vibration:true
+      });
       if(token&&role==='picker'){
         await send('/api/native-device',{token,action:'register'});
         return;
       }
-      if(role==='picker')await push.createChannel?.({
-        id:'moveroute-ride-offers',name:'Incoming rides',description:'Ride offers while you are online',
-        importance:4,visibility:0,vibration:true
-      });
       if(role==='customer')message('Registering notifications…');
       await push.register();
     }catch(error){

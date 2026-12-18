@@ -4,7 +4,7 @@ const freshMigrations=[
   'parcel-system','ride-system','ride-scheduling','ride-booking-experience',
   'ride-drop-verification','ride-payment-choice','ride-safety','ride-peer-chat',
   'app-experience','native-devices','account-security','captain-operations',
-  'captain-upi','captain-live-check','ride-settlement','ride-prepayment','account-deletion','captain-payouts','drop-and-bank-verification'
+  'captain-upi','captain-live-check','ride-settlement','ride-prepayment','account-deletion','captain-payouts','drop-and-bank-verification','parcel-and-ride-polish'
 ];
 
 async function apply(db,name){
@@ -33,6 +33,7 @@ export async function initializeDatabase(db){
       await apply(client,'account-deletion');
       await apply(client,'captain-payouts');
       await apply(client,'drop-and-bank-verification');
+      await apply(client,'parcel-and-ride-polish');
     }
   }finally{
     // A failed SQL file can leave an explicit transaction pending on this client.

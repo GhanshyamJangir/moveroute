@@ -77,26 +77,8 @@
     },true);
     if(drop.value&&form.elements.namedItem('pickupLat')?.value)schedule();
   }
-  function addSafety(){
-    const cards=[...document.querySelectorAll('.ride-card')];
-    for(const card of cards){
-      if(card.querySelector('.mr-safety-actions'))continue;
-      const status=card.querySelector('.badge')?.textContent?.toLowerCase()||'';
-      if(!/accepted|arrived|in progress|started/.test(status))continue;
-      const strip=document.createElement('div');strip.className='mr-safety-actions';
-      const sos=document.createElement('a');sos.href='tel:112';sos.className='mr-safety-link';sos.textContent='SOS 112';sos.setAttribute('aria-label','Call emergency number 112');
-      const share=document.createElement('button');share.type='button';share.textContent='Share trip';share.className='mr-safety-link';
-      share.addEventListener('click',()=>{
-        const id=card.querySelector('h3')?.textContent?.split('·').pop()?.trim()||'';
-        const content=`I am on a MoveRoute trip${id?' ('+id+')':''}. Please check in with me.`;
-        if(navigator.share)navigator.share({title:'MoveRoute trip',text:content}).catch(()=>{});
-        else if(navigator.clipboard?.writeText)navigator.clipboard.writeText(content).then(()=>{share.textContent='Copied';});
-      });strip.append(sos,share);card.append(strip);
-    }
-  }
   function decorate(){
     document.querySelectorAll('#ride-book-form').forEach(enhanceForm);
-    if(location.pathname==='/picker')addSafety();
   }
   let pending=false;const observer=new MutationObserver(()=>{if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;decorate();});});
   observer.observe(document.body,{subtree:true,childList:true});decorate();

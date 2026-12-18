@@ -6,7 +6,6 @@ export function placeField(name,label,placeholder){
   return `<div class="ride-place ride-place-${name}"><input type="hidden" name="${name}"><button type="button" class="ride-place-trigger" data-place-trigger="${name}" aria-haspopup="dialog">${pinIcon}<span><small>${label}</small><strong data-place-value data-placeholder="${placeholder}">${placeholder}</strong></span>${searchIcon}</button></div>`;
 }
 
-let deniedAutomaticPickup=false;
 export function mountRidePlaces(form){
   const isRide=form.id==='ride-book-form';
   const dialog=document.createElement('dialog');
@@ -17,10 +16,10 @@ export function mountRidePlaces(form){
     ${isRide?'<img class="ride-search-logo" src="/moveroute-logo.png" alt="MoveRoute">':''}
     <header><button type="button" data-address-back aria-label="Back">‹</button><h2 id="${titleId}"></h2></header>
     <label><span class="sr-only">Search Jaipur address</span><input type="search" data-address-query placeholder="Area, landmark or address" maxlength="120" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="${resultsId}" aria-expanded="false"></label>
-    ${isRide?`<div data-pickup-actions hidden>
+    <div data-pickup-actions hidden>
       <button class="button secondary" type="button" data-use-pickup-gps>Use current location</button>
       <button class="button secondary" type="button" data-clear-pickup hidden>Clear pickup</button>
-    </div>`:''}
+    </div>
     <p data-address-status role="status"></p>
     <div data-google-results hidden><ul id="${resultsId}" role="listbox" aria-label="Jaipur addresses"></ul><small class="jaipur-google-attribution" translate="no">Google Maps</small></div>
     <button class="button secondary" type="button" data-address-more hidden>Search more in Jaipur</button>
@@ -149,41 +148,36 @@ export function mountRidePlaces(form){
     form.elements.pickupLng.value=lng;
     pickup.dispatchEvent(new Event('change',{bubbles:true}));
   }
-  function locatePickup(interactive){
-    if(interactive){
-      clearTimeout(timer);
-      request?.abort();
-      selecting=false;
-      show([]);
-      more.hidden=true;
-      status.textContent='Finding current location…';
-    }
+  function locatePickup(){
+    clearTimeout(timer);
+    request?.abort();
+    selecting=false;
+    show([]);
+    more.hidden=true;
+    status.textContent='Finding current location…';
     const controller=new AbortController();
-    if(interactive)request=controller;
-    const canApply=()=>form.isConnected&&!controller.signal.aborted&&
-      (interactive?dialog.open&&field==='pickup':!pickup.value&&!(dialog.open&&field==='pickup'));
+    request=controller;
+    const canApply=()=>form.isConnected&&!controller.signal.aborted&&dialog.open&&field==='pickup';
     navigator.geolocation.getCurrentPosition(async ({coords:{latitude:lat,longitude:lng}})=>{
       if(!canApply())return;
       if(!inJaipur(lat,lng)){
-        if(interactive)status.textContent='Current location is outside Jaipur. Search for your pickup address.';
+        status.textContent='Current location is outside Jaipur. Search for your pickup address.';
         return;
       }
       let label='Current location · '+lat.toFixed(5)+', '+lng.toFixed(5);
       try{
         const {label:address}=await lookup({mode:'reverse',lat,lng},AbortSignal.timeout(4500));
         if(address)label=address;
-      }catch{/* The GPS pin remains usable when reverse geocoding fails. */}
+      }catch{/* Keep the GPS pin available when reverse geocoding fails. */}
       if(!canApply())return;
-      if(interactive)close();
+      close();
       setPickup(label,lat,lng);
     },error=>{
-      if(!interactive&&error.code===1)deniedAutomaticPickup=true;
-      if(interactive&&canApply())status.textContent=error.code===1?
+      if(canApply())status.textContent=error.code===1?
         'Allow location access or search for your pickup address.':'Current location unavailable. Try again or search for an address.';
-    },{enableHighAccuracy:true,timeout:10000,maximumAge:interactive?0:15000});
+    },{enableHighAccuracy:true,timeout:10000,maximumAge:0});
   }
-  if(!isRide&&navigator.geolocation&&!deniedAutomaticPickup&&!pickup.value)locatePickup(false);
-  useGps?.addEventListener('click',()=>locatePickup(true));
+  useGps.addEventListener('click',locatePickup);
   clearPickup?.addEventListener('click',()=>{
     close();
     setPickup('');

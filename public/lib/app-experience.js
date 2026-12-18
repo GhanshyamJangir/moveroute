@@ -1,3 +1,4 @@
+import {ratingOptions,ratingTags} from '/lib/rating-feedback.js';
 import {api,escape,rupee} from '/lib/ui.js';
 
 const safe=v=>escape(String(v??''));
@@ -33,6 +34,7 @@ export function mountAppExperience(role,profileRoot){
     const message=role==='picker'?'Rate customer':'Rate Captain';
     popup(message,'How was the experience?',`<form class="experience-rating-form">
       <div class="experience-rating-stars" role="radiogroup" aria-label="Rating">${[5,4,3,2,1].map(n=>`<label><input type="radio" name="rating" value="${n}" ${n===5?'checked':''}><span>${n} ★</span></label>`).join('')}</div>
+      ${service==='rides'?ratingOptions(role):''}
       <label>Optional feedback<input name="comment" maxlength="400" placeholder="Add a comment"></label>
       <p class="experience-rating-error" role="alert"></p>
       <button type="submit" class="button primary">Submit rating</button>
@@ -69,8 +71,8 @@ export function mountAppExperience(role,profileRoot){
     button.disabled=true;
     try{
       const {service,bookingId}=ratingKey;
-      if(role==='picker')await api('/api/app-peer-rating',{service,bookingId,rating:Number(data.rating),comment:data.comment||''});
-      else await api(service==='rides'?'/api/ride-action':'/api/parcel-action',{id:bookingId,action:'rate',rating:Number(data.rating),comment:data.comment||''});
+      if(role==='picker')await api('/api/app-peer-rating',{service,bookingId,rating:Number(data.rating),comment:data.comment||'',feedbackTags:ratingTags(role,new FormData(form).getAll('feedbackTags'))});
+      else await api(service==='rides'?'/api/ride-action':'/api/parcel-action',{id:bookingId,action:'rate',rating:Number(data.rating),comment:data.comment||'',feedbackTags:ratingTags(role,new FormData(form).getAll('feedbackTags'))});
       await loadHistory();
       await close();
     }catch(err){error.textContent=err.message;button.disabled=false;}

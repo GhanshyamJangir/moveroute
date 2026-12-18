@@ -35,7 +35,9 @@ export function mountCaptainIdleMap(root){
   async function leafletMap(center){
     const L=await loadLeaflet();
     const fallback=L.map(canvas,{scrollWheelZoom:false,zoomControl:false}).setView(center,position?16:13);
-    fallback.attributionControl.setPrefix(false);
+    let following=true;
+  fallback.on('dragstart',()=>{following=false;});
+  fallback.attributionControl.setPrefix(false);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
       attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',maxZoom:19
     }).addTo(fallback);
@@ -48,7 +50,7 @@ export function mountCaptainIdleMap(root){
         else marker=L.marker(point,{icon,title:'Captain location',alt:'Captain location'}).addTo(fallback);
       },
       fit([point]){fallback.setView(point,16);},
-      follow(point){if(!fallback.getBounds().pad(-.18).contains(point))fallback.panTo(point);},
+      follow(point){if(following&&!fallback.getBounds().pad(-.18).contains(point))fallback.panTo(point);},
       drawDemand(zones){
         layer.clearLayers();
         for(const {lat,lng,color,opacity} of zones)L.rectangle([[lat-.01,lng-.01],[lat+.01,lng+.01]],

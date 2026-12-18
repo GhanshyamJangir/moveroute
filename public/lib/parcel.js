@@ -1,6 +1,5 @@
-import {confirmCaptainLocationSharing} from '/lib/captain-location.js';
+import {parcelWeightLimit} from '/lib/parcel-limits.js';
 import {liveCaptainMap,mountLiveCaptainMaps} from '/lib/live-captain-map.js';
-import {requireCaptainPhoto} from '/lib/captain-live-photo.js';
 import {mountRidePlaces,placeField} from '/lib/ride-place-picker.js';
 import {inJaipur} from '/lib/jaipur-zone.js';
 import {api,escape,rupee,handleSubmit} from '/lib/ui.js';
@@ -8,9 +7,9 @@ const statuses={requested:'Awaiting assignment',assigned:'Captain assigned',acce
 const vehicleLabels={bike:'Bike',auto:'Auto',tuktuk:'Tuk Tuk / Loader',mini_truck:'Mini truck',big_truck:'Big truck'};
 const clean=v=>escape(v??'');
 const geoLink=(lat,lng)=>`https://www.openstreetmap.org/?mlat=${encodeURIComponent(lat)}&mlon=${encodeURIComponent(lng)}#map=16/${encodeURIComponent(lat)}/${encodeURIComponent(lng)}`;
-const policy='Parcels must weigh 10 kg or less, be safe and legal, and fit securely inside the selected vehicle. Do not send cash, jewellery, precious metals, weapons, explosives, drugs, alcohol, hazardous/flammable items, medicines, animals, or other illegal or high-value prohibited items. Sender is responsible for accurate item disclosure and secure packing.';
+const policy='Parcels must be within the selected limit (Bike 10 kg, Auto 30 kg), be safe and legal, and fit securely inside the selected vehicle. Do not send cash, jewellery, precious metals, weapons, explosives, drugs, alcohol, hazardous/flammable items, medicines, animals, or other illegal or high-value prohibited items. Sender is responsible for accurate item disclosure and secure packing.';
 function vehicleOptions(selected='bike'){
-  return Object.entries(vehicleLabels).map(([value,label])=>`<option value="${value}" ${value===selected?'selected':''}>${label}</option>`).join('');
+  return Object.entries(vehicleLabels).filter(([type])=>parcelWeightLimit(type)).map(([value,label])=>`<option value="${value}" ${value===selected?'selected':''}>${label}</option>`).join('');
 }
 function renderNotes(data){
   const unread=data.notifications.filter(n=>!n.is_read).length;
@@ -26,13 +25,13 @@ function renderBookingForm(s){
       <input type="hidden" name="distance"><p class="parcel-route-status" role="status">Choose pickup and delivery locations.</p>
       <label>Vehicle type<select name="vehicleType" required>${vehicleOptions('bike')}</select></label>
       <label>Parcel contents<input name="description" required minlength="3" maxlength="160" placeholder="e.g. clothes, documents"></label>
-      <label>Weight (kg, maximum 10)<input name="weight" type="number" required min="0.1" max="10" step="0.1"></label>
+      <label><span data-parcel-weight-label>Weight (kg, maximum 10)</span><input name="weight" type="number" required min="0.1" max="10" step="0.1"></label>
       <label>Receiver name<input name="receiverName" required minlength="2" maxlength="90"></label>
       <label>Receiver mobile number<input name="receiverPhone" required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10"></label>
       <label class="check"><input name="priority" type="checkbox"> Priority delivery (+${rupee(s.priority_surcharge)})</label>
       <div class="parcel-quote" id="parcel-quote">Enter distance, weight and vehicle type to see the estimated fare.</div>
       
-      <details><summary>Parcel safety policy</summary><p>${policy}</p></details>
+      <section aria-label="Parcel safety policy"><strong>Parcel safety policy</strong><p>${policy}</p></section>
       <label class="check"><input type="checkbox" name="policyAccepted" required> I have read and accept the parcel safety policy.</label>
       <p class="form-error" role="alert"></p><button class="button primary" type="submit">Send parcel</button>
     </form><p class="parcel-code-result" role="status" id="parcel-created"></p></section>`;
@@ -152,13 +151,6 @@ function adminView(data){
       ${(data.disputes||[]).map(d=>`<div class="parcel-dispute"><p><strong>${clean(d.parcel_id)}</strong> · ${clean(d.opened_name)}: ${clean(d.reason)} (${clean(d.status)})</p>${d.status==='open'?`<form class="parcel-action-form" data-id="${clean(d.parcel_id)}" data-action="resolve"><input name="disputeId" type="hidden" value="${clean(d.id)}"><label>Resolution<input name="resolution" required minlength="3" maxlength="800" placeholder="Write solution here"></label><button class="button secondary">Resolve dispute</button></form>`:`<p>Resolution: ${clean(d.resolution)}</p>`}</div>`).join('')||'<p>No disputes.</p>'}
 </section>`;
 }
-function captainView(data){
-  const captain=data.captain||{};
-  return `<section class="captain-parcel-status" aria-label="Parcel availability">
-    <strong>${captain.captain_online?'Online':'Offline'}</strong>
-    <button type="button" class="button secondary captain-presence-toggle" data-online="${!captain.captain_online}">${captain.captain_online?'Go offline':'Go online'}</button>
-  </section>`;
-}
 function printParcelReceipt(p){
   const child=window.open('','_blank','width=680,height=780');
   if(!child){return false;}
@@ -191,10 +183,10 @@ function mainPanel(role,root){
       if(document.hidden||root.hidden||!root.isConnected||!contents.isConnected)return;
       // Never steal input focus or close any expanded parcel details while polling.
       if(contents.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,button'))return;
-      if(contents.querySelector('details[open],dialog[open]'))return;
+      if(contents.querySelector('details[open]:not([data-parcel-tracking]),dialog[open]'))return;
       // Keep an unfinished parcel booking form intact even after the user blurs a field.
       const draft=contents.querySelector('#parcel-booking-form');
-      if(draft&&[...draft.querySelectorAll('input:not([type=hidden]),textarea')].some(el=>el.value?.trim() && !['checkbox','radio'].includes(el.type)))return;
+      if(draft&&(draft.elements.pickup.value||draft.elements.drop.value||draft.querySelector('dialog[open]')||[...draft.querySelectorAll('input:not([type=hidden]),textarea')].some(el=>el.value?.trim() && !['checkbox','radio'].includes(el.type))))return;
     }
     refreshing=true;
     try{
@@ -205,11 +197,12 @@ function mainPanel(role,root){
     lastSnapshot=snapshot;
     data=incoming;
     const activeParcels=role==='admin'?data.parcels:data.parcels.filter(p=>!['delivered','cancelled'].includes(p.status));
-    const orders=`${role==='picker'?'':`<h3>${role==='admin'?'Parcel orders':'Current parcels'} (${activeParcels.length})</h3>`}<div class="parcel-list">${activeParcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No active parcels</p>'}</div>`;
+    const orders=`${role==='admin'?`<h3>Parcel orders (${activeParcels.length})</h3>`:''}<div class="parcel-list">${activeParcels.map(p=>parcelCard(p,role,data)).join('')||'<p class="empty">No active parcels</p>'}</div>`;
     const liveHosts=new Map([...contents.querySelectorAll('[data-live-captain]')].map(host=>[host.dataset.liveCaptain,host]));
+    const trackingOpen=contents.querySelector('[data-parcel-tracking]')?.open;
     contents.innerHTML=role==='admin'
       ?adminView(data)+`<section class="parcel-tab-panel card" data-parcel-panel="orders">${renderNotes(data)}${orders}</section>`
-      :(role==='customer'?renderNotes(data)+renderBookingForm(data.settings):captainView(data))+orders;
+      :role==='customer'?(activeParcels.length?`<details class="card" data-parcel-tracking ${trackingOpen?'open':''}><summary>Track delivery (${activeParcels.length})</summary>${orders}</details>`:'')+renderBookingForm(data.settings):orders;
     for(const host of contents.querySelectorAll('[data-live-captain]')){
       const existing=liveHosts.get(host.dataset.liveCaptain);
       if(existing)host.replaceWith(existing);
@@ -222,7 +215,8 @@ function mainPanel(role,root){
         const d=Number(simulator.querySelector('[name=simDistance]').value),w=Number(simulator.querySelector('[name=simWeight]').value);
         const type=simulator.querySelector('[name=simVehicle]').value,priority=simulator.querySelector('[name=simPriority]').checked;
         const result=simulator.querySelector('#parcel-fare-preview');
-        if(!(d>0&&d<=100&&w>0&&w<=10)){result.textContent='Enter valid distance and weight.';return;}
+        simulator.querySelector('[name=simWeight]').max=parcelWeightLimit(type);
+        if(!(d>0&&d<=100&&w>0&&w<=parcelWeightLimit(type))){result.textContent='Enter valid distance and weight.';return;}
         const price=fare(data.settings,d,w,priority,type),pct=Number(data.settings.commission_pct||0);
         result.textContent='Customer fare: '+rupee(price)+' · Platform commission: '+rupee(Math.round(price*pct/100))+' · Captain share: '+rupee(price-Math.round(price*pct/100));
       };
@@ -233,7 +227,10 @@ function mainPanel(role,root){
       mountParcelRoute(book);
       const quote=()=>{
         const d=Number(book.elements.distance.value),w=Number(book.elements.weight.value),vehicleType=book.elements.vehicleType.value;
-        book.querySelector('#parcel-quote').textContent=d>0&&w>0&&w<=10?'Estimated fare: '+rupee(fare(data.settings,d,w,book.elements.priority.checked,vehicleType)):'Enter distance, weight and vehicle type (up to 10 kg).';
+        const max=parcelWeightLimit(vehicleType);
+        book.elements.weight.max=max;
+        book.querySelector('[data-parcel-weight-label]').textContent='Weight (kg, maximum '+max+')';
+        book.querySelector('#parcel-quote').textContent=d>0&&w>0&&w<=max?'Estimated fare: '+rupee(fare(data.settings,d,w,book.elements.priority.checked,vehicleType)):'Choose addresses and enter a parcel weight within '+max+' kg.';
       };
       book.addEventListener('input',quote);quote();
     }
@@ -264,26 +261,12 @@ function mainPanel(role,root){
       return;
     }
 
-    const presence=e.target.closest('.captain-presence-toggle');
-    if(presence){
-      const online=presence.dataset.online==='true';
-      if(online&&!confirmCaptainLocationSharing())return;
-      try{
-        presence.disabled=true;
-        if(online)await requireCaptainPhoto();
-        await api('/api/parcel-presence',{action:'online',online});
-        window.dispatchEvent(new CustomEvent('moveroute:captain-availability',{detail:{online}}));
-        await refresh();
-        notice.textContent=online?'Online':'Offline';
-      }catch(err){notice.textContent=err.message;}
-      finally{presence.disabled=false;}
-      return;
-    }
     if(e.target.closest('.parcel-refresh')){try{await refresh();}catch(err){notice.textContent=err.message;}}
     if(e.target.closest('[data-parcel-read]')){try{await api('/api/parcel-read',{});await refresh();}catch(err){notice.textContent=err.message;}}
 
   });
   panel.addEventListener('toggle',async e=>{
+    if(e.target.matches('[data-parcel-tracking][open]'))liveMap?.refresh();
     const details=e.target.closest('.parcel-details');
     if(!details?.open)return;
     try{
@@ -303,8 +286,10 @@ function mainPanel(role,root){
           ...values,dropLat,dropLng,priority:form.elements.priority.checked,policyAccepted:form.elements.policyAccepted.checked
         });
         await refresh();
+        const tracking=contents.querySelector('[data-parcel-tracking]');
+        if(tracking)tracking.open=true;
         const first=contents.querySelector('.parcel-codes');if(first)first.scrollIntoView({block:'center',behavior:'smooth'});
-        notice.textContent='Parcel booked. Both pickup and delivery codes are shown in your booking history.';
+        notice.textContent='Parcel booked. Find the pickup and delivery codes under Track delivery.';
       });return;
     }
     if(form.matches('.parcel-settings-form')){

@@ -6,6 +6,8 @@ import {googleMap,googleDenied} from '/lib/google-trip-map.js';
 async function gpsMap(canvas,center){
   const L=await loadLeaflet();
   const map=L.map(canvas,{scrollWheelZoom:false,zoomControl:false}).setView(center,16);
+  let following=true;
+  map.on('dragstart',()=>{following=false;});
   map.attributionControl.setPrefix(false);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
     attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',maxZoom:19
@@ -21,7 +23,7 @@ async function gpsMap(canvas,center){
       else marker=L.marker(point,{icon,title:'Captain location',alt:'Captain location'}).addTo(map);
     },
     fit(points){if(points.length>1)map.fitBounds(points,{padding:[32,32],maxZoom:17});},
-    follow(point){if(!map.getBounds().pad(-.18).contains(point))map.panTo(point);},
+    follow(point){if(following&&!map.getBounds().pad(-.18).contains(point))map.panTo(point);},
     draw(path){line.setLatLngs(path||[]);},
     stop(point,label){
       stop?.remove();
