@@ -126,7 +126,9 @@ export function mountAdminAccounts(host){
       const {accounts}=await api('/api/admin-accounts');
       host.innerHTML=`<h2>Accounts</h2><p class="form-error" data-account-message role="status"></p><div class="admin-account-grid">${accounts.map(a=>{
         const paused=future(a.suspended_until),id=escape(a.id),active=a.status==='active';
-        return `<article class="card"><strong>${escape(a.name)}</strong><p>${a.role==='picker'?'Captain':'Customer'} · ${escape(a.phone)} · ${escape(a.email)}</p><small>${paused?'Inactive until '+date(a.suspended_until):escape(a.status)}</small>${a.role==='customer'?`<button type="button" class="button secondary" data-admin-account="delete-customer" data-id="${id}">Delete customer</button>`:
+        const deletion=a.deletion_requested_at?`<p>Deletion requested · ${date(a.deletion_requested_at)}</p>`:'';
+        const captainDeletion=a.role==='picker'&&deletion?`<button type="button" class="button secondary" data-admin-account="delete-captain" data-id="${id}">Process Captain deletion</button>`:'';
+        return `<article class="card"><strong>${escape(a.name)}</strong><p>${a.role==='picker'?'Captain':'Customer'} · ${escape(a.phone)} · ${escape(a.email)}</p>${deletion}${captainDeletion}<small>${paused?'Inactive until '+date(a.suspended_until):escape(a.status)}</small>${a.role==='customer'?`<button type="button" class="button secondary" data-admin-account="delete-customer" data-id="${id}">Delete customer</button>`:
           active?`<form data-admin-account="suspend" data-id="${id}"><label>Deactivate for <input name="duration" type="number" value="1" min="1" max="525600" required></label><label><span class="sr-only">Duration unit</span><select name="unit"><option value="60">Hours</option><option value="1440">Days</option><option value="1">Minutes</option></select></label><button class="button secondary">Deactivate</button></form>
           ${paused?`<button type="button" class="button secondary" data-admin-account="activate" data-id="${id}">Reactivate now</button>`:''}
           `:''}</article>`;
@@ -135,8 +137,9 @@ export function mountAdminAccounts(host){
   };
   async function change(target,minutes){
     const {adminAccount:action,id}=target.dataset;
-    const confirmId=action==='delete-customer'?window.prompt('Delete this customer and revoke sign-in. Booking history will be retained. Type this account ID to confirm:',id):null;
-    if(action==='delete-customer'&&confirmId!==id)return;
+    const deleting=['delete-customer','delete-captain'].includes(action);
+    const confirmId=deleting?window.prompt('Close this account, revoke sign-in and remove its profile data. Booking and payment records are retained. Type the account ID to confirm:',id):null;
+    if(deleting&&confirmId!==id)return;
     try{await api('/api/admin-manage',{action,id,minutes,confirmId});await refresh();}
     catch(error){host.querySelector('[data-account-message]').textContent=error.message;}
   }

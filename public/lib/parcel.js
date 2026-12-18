@@ -1,3 +1,4 @@
+import {confirmCaptainLocationSharing} from '/lib/captain-location.js';
 import {liveCaptainMap,mountLiveCaptainMaps} from '/lib/live-captain-map.js';
 import {requireCaptainPhoto} from '/lib/captain-live-photo.js';
 import {mountRidePlaces,placeField} from '/lib/ride-place-picker.js';
@@ -265,15 +266,17 @@ function mainPanel(role,root){
 
     const presence=e.target.closest('.captain-presence-toggle');
     if(presence){
+      const online=presence.dataset.online==='true';
+      if(online&&!confirmCaptainLocationSharing())return;
       try{
         presence.disabled=true;
-        const online=presence.dataset.online==='true';
         if(online)await requireCaptainPhoto();
         await api('/api/parcel-presence',{action:'online',online});
         window.dispatchEvent(new CustomEvent('moveroute:captain-availability',{detail:{online}}));
         await refresh();
         notice.textContent=online?'Online':'Offline';
-      }catch(err){notice.textContent=err.message;presence.disabled=false;}
+      }catch(err){notice.textContent=err.message;}
+      finally{presence.disabled=false;}
       return;
     }
     if(e.target.closest('.parcel-refresh')){try{await refresh();}catch(err){notice.textContent=err.message;}}

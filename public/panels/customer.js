@@ -39,6 +39,7 @@ export async function renderCustomer(){
       '<button type="button" class="button secondary" id="customer-trip-history">Trip history</button>'+
       '<details class="mr-profile-section"><summary>Support</summary><div class="profile-actions"><button type="button" class="button secondary" data-customer-support="rides">Ride support</button><button type="button" class="button secondary" data-customer-support="parcel">Parcel support</button></div></details>'+
       '<div class="profile-actions">'+action('New moving survey','/survey','secondary')+action('Get moving estimate','/estimate','secondary')+'</div>'+ 
+      '<p><a href="/privacy">Privacy policy</a> · <a href="/delete-account">Delete account</a></p>'+
       '<button class="button secondary profile-signout" id="customer-logout" type="button">Sign out</button></section></div>'+
     '</div><nav class="customer-bottom-nav" aria-label="Customer navigation">'+
       '<button type="button" data-customer-tab="rides" aria-current="page">'+icons.rides+'<span>Rides</span></button>'+

@@ -1,4 +1,4 @@
-import {mountCaptainLocation} from '/lib/captain-location.js';
+import {mountCaptainLocation,configureCaptainLocationConsent,hasCaptainLocationConsent,confirmCaptainLocationSharing} from '/lib/captain-location.js';
 import {canHandleMoves} from '/lib/move-eligibility.js';
 import {mountAdminAccounts,mountCaptainProfile} from '/lib/captain-operations.js';
 import {mountAppExperience} from '/lib/app-experience.js';
@@ -52,7 +52,7 @@ export function renderStaff(role) {
     '<p class="form-error" id="panel-notice" role="alert"></p>'+
     (admin?'':'<section id="captain-photo-renewal" class="captain-photo-renewal" hidden><div><strong>Captain verification</strong><p>Take a new photo every 24 hours to go online.</p></div><button type="button" class="button primary">Renew live photo</button></section>')+
     '<div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div><div id="staff-accounts" hidden></div>'+
-    (admin?'':'<section class="card captain-profile" id="captain-profile" hidden><div class="mr-profile-identity"><div class="profile-avatar" id="captain-initial" aria-hidden="true"></div><div><h2 id="captain-name">Captain</h2><p id="captain-profile-phone"></p></div></div><section class="mr-profile-section mr-profile-earnings"><h3>Today’s earnings</h3><strong id="captain-profile-earnings">—</strong></section><section class="mr-profile-section"><h3>Vehicle details</h3><p id="captain-profile-vehicle"></p></section><section class="mr-profile-section"><h3>Captain verification</h3><button class="button primary" type="button" id="profile-photo-renewal">Renew live photo</button></section><div id="captain-profile-menu"></div><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+
+    (admin?'':'<section class="card captain-profile" id="captain-profile" hidden><div class="mr-profile-identity"><div class="profile-avatar" id="captain-initial" aria-hidden="true"></div><div><h2 id="captain-name">Captain</h2><p id="captain-profile-phone"></p></div></div><section class="mr-profile-section mr-profile-earnings"><h3>Today’s earnings</h3><strong id="captain-profile-earnings">—</strong></section><section class="mr-profile-section"><h3>Vehicle details</h3><p id="captain-profile-vehicle"></p></section><section class="mr-profile-section"><h3>Captain verification</h3><button class="button primary" type="button" id="profile-photo-renewal">Renew live photo</button></section><div id="captain-profile-menu"></div><p><a href="/privacy">Privacy policy</a> · <a href="/delete-account">Delete account</a></p><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+
     (admin?'':'<nav class="captain-bottom-nav" id="captain-nav" aria-label="Captain navigation" hidden>'+
       '<button type="button" data-captain-tab="rides" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="2.4"/><circle cx="18.5" cy="17.5" r="2.4"/><path d="M8 17.5h5l2.4-6H9.5L7.5 8H4"/><path d="M15.5 11.5l3 2.4v1.1"/></svg><span>Rides</span></button>'+
       '<button type="button" data-captain-tab="parcels" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg><span>Parcel</span></button>'+
@@ -193,11 +193,21 @@ export function renderStaff(role) {
   }
   async function syncOnline(){
     if(admin)return;
-    try{const state=await api('/api/ride-list');paintOnline(state.captainOnline);}catch{}
+    try{
+      const state=await api('/api/ride-list');
+      if(state.captainOnline&&!hasCaptainLocationConsent()){
+        await api('/api/parcel-presence',{action:'online',online:false});
+        paintOnline(false);
+        notice.textContent='Go online to allow location sharing on this device.';
+        return;
+      }
+      paintOnline(state.captainOnline);
+    }catch{}
   }
   onlineToggle?.addEventListener('click',async()=>{
     if(onlineToggle.disabled)return;
     const online=!captainOnline;
+    if(online&&!confirmCaptainLocationSharing())return;
     if(online)window.dispatchEvent(new Event('moveroute:captain-online-tap'));
     onlineToggle.disabled=true;
     try{
@@ -286,6 +296,7 @@ export function renderStaff(role) {
   }
   function login() {
     paintOnline(false);
+    if(!admin)configureCaptainLocationConsent(null);
     captainActive=false;
     clearTimeout(photoTimer);
     if(photoRenewal)photoRenewal.hidden=true;
@@ -312,6 +323,7 @@ export function renderStaff(role) {
     if(passShortcut)passShortcut.hidden=user.status!=='active';
     if(onlineToggle)onlineToggle.hidden=user.status!=="active";
     captainAccountStatus=user.status;
+    if(!admin)configureCaptainLocationConsent(user.id);
     if(!admin&&user.status==='suspended'){
       captainActive=false;
       paintOnline(false);
@@ -320,13 +332,13 @@ export function renderStaff(role) {
       if(captainNav)captainNav.hidden=true;
       viewMoving();
       window.dispatchEvent(new Event('moveroute:captain-offline'));
-      content.innerHTML='<article class="card entry-card"><h2>Captain account temporarily inactive</h2><p>Access returns when the deactivation ends.</p><button type="button" class="button secondary">Check status</button></article>';
+      content.innerHTML='<article class="card entry-card"><h2>Captain account temporarily inactive</h2><p>Access returns when the deactivation ends.</p><p><a href="/delete-account">Delete account</a></p><button type="button" class="button secondary">Check status</button></article>';
       content.querySelector('button').addEventListener('click',()=>refresh().catch(error=>{notice.textContent=error.message;}));
       return;
     }
     if(user.status==="pending"){
       if(nav)nav.hidden=true;
-      content.innerHTML='<article class="card entry-card compact-pending"><h2>Approval pending</h2><p>Your account is under review.</p><button type="button" class="button secondary">Check approval</button></article>';
+      content.innerHTML='<article class="card entry-card compact-pending"><h2>Approval pending</h2><p>Your account is under review.</p><p><a href="/privacy">Privacy policy</a> · <a href="/delete-account">Delete account</a></p><button type="button" class="button secondary">Check approval</button></article>';
       content.querySelector("button").addEventListener("click",()=>refresh().catch(error=>{notice.textContent=error.message;}));
       return;
     }

@@ -1,3 +1,26 @@
+let consentKey=null;
+let consentGranted=false;
+
+export function configureCaptainLocationConsent(accountId){
+  const key=accountId?'moveroute-location-sharing-v1:'+accountId:null;
+  if(consentKey===key)return;
+  consentKey=key;
+  consentGranted=false;
+  try{consentGranted=Boolean(key&&localStorage.getItem(key)==='accepted');}catch{}
+}
+
+export function hasCaptainLocationConsent(){
+  return consentGranted;
+}
+
+export function confirmCaptainLocationSharing(){
+  if(consentGranted)return true;
+  if(!consentKey||!window.confirm('Go online and share your precise location? MoveRoute uses it to match nearby bookings and show your location on active trips. On Android, sharing can continue when the app is in the background. Switch Offline to stop sharing.'))return false;
+  consentGranted=true;
+  try{localStorage.setItem(consentKey,'accepted');}catch{}
+  return true;
+}
+
 export function mountCaptainLocation(status){
   const capacitor=window.Capacitor;
   const geo=capacitor?.isNativePlatform?.()&&capacitor.isPluginAvailable?.('BackgroundGeolocation')

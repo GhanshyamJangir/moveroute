@@ -1,3 +1,4 @@
+import {confirmCaptainLocationSharing} from '/lib/captain-location.js';
 import {openRazorpay} from '/lib/razorpay-checkout.js';
 import {liveCaptainMap,mountLiveCaptainMaps} from '/lib/live-captain-map.js';
 import {api,escape,rupee} from '/lib/ui.js';
@@ -808,6 +809,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     }
     if(b.dataset.rideTab){adminTab=b.dataset.rideTab;adminPriceRefreshRequested=true;try{await refresh();}finally{adminPriceRefreshRequested=false;}return;}
     if(b.matches('.ride-go-online')){
+      if(!confirmCaptainLocationSharing())return;
       // Arm sound synchronously from this user gesture where possible.
       rememberCaptainPref('buzzer',true);
       const armPromise=buzzer?.arm();

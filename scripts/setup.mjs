@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { initializeDatabase } from "./database-bootstrap.mjs";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
@@ -24,8 +24,7 @@ try {
   output.muted=false;
   process.stdout.write("\n");
   if(!validPassword(password))throw new Error("Enter a password between 10 and 128 characters.");
-  const sql=await readFile(new URL("../db/schema.sql",import.meta.url),"utf8");
-  await db.query(sql);
+  await initializeDatabase(db);
   const {rows:[account]}=await db.query("SELECT id,role,status,phone,password_hash FROM accounts WHERE email=$1",[email]);
   if(account){
     if(account.role!=="admin" || account.status!=="active" || !await checkPassword(password,account.password_hash)){

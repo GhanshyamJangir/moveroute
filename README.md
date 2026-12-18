@@ -27,7 +27,7 @@ A Next.js moving website with Customer, Main/Admin, and Picker panels and a shar
 4. Replace the placeholder value after `DATABASE_URL=` with the Neon connection string and save.
 5. Run `npm run db:setup` before deploying mobile sign-in. For an existing Admin, enter the same email and password and supply the 10-digit mobile number to add to that account. For a new Admin, provide an email, mobile number and a password of at least 10 characters. The password entry is hidden. To test locally, run `npm run dev` and open http://localhost:3000.
 
-The setup command applies the database schema and keeps existing accounts and passwords. Mobile numbers must be unique within each role. Use an unused email to create another Admin. The running website only needs the `DATABASE_URL` environment variable. Keep `.env.local` and database credentials out of the GitHub repository.
+The setup command initializes the complete schema on a new database and keeps existing accounts and passwords. For an existing deployment upgrading to account deletion, run `node --env-file-if-exists=.env.local scripts/migrate-account-deletion.mjs` on the deployment database before deploying the code. Account deletion requests appear in Admin → Accounts. Set `MOVEROUTE_PRIVACY_EMAIL` to the monitored public contact for the privacy policy. Mobile numbers must be unique within each role. Keep `.env.local` and database credentials out of GitHub.
 
 ## Deploy the website to Vercel
 
