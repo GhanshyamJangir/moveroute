@@ -1,9 +1,11 @@
+import Script from 'next/script';
+
 export const metadata={title:'MoveRoute Privacy Policy'};
 export default function Privacy(){
   const address=process.env.MOVEROUTE_PRIVACY_EMAIL?.trim();
   const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address||'')?address:null;
   return <main id="content" className="wrap page"><article className="card">
-    <h1>MoveRoute Privacy Policy</h1>
+    <p data-legal-back><a href="/">‹ Back to MoveRoute</a></p><h1>MoveRoute Privacy Policy</h1>
     <h2>Account and trip information</h2>
     <p>MoveRoute uses account contact details to sign you in, manage rides, deliveries and moves, send updates, and respond to support requests. We use trip addresses, booking and support records to operate these services. Captains provide identity and vehicle documents and camera photos for onboarding and ongoing verification.</p>
     <h2>Location and camera</h2>
@@ -13,5 +15,5 @@ export default function Privacy(){
     <h2>Account deletion and retention</h2>
     <p>Use <a href="/delete-account">Delete your MoveRoute account</a> here or in the app profile. MoveRoute checks ongoing bookings, payments and balances before closing your account. Booking or transaction records may be retained where necessary for settlement, refunds, disputes, accounting or legal requirements.</p>
     {email&&<p>For privacy questions, contact <a href={'mailto:'+email}>{email}</a>.</p>}
-  </article></main>;
+  </article><Script src="/legal-back.js" strategy="afterInteractive" /></main>;
 }

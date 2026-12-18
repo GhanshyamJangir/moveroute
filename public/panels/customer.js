@@ -1,3 +1,4 @@
+import {mountAppPages} from '/lib/app-pages.js';
 import {mountAppExperience} from '/lib/app-experience.js';
 import {api,action,badge,escape,heading,renderShell,showDate} from '/lib/ui.js';
 import {bookingLink,mountAuth} from '/lib/account.js';
@@ -39,7 +40,7 @@ export async function renderCustomer(){
       '<button type="button" class="button secondary" id="customer-trip-history">Trip history</button>'+
       '<details class="mr-profile-section"><summary>Support</summary><div class="profile-actions"><button type="button" class="button secondary" data-customer-support="rides">Ride support</button><button type="button" class="button secondary" data-customer-support="parcel">Parcel support</button></div></details>'+
       '<div class="profile-actions">'+action('New moving survey','/survey','secondary')+action('Get moving estimate','/estimate','secondary')+'</div>'+ 
-      '<p><a href="/privacy">Privacy policy</a> · <a href="/delete-account">Delete account</a></p>'+
+      '<p><a href="/privacy" data-app-open="privacy">Privacy policy</a> · <a href="/delete-account" data-app-open="delete-account">Delete account</a></p>'+
       '<button class="button secondary profile-signout" id="customer-logout" type="button">Sign out</button></section></div>'+
     '</div><nav class="customer-bottom-nav" aria-label="Customer navigation">'+
       '<button type="button" data-customer-tab="rides" aria-current="page">'+icons.rides+'<span>Rides</span></button>'+
@@ -47,6 +48,33 @@ export async function renderCustomer(){
       '<button type="button" data-customer-tab="profile" aria-current="false">'+icons.profile+'<span>Profile</span></button>'+
     '</nav></section>');
 
+  const panel=document.querySelector('.customer-app');
+  const pages=mountAppPages(panel);
+  let rideLocked=false;
+  function focusRide(locked){
+    if(locked===rideLocked)return;
+    rideLocked=locked;
+    pages.setLocked(locked);
+    panel.classList.toggle('mr-ride-nav-locked',locked);
+    for(const button of panel.querySelectorAll('[data-customer-tab],#customer-notifications')){
+      button.disabled=locked&&button.dataset.customerTab!=='rides';
+    }
+    if(locked){
+      for(const dialog of panel.querySelectorAll('dialog[open]'))dialog.close();
+      selectTab('rides');
+    }
+  }
+  document.addEventListener('click',event=>{
+    if(!rideLocked)return;
+    const link=event.target.closest('a[href]');
+    if(!link||views.rides.contains(link))return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  },true);
+  document.addEventListener('moveroute:native-back',event=>{
+    if(!panel.isConnected)return;
+    if(pages.back()||rideLocked)event.preventDefault();
+  });
   const views={rides:document.querySelector('#customer-rides'),parcel:document.querySelector('#customer-parcels'),profile:document.querySelector('#customer-profile')};
   const titles={rides:'Book a ride',parcel:'Send a parcel',profile:'My profile'};
   let rideMounted=false,parcelMounted=false;
@@ -85,11 +113,12 @@ export async function renderCustomer(){
     }catch{}
   });
   function selectTab(selected){
+    if(rideLocked&&selected!=='rides')return;
     for(const [name,element] of Object.entries(views))element.hidden=name!==selected;
     document.querySelectorAll('[data-customer-tab]').forEach(button=>button.setAttribute('aria-current',String(button.dataset.customerTab===selected?'page':'false')));
     document.querySelector('#customer-view-title').textContent=titles[selected];
     if(selected==='profile')renderSavedPlaces();
-    if(selected==='rides'&&!rideMounted){rideMounted=true;mountRides(views.rides,'customer',{readSavedPlace,openSavedPlaces:()=>{selectTab('profile');saved.querySelector('button')?.focus();}});}
+    if(selected==='rides'&&!rideMounted){rideMounted=true;mountRides(views.rides,'customer',{readSavedPlace,onRideFocus:focusRide,openSavedPlaces:()=>{selectTab('profile');saved.querySelector('button')?.focus();}});}
     if(selected==='parcel'&&!parcelMounted){parcelMounted=true;mountParcelPanel(views.parcel,'customer');}
     window.scrollTo({top:0,behavior:'instant'});
   }
@@ -122,4 +151,5 @@ export async function renderCustomer(){
     finally{button.disabled=false;}
   });
   selectTab('rides');
+  window.dispatchEvent(new Event('moveroute:panel-ready'));
 }

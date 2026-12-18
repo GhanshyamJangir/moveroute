@@ -1,17 +1,17 @@
 import {api} from '/lib/ui.js';
+import {appPage,pageButton} from '/lib/app-pages.js';
 
 export function mountCaptainUpiProfile(profile){
   if(!profile)return;
   const host=document.createElement('section');
   host.className='captain-upi-profile';
-  host.innerHTML=`<h3>Receive UPI</h3>
-    <form class="captain-upi-form">
+  host.innerHTML=pageButton('receive-upi','Receive UPI')+appPage('receive-upi','Receive UPI',`<form class="captain-upi-form">
       <label>UPI ID<input name="upiId" maxlength="100" placeholder="name@bank" autocomplete="off" required></label>
       <label>QR code<input name="qrFile" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload UPI QR code"></label>
       <img class="captain-upi-preview" alt="Saved QR code" hidden>
       <button class="button primary" type="submit">Save UPI details</button>
       <p class="captain-upi-feedback" role="status"></p>
-    </form>`;
+    </form>`);
   const history=profile.querySelector('.experience-history');
   if(history)history.before(host);
   else{const signout=profile.querySelector('#staff-logout');if(signout)signout.before(host);else profile.append(host);}

@@ -1,3 +1,4 @@
+import {rideNavigationFocus} from '/lib/ride-navigation.js';
 import {confirmCaptainLocationSharing} from '/lib/captain-location.js';
 import {openRazorpay} from '/lib/razorpay-checkout.js';
 import {liveCaptainMap,mountLiveCaptainMaps} from '/lib/live-captain-map.js';
@@ -290,7 +291,14 @@ function adminSettings(s){
 }
 /* MR_COMPACT_CAPTAIN_2026 */
 function captainAvailability(soundArmed,online){return `<details class="ride-captain-presence"><summary aria-label="Location and sound settings">⚙ Location & sound</summary><div class="ride-presence-top"><span>${online?'Online':'Offline'}</span><span class="ride-sound-status">${soundArmed?'Sound on':'Sound off'}</span></div><div class="ride-action-row"><button type="button" class="button secondary ride-sound-enable">${soundArmed?'Test buzzer':'Enable buzzer'}</button></div></details>`;}
-export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>{}}={}){
+export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>{},onRideFocus=()=>{}}={}){
+  let focusId=null;
+  function updateFocus(ride){
+    const next=ride?.id||null;
+    if(next===focusId)return;
+    focusId=next;
+    onRideFocus(Boolean(next));
+  }
   let data=null,pollTimer=null,busy=false,bookingPending=false,actionPending=false;
   let customerDraft=null,receiptRideId=null,activeCustomerRideId=null,showHistory=false;
   let lastRenderedHTML=null;
@@ -484,6 +492,9 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     }
     if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
     const incoming=await api('/api/ride-list');
+    const focus=rideNavigationFocus(role,incoming.rides||[]);
+    if(!(role==='customer'&&bookingPending))updateFocus(focus);
+    if(root.hidden&&!focus)return;
     if(role==='customer'&&bookingPending)return;
     if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
     const walletChanged=incoming.walletBalancePaise!==data?.walletBalancePaise;
@@ -674,6 +685,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     const seconds=Math.max(0,Math.ceil((Date.parse(clock.dataset.offerExpiry)-Date.now())/1000));
     if(!seconds){
       if(sheet.open)sheet.close();
+      updateFocus(null);
       return;
     }
     const label=seconds+'s';
@@ -688,10 +700,18 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     if(event.target.matches('.ride-offer-sheet'))event.preventDefault();
   },true);
   const poll=async()=>{
-    if(busy||actionPending||document.hidden||root.hidden||!root.isConnected)return;
+    if(busy||actionPending||document.hidden||(root.hidden&&role==='admin')||!root.isConnected)return;
     if(role==='admin'&&adminTab==='pricing')return;
     busy=true;
-    try{await refresh();if(data?.enabled)void api('/api/ride-dispatch',{}).catch(()=>{});}
+    try{
+      if(root.hidden){
+        const {ride}=await api('/api/ride-focus');
+        if(!ride)return;
+        updateFocus(ride);
+      }
+      await refresh();
+      if(!root.hidden&&data?.enabled)void api('/api/ride-dispatch',{}).catch(()=>{});
+    }
     catch(error){notice.textContent=error.message;}
     finally{busy=false;}
   };
@@ -700,12 +720,20 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
   if(role==='customer'||role==='picker'){
     document.addEventListener('visibilitychange',resume);
     window.addEventListener('online',resume);
-    window.addEventListener('pagehide',()=>{
+    window.addEventListener('pagehide',event=>{
+      if(event.persisted)return;
       document.removeEventListener('visibilitychange',resume);
       window.removeEventListener('online',resume);
-    },{once:true});
+    });
   }
-  window.addEventListener('pagehide',stop,{once:true});
+  const wake=()=>void poll();
+  window.addEventListener('moveroute:ride-offer',wake);
+  window.addEventListener('pageshow',event=>{if(event.persisted)wake();});
+  window.addEventListener('pagehide',event=>{
+    if(event.persisted)return;
+    window.removeEventListener('moveroute:ride-offer',wake);
+    stop();
+  });
   pollTimer=setInterval(poll,5000);
   root.addEventListener('moveroute:saved-places',()=>{
     const form=view.querySelector('#ride-book-form');
@@ -862,6 +890,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
         try{
           const expectedFare=quote(data.settings,values.vehicleType,Number(values.distance));
           const created=await api('/api/ride-book',{...values,expectedFare,destinationLat,destinationLng,scheduledAt:values.pickupMode==='later'&&values.scheduledAt?new Date(values.scheduledAt).toISOString():null,consent:form.elements.consent.checked});
+          updateFocus(rideNavigationFocus(role,[created]));
           customerDraft=null;
           const active=document.activeElement;
           if(active instanceof HTMLElement)active.blur();

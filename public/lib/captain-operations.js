@@ -1,3 +1,4 @@
+import {appPage,pageButton} from '/lib/app-pages.js';
 import {openRazorpay} from '/lib/razorpay-checkout.js';
 import {api,escape} from '/lib/ui.js';
 
@@ -21,7 +22,7 @@ const copy={
 export function mountCaptainProfile(host){
   if(!host)return null;
   let sequence=0;
-  let requestedSection;
+  let syncPages=()=>{};
   let walletMessage='';
   let paymentInProgress=false;
   const fallbackPasses={daily_pass:{pricePaise:3500},parcel_pass:{pricePaise:2100}};
@@ -29,11 +30,9 @@ export function mountCaptainProfile(host){
   const balanceDisplay=amount=>`<p class="wallet-balance"><span>${balanceLabel(amount)}</span> <strong>${money(Math.abs(amount))}</strong></p>`;
   const updateWalletMessage=message=>{
     walletMessage=message;
-    const status=host.querySelector('[data-wallet-message]');
-    if(status)status.textContent=message;
+    for(const status of host.querySelectorAll('[data-wallet-message]'))status.textContent=message;
   };
-  const refresh=async(sectionToOpen)=>{
-    if(sectionToOpen)requestedSection=sectionToOpen;
+  const refresh=async()=>{
     const current=++sequence;
     try{
       const [profileResult,wallet]=await Promise.all([
@@ -43,9 +42,8 @@ export function mountCaptainProfile(host){
       const {profile:p,stats,feedback}=profileResult||{};
       const language=p?.profile_language==='hi'?'hi':'en',t=copy[language];
       const opened=new Set([...host.querySelectorAll('details[open]')].map(node=>node.dataset.section));
-      if(!host.querySelector('[data-section="pass"]'))opened.add('pass');
-      if(requestedSection)opened.add(requestedSection);
-      const section=(key,body)=>`<details data-section="${key}" ${opened.has(key)?'open':''}><summary>${t[key]}</summary><div>${body}</div></details>`;
+      const section=(key,body)=>appPage(key,t[key],body);
+      const menus=['pass','wallet','performance','profile','id','documents','language','support'];
       const pending=purpose=>wallet?.pending?.find(item=>item.purpose===purpose);
       const passControls=Object.entries(wallet?.passes||fallbackPasses).map(([purpose,pass])=>{
         const active=future(pass.until),order=pending(purpose);
@@ -60,21 +58,19 @@ export function mountCaptainProfile(host){
         ${wallet.online&&(dues>=100||pending('commission_due'))?`<button type="button" class="button primary" data-wallet-pay="commission_due">${pending('commission_due')?'Resume dues payment':'Pay dues · '+money(dues)}</button>`:''}
         <ul class="wallet-entries">${wallet.entries.map(entry=>`<li><span>${entryNames[entry.kind]||'Adjustment'}<small>${date(entry.created_at)}</small></span><strong>${money(entry.amount_paise)}</strong></li>`).join('')||'<li>No transactions yet.</li>'}</ul>`:'<p>Wallet is temporarily unavailable.</p>';
       const passPanel=(wallet?balanceDisplay(wallet.balancePaise):'')+passControls;
-      host.innerHTML=`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+
-        section('pass',passPanel)+section('wallet',walletPanel)+(p?section('performance',`<dl><dt>${t.rides}</dt><dd>${stats.rides}</dd><dt>${t.parcels}</dt><dd>${stats.parcels}</dd><dt>${t.rating}</dt><dd>${escape(stats.rating??'—')}</dd></dl>`)+
+      host.innerHTML=`<div class="mr-profile-page-list">${menus.map(key=>pageButton(key,escape(t[key]))).join('')}</div>`+
+        section('pass',`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+passPanel)+
+        section('wallet',`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+walletPanel)+(p?section('performance',`<dl><dt>${t.rides}</dt><dd>${stats.rides}</dd><dt>${t.parcels}</dt><dd>${stats.parcels}</dd><dt>${t.rating}</dt><dd>${escape(stats.rating??'—')}</dd></dl>`)+
         section('profile',`<strong>${escape(p.name)}</strong><p>${escape(p.email)} · ${escape(p.phone)}</p><p>${escape(p.city)} · ${escape(p.vehicle_no)}</p>`)+
         section('id',`<div class="captain-id-card"><img src="/moveroute-logo.png" alt="MoveRoute"><strong>${escape(p.name)}</strong><small>Captain ID</small><code>${escape(p.id)}</code><span>${escape(p.vehicle_no||'')}</span></div>`)+
-        section('documents',Object.entries(documentNames).map(([key,name])=>p[key]?`<a class="button secondary" href="/api/picker-document?id=${encodeURIComponent(p.id)}&amp;kind=${key}" target="_blank" rel="noopener">${name}</a>`:`<p>${name} · —</p>`).join(''))+
+        section('documents',Object.entries(documentNames).map(([key,name])=>p[key]?pageButton('document-'+key,name):`<p>${name} · —</p>`).join(''))+
+        Object.entries(documentNames).filter(([key])=>p[key]).map(([key,name])=>appPage('document-'+key,name,
+          `<img class="mr-document-preview" data-doc-src="/api/picker-document?id=${encodeURIComponent(p.id)}&amp;kind=${key}" alt="${name}">`)).join('')+
         section('language',`<form data-profile-action="language"><label>${t.language}<select name="language"><option value="en" ${language==='en'?'selected':''}>English</option><option value="hi" ${language==='hi'?'selected':''}>हिन्दी</option></select></label><button class="button secondary">${t.apply}</button></form>`)+
         section('support',faq.map(([id,en,hi,answerEn,answerHi])=>`<details data-section="faq-${id}" ${opened.has('faq-'+id)?'open':''}><summary>${language==='hi'?hi:en}</summary><p>${language==='hi'?answerHi:answerEn}</p><form data-profile-action="feedback" data-question="${id}"><span>${t.helpful}</span><button class="button secondary" value="yes" aria-pressed="${feedback[id]===true}">👍 ${t.yes}</button><button class="button secondary" value="no" aria-pressed="${feedback[id]===false}">👎 ${t.no}</button></form></details>`).join(''))
-        :'<p role="status">Profile details temporarily unavailable.</p><button type="button" class="button secondary" data-wallet-retry>Try again</button>')+
+        :menus.slice(2).map(key=>section(key,'<p role="status">Profile details temporarily unavailable.</p><button type="button" class="button secondary" data-wallet-retry>Try again</button>')).join(''))+
         '<p class="form-error" data-profile-message role="status"></p>';
-      if(requestedSection){
-        const selected=host.querySelector('[data-section="'+requestedSection+'"]');
-        selected?.scrollIntoView({block:'nearest'});
-        selected?.querySelector('summary')?.focus({preventScroll:true});
-        requestedSection=null;
-      }
+      syncPages();
     }catch(error){if(current===sequence)host.textContent=error.message;}
   };
   host.addEventListener('click',async event=>{
@@ -97,7 +93,7 @@ export function mountCaptainProfile(host){
         updateWalletMessage(result.paid===false?'Payment is being confirmed. Check again shortly.':purpose==='commission_due'?'Online payment confirmed.':(purpose==='daily_pass'?'Ride Pass':'Parcel Pass')+' active · Online payment confirmed.');
       }
       await refresh();
-      host.querySelector('[data-wallet-message]')?.scrollIntoView({block:'nearest'});
+      host.querySelector('dialog[open] [data-wallet-message]')?.scrollIntoView({block:'nearest'});
     }catch(error){
       updateWalletMessage(error.message);
     }finally{
@@ -114,10 +110,15 @@ export function mountCaptainProfile(host){
     try{
       await api('/api/captain-profile',{action:form.dataset.profileAction,language:form.elements.language?.value,questionId:form.dataset.question,helpful:button?.value==='yes'});
       await refresh();
-    }catch(error){host.querySelector('[data-profile-message]').textContent=error.message;}
+    }catch(error){
+      const status=document.createElement('p');
+      status.setAttribute('role','alert');
+      status.textContent=error.message;
+      form.append(status);
+    }
     finally{if(button?.isConnected)button.disabled=false;}
   });
-  return {refresh};
+  return {refresh,bindPages(sync){syncPages=sync;}};
 }
 
 export function mountAdminAccounts(host){

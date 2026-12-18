@@ -1,3 +1,4 @@
+import {appPage,mountAppPages,pageButton} from '/lib/app-pages.js';
 import {mountCaptainLocation,configureCaptainLocationConsent,hasCaptainLocationConsent,confirmCaptainLocationSharing} from '/lib/captain-location.js';
 import {canHandleMoves} from '/lib/move-eligibility.js';
 import {mountAdminAccounts,mountCaptainProfile} from '/lib/captain-operations.js';
@@ -52,7 +53,7 @@ export function renderStaff(role) {
     '<p class="form-error" id="panel-notice" role="alert"></p>'+
     (admin?'':'<section id="captain-photo-renewal" class="captain-photo-renewal" hidden><div><strong>Captain verification</strong><p>Take a new photo every 24 hours to go online.</p></div><button type="button" class="button primary">Renew live photo</button></section>')+
     '<div id="staff-content"><p role="status">Loading…</p></div><div id="staff-parcels" hidden></div><div id="staff-rides" hidden></div><div id="staff-accounts" hidden></div>'+
-    (admin?'':'<section class="card captain-profile" id="captain-profile" hidden><div class="mr-profile-identity"><div class="profile-avatar" id="captain-initial" aria-hidden="true"></div><div><h2 id="captain-name">Captain</h2><p id="captain-profile-phone"></p></div></div><section class="mr-profile-section mr-profile-earnings"><h3>Today’s earnings</h3><strong id="captain-profile-earnings">—</strong></section><section class="mr-profile-section"><h3>Vehicle details</h3><p id="captain-profile-vehicle"></p></section><section class="mr-profile-section"><h3>Captain verification</h3><button class="button primary" type="button" id="profile-photo-renewal">Renew live photo</button></section><div id="captain-profile-menu"></div><p><a href="/privacy">Privacy policy</a> · <a href="/delete-account">Delete account</a></p><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+
+    (admin?'':'<section class="card captain-profile" id="captain-profile" hidden><div class="mr-profile-identity"><div class="profile-avatar" id="captain-initial" aria-hidden="true"></div><div><h2 id="captain-name">Captain</h2><p id="captain-profile-phone"></p></div></div><section class="mr-profile-section mr-profile-earnings"><h3>Today’s earnings</h3><strong id="captain-profile-earnings">—</strong></section><section class="mr-profile-section"><h3>Vehicle details</h3><p id="captain-profile-vehicle"></p></section>'+pageButton('verification','Captain verification')+appPage('verification','Captain verification','<button class="button primary" type="button" id="profile-photo-renewal">Renew live photo</button>')+'<div id="captain-profile-menu"></div><p><a href="/privacy" data-app-open="privacy">Privacy policy</a> · <a href="/delete-account" data-app-open="delete-account">Delete account</a></p><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+
     (admin?'':'<nav class="captain-bottom-nav" id="captain-nav" aria-label="Captain navigation" hidden>'+
       '<button type="button" data-captain-tab="rides" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="2.4"/><circle cx="18.5" cy="17.5" r="2.4"/><path d="M8 17.5h5l2.4-6H9.5L7.5 8H4"/><path d="M15.5 11.5l3 2.4v1.1"/></svg><span>Rides</span></button>'+
       '<button type="button" data-captain-tab="parcels" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg><span>Parcel</span></button>'+
@@ -220,27 +221,59 @@ export function renderStaff(role) {
     }catch(error){notice.textContent=error.message;checkPhoto();}
     finally{onlineToggle.disabled=false;}
   });
-  let parcelMounted=false,ridesMounted=false;
+  let parcelMounted=false,ridesMounted=false,captainTab='rides',offerLocked=false,shortcutReturn=null;
+  const pages=admin?null:mountAppPages(panel,{onClose(){
+    if(!shortcutReturn)return;
+    const {tab,scroll}=shortcutReturn;
+    shortcutReturn=null;
+    if(!offerLocked){
+      selectCaptainTab(tab);
+      requestAnimationFrame(()=>window.scrollTo({top:scroll,behavior:'instant'}));
+    }
+  }});
+  captainProfile?.bindPages(pages?.sync);
+  function focusOffer(locked){
+    if(locked===offerLocked)return;
+    offerLocked=locked;
+    pages?.setLocked(locked);
+    panel.classList.toggle('mr-ride-nav-locked',locked);
+    for(const button of captainNav.querySelectorAll('button'))button.disabled=locked&&button.dataset.captainTab!=='rides';
+    if(locked){
+      for(const dialog of panel.querySelectorAll('dialog[open]:not(.ride-offer-sheet)')){
+        if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
+      }
+      selectCaptainTab('rides');
+    }
+  }
+  if(!admin){
+    document.addEventListener('moveroute:native-back',event=>{
+      if(!panel.isConnected)return;
+      if(pages.back()||offerLocked)event.preventDefault();
+    });
+  }
   const viewParcel=()=>{accountsRoot.hidden=true;content.hidden=true;parcelRoot.hidden=false;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;if(!parcelMounted){parcelMounted=true;mountParcelPanel(parcelRoot,role);}};
-  const viewRides=()=>{accountsRoot.hidden=true;content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=false;if(profileRoot)profileRoot.hidden=true;if(!ridesMounted){ridesMounted=true;mountRides(ridesRoot,role);}};
+  const viewRides=()=>{accountsRoot.hidden=true;content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=false;if(profileRoot)profileRoot.hidden=true;if(!ridesMounted){ridesMounted=true;mountRides(ridesRoot,role,admin?undefined:{onRideFocus:focusOffer});}};
   const viewMoving=()=>{accountsRoot.hidden=true;content.hidden=false;parcelRoot.hidden=true;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;};
   const viewAccounts=()=>{
     content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=true;accountsRoot.hidden=false;
     void accountsPanel?.refresh();
   };
-  const viewProfile=(section)=>{
-    void captainProfile?.refresh(section);
+  function viewProfile(){
+    const loading=captainProfile?.refresh();
     content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=true;
     if(profileRoot)profileRoot.hidden=false;
     upiProfile?.refresh();
     void api('/api/captain-vehicle').then(vehicle=>{
       document.querySelector('#captain-profile-vehicle').textContent=[vehicle.vehicleType?.replaceAll('_',' '),vehicle.vehicleNumber].filter(Boolean).join(' · ')||'No vehicle details available.';
     }).catch(()=>{document.querySelector('#captain-profile-vehicle').textContent='Vehicle details unavailable.';});
-  };
-  function selectCaptainTab(tab,section){
+    return loading;
+  }
+  function selectCaptainTab(tab){
+    if(offerLocked&&tab!=='rides')return;
     if(tab==='moving'&&movesButton?.hidden)return;
+    captainTab=tab;
     captainNav.querySelectorAll('[data-captain-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.captainTab===tab?'page':'false'));
-    if(tab==='profile')viewProfile(section);
+    if(tab==='profile')return viewProfile();
     else if(tab==='parcels')viewParcel();
     else if(tab==='rides')viewRides();
     else viewMoving();
@@ -249,7 +282,16 @@ export function renderStaff(role) {
     const button=event.target.closest('[data-captain-tab]');
     if(button)selectCaptainTab(button.dataset.captainTab);
   });
-  passShortcut?.addEventListener('click',()=>selectCaptainTab('profile','pass'));
+  passShortcut?.addEventListener('click',async()=>{
+    if(offerLocked||shortcutReturn)return;
+    const origin=captainTab;
+    shortcutReturn={tab:origin,scroll:window.scrollY};
+    await selectCaptainTab('profile');
+    if(!pages.show('pass',passShortcut)){
+      shortcutReturn=null;
+      if(!offerLocked)selectCaptainTab(origin);
+    }
+  });
   let movesTab="ongoing";
   let jobs=[],pickers=[],section=0, search="", statusFilter="", selectedId="";
   const matching=job=>sections[section].filter(job) &&
@@ -296,7 +338,7 @@ export function renderStaff(role) {
   }
   function login() {
     paintOnline(false);
-    if(!admin)configureCaptainLocationConsent(null);
+    if(!admin){configureCaptainLocationConsent(null);focusOffer(false);}
     captainActive=false;
     clearTimeout(photoTimer);
     if(photoRenewal)photoRenewal.hidden=true;
@@ -357,7 +399,10 @@ export function renderStaff(role) {
     if(admin&&section===6)viewParcel();
     if(admin&&section===7)viewRides();
     if(admin&&section===8)viewAccounts();
-    if(!admin){captainNav.querySelector('[data-captain-tab="rides"]')?.click();}
+    if(!admin){
+      captainNav.querySelector('[data-captain-tab="rides"]')?.click();
+      window.dispatchEvent(new Event('moveroute:panel-ready'));
+    }
   }
   // Silent moves polling. Do not call the top-level refresh() here: it recreates
   // the entire Captain page and forces the Rides tab again.
