@@ -1,3 +1,4 @@
+import {captainDuesMessage} from '/lib/captain-dues.js';
 import {appPage,pageButton} from '/lib/app-pages.js';
 import {openRazorpay} from '/lib/razorpay-checkout.js';
 import {bindCaptainCashout,renderCaptainCashout,signedMoney} from '/lib/captain-payouts.js';
@@ -49,16 +50,19 @@ export function mountCaptainProfile(host){
       const passControls=Object.entries(wallet?.passes||fallbackPasses).map(([purpose,pass])=>{
         const active=future(pass.until),order=pending(purpose);
         const title=purpose==='daily_pass'?'Ride Pass':'Parcel Pass';
-        return `<article class="wallet-pass"><strong>${title} · ${money(pass.pricePaise)}</strong><p>${active?t.until+' '+date(pass.until):'24 hours · ₹3 commission per '+(purpose==='daily_pass'?'ride':'parcel')}</p>
+        return `<article class="wallet-pass"><strong>${title} · ${money(pass.pricePaise)}</strong><p>${active?t.until+' '+date(pass.until):'24 hours · ₹3 platform fee per '+(purpose==='daily_pass'?'ride':'parcel')}</p>
           ${wallet?.online&&(!active||order)?`<button type="button" class="button primary" data-wallet-pay="${purpose}">${order?'Resume payment':'Pay online'}</button>`:''}
           ${wallet&&!active&&!order?`<button type="button" class="button secondary" data-wallet-pass="${purpose}" data-pass-price="${pass.pricePaise}">Use wallet balance</button>`:''}</article>`;
       }).join('')+(wallet?'':'<p role="status">Pass activation is temporarily unavailable.</p><button type="button" class="button secondary" data-wallet-retry>Try again</button>');
       const dues=wallet?Math.max(0,-wallet.balancePaise):0;
-      const entryNames={ride_commission:'Ride commission',parcel_commission:'Parcel commission',online_ride_earnings:'Online ride earnings',daily_pass:'Ride Pass',parcel_pass:'Parcel Pass',dues_payment:'Dues payment',payment_refund:'Refund adjustment',bank_payout:'Bank payout',bank_payout_reversal:'Bank transfer returned'};
+      const entryNames={ride_commission:'Ride platform fee',parcel_commission:'Parcel platform fee',online_ride_earnings:'Online ride earnings',daily_pass:'Ride Pass',parcel_pass:'Parcel Pass',dues_payment:'Dues payment',payment_refund:'Refund adjustment',bank_payout:'Bank payout',bank_payout_reversal:'Bank transfer returned'};
+      const duesMessage=captainDuesMessage(wallet?.duesPolicy);
       const walletPanel=wallet?`${balanceDisplay(wallet.balancePaise)}
-        ${wallet.online&&(dues>=100||pending('commission_due'))?`<button type="button" class="button primary" data-wallet-pay="commission_due">${pending('commission_due')?'Resume dues payment':'Pay dues · '+money(dues)}</button>`:''}
+        ${duesMessage?`<p>${escape(duesMessage)}</p>`:''}
+        ${wallet.online&&dues>0&&dues<100&&!pending('commission_due')?'<p>The minimum online payment is ₹1. Any extra amount goes into your wallet.</p>':''}
+        ${wallet.online&&(dues>0||pending('commission_due'))?`<button type="button" class="button primary" data-wallet-pay="commission_due">${pending('commission_due')?'Resume dues payment':'Pay dues · '+money(Math.max(100,dues))}</button>`:''}
         ${pageButton('cashout',language==='hi'?'बैंक में निकालें':'Withdraw to bank')}
-        <ul class="wallet-entries">${wallet.entries.map(entry=>`<li><span>${entryNames[entry.kind]||'Adjustment'}<small>${date(entry.created_at)}</small></span><strong>${signedMoney(entry.amount_paise)}</strong></li>`).join('')||'<li>No transactions yet.</li>'}</ul>`:'<p>Wallet is temporarily unavailable.</p>';
+        <ul class="wallet-entries">${wallet.entries.map(entry=>`<li><span>${entry.kind==='ride_commission'&&entry.reference.startsWith('test-fee-reversal:')?'Test ride fee reversal':entryNames[entry.kind]||'Adjustment'}<small>${date(entry.created_at)}</small></span><strong>${signedMoney(entry.amount_paise)}</strong></li>`).join('')||'<li>No transactions yet.</li>'}</ul>`:'<p>Wallet is temporarily unavailable.</p>';
       const passPanel=(wallet?balanceDisplay(wallet.balancePaise):'')+passControls;
       host.innerHTML=`<div class="mr-profile-page-list">${menus.map(key=>pageButton(key,escape(t[key]))).join('')}</div>`+
         section('pass',`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+passPanel)+
@@ -96,6 +100,7 @@ export function mountCaptainProfile(host){
         updateWalletMessage(result.paid===false?'Payment is being confirmed. Check again shortly.':purpose==='commission_due'?'Online payment confirmed.':(purpose==='daily_pass'?'Ride Pass':'Parcel Pass')+' active · Online payment confirmed.');
       }
       await refresh();
+      window.dispatchEvent(new Event('moveroute:captain-dues-changed'));
       host.querySelector('dialog[open] [data-wallet-message]')?.scrollIntoView({block:'nearest'});
     }catch(error){
       updateWalletMessage(error.message);

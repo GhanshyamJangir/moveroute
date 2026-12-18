@@ -63,8 +63,8 @@ export function mountCaptainLocation(status){
   async function startNative(version){
     try{
       const id=await geo.addWatcher({
-        backgroundMessage:'MoveRoute shares your location while you are online.',
-        backgroundTitle:'MoveRoute Captain is online',
+        backgroundMessage:'MoveRoute shares your location while you are online or on a trip.',
+        backgroundTitle:'MoveRoute Captain location sharing',
         requestPermissions:true,stale:false,distanceFilter:0
       },(location,error)=>{
         if(error||!location)return;

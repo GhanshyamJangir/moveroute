@@ -278,7 +278,7 @@ function rideCard(r,role){
         ${captain&&r.status==='accepted'&&r.pickup_landmark?`<small>${clean(r.pickup_landmark)}</small>`:''}
         ${(!hasRoute&&r.status!=='completed')?rideAddresses(r):''}
         ${r.status==='scheduled'?'<p>Pickup '+clean(showRideDate(r.scheduled_at))+'</p>':''}
-        ${captain&&r.status==='completed'?`<p class="ride-payment-summary">Fare ${rupee(r.fare)} · Commission ${rupee(r.commission)} · Net ${rupee(Number(r.fare)-Number(r.commission))}</p>`:''}
+        ${captain&&r.status==='completed'?`<p class="ride-payment-summary">Fare ${rupee(r.fare)} · Platform fee ${rupee(r.commission)} · Net ${rupee(Number(r.fare)-Number(r.commission))}</p>`:''}
         <div class="ride-stage-actions">
           ${captain&&(r.status==='accepted'||traveling)?captainNavigate(r):''}
           ${rideActions(r,role,{hideCancellation:inPickup})}

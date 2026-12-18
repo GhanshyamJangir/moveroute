@@ -10,7 +10,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 const money = n => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(Number(n)||0);
 const dt = s => s ? new Date(s).toLocaleString('en-IN') : '';
 function downloadCSV(records){
-  const headers=['Ride','Date','Status','Vehicle','Fare INR','Commission INR','Captain earnings INR'];
+  const headers=['Ride','Date','Status','Vehicle','Fare INR','Platform fee INR','Captain earnings INR'];
   const csv = [headers,...records.map(r=>[r.id,dt(r.created_at),r.status,r.vehicle_type,Number(r.fare)||0,Number(r.commission)||0,(Number(r.fare)||0)-(Number(r.commission)||0)])]
     .map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
   const blob = new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});

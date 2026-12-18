@@ -1,3 +1,4 @@
+import {captainDuesMessage} from '/lib/captain-dues.js';
 import {mountAdminPayouts} from '/lib/captain-payouts.js';
 import {appPage,mountAppPages,pageButton} from '/lib/app-pages.js';
 import {mountCaptainLocation,configureCaptainLocationConsent,hasCaptainLocationConsent,confirmCaptainLocationSharing} from '/lib/captain-location.js';
@@ -140,6 +141,40 @@ export function renderStaff(role) {
   const photoButton=photoRenewal?.querySelector('button');
   let captainActive=false,photoTimer,photoCheck=0;
   let captainOnline=false;
+  let duesPolicy=null,shownDuesWarning=null;
+  const duesNotice=admin?null:document.createElement('section');
+  const duesDialog=admin?null:document.createElement('dialog');
+  if(duesNotice){
+    duesNotice.className='captain-photo-renewal';
+    duesNotice.hidden=true;
+    duesNotice.innerHTML='<div><strong>Platform dues</strong><p data-dues-message></p></div><button type="button" class="button primary">Pay dues</button>';
+    photoRenewal.before(duesNotice);
+    duesDialog.className='mr-notifications captain-dues-dialog';
+    duesDialog.setAttribute('aria-labelledby','captain-dues-title');
+    duesDialog.innerHTML='<h2 id="captain-dues-title">Platform dues</h2><p data-dues-message></p><div class="ride-action-row"><form method="dialog"><button class="button secondary">Close</button></form><button type="button" class="button primary" data-dues-pay>Pay dues</button></div>';
+    panel.append(duesDialog);
+    for(const button of [duesNotice.querySelector('button'),duesDialog.querySelector('[data-dues-pay]')]){
+      button.addEventListener('click',async()=>{
+        duesDialog.close();
+        await selectCaptainTab('profile');
+        pages.show('wallet',duesNotice.querySelector('button'));
+      });
+    }
+  }
+  function showDuesPolicy(policy,{force=false,popup=true}={}){
+    duesPolicy=policy;
+    if(!duesNotice)return;
+    const message=captainDuesMessage(policy);
+    duesNotice.hidden=!message;
+    duesNotice.querySelector('[data-dues-message]').textContent=message;
+    if(!message){duesDialog.close();shownDuesWarning=null;return;}
+    duesDialog.querySelector('[data-dues-message]').textContent=message;
+    const warning=policy.locked?'locked':policy.dueAt;
+    if(popup&&!document.hidden&&!offerLocked&&!panel.querySelector('dialog[open]')&&(force||shownDuesWarning!==warning)){
+      shownDuesWarning=warning;
+      duesDialog.showModal();
+    }
+  }
   const locationStatus=admin?null:document.createElement('p');
   if(locationStatus){
     locationStatus.className='captain-location-status';
@@ -181,30 +216,47 @@ export function renderStaff(role) {
     window.addEventListener('pagehide',()=>clearTimeout(photoTimer),{once:true});
   }
   let presenceTimer=null;
-  if(!admin){presenceTimer=setInterval(()=>{if(captainOnline&&!document.hidden){api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});}},30000);window.addEventListener('pagehide',()=>clearInterval(presenceTimer),{once:true});}
-  function paintOnline(value){
+  if(!admin){
+    const syncPresence=()=>{
+      if(!captainActive||document.hidden||!panel.isConnected)return;
+      if(captainOnline)void api('/api/parcel-presence',{action:'heartbeat'}).catch(()=>{});
+      void syncOnline();
+    };
+    presenceTimer=setInterval(syncPresence,30000);
+    document.addEventListener('visibilitychange',syncPresence);
+    window.addEventListener('moveroute:captain-dues-changed',syncPresence);
+    window.addEventListener('pagehide',()=>{
+      clearInterval(presenceTimer);
+      document.removeEventListener('visibilitychange',syncPresence);
+      window.removeEventListener('moveroute:captain-dues-changed',syncPresence);
+    },{once:true});
+  }
+  function paintOnline(value,activeTracking=false){
     captainOnline=Boolean(value);
-    captainLocation?.setOnline(captainOnline);
+    captainLocation?.setOnline(captainOnline||activeTracking&&hasCaptainLocationConsent());
     if(!onlineToggle)return;
     onlineToggle.setAttribute('aria-checked',String(captainOnline));
     onlineToggle.querySelector('.captain-online-label').textContent=captainOnline?'Online':'Offline';
   }
-  async function syncOnline(){
-    if(admin)return;
+  async function syncOnline({force=false}={}){
+    if(!captainActive)return;
     try{
       const state=await api('/api/ride-list');
+      if(!captainActive||!panel.isConnected)return;
+      showDuesPolicy(state.captainDues,{force,popup:force||!onlineToggle.disabled});
       if(state.captainOnline&&!hasCaptainLocationConsent()){
         await api('/api/parcel-presence',{action:'online',online:false});
         paintOnline(false);
         notice.textContent='Go online to allow location sharing on this device.';
         return;
       }
-      paintOnline(state.captainOnline);
+      if(force||!onlineToggle.disabled)paintOnline(state.captainOnline,state.captainTracking);
     }catch{}
   }
   onlineToggle?.addEventListener('click',async()=>{
     if(onlineToggle.disabled)return;
     const online=!captainOnline;
+    if(online&&duesPolicy?.locked){await syncOnline({force:true});return;}
     if(online&&!confirmCaptainLocationSharing())return;
     if(online)window.dispatchEvent(new Event('moveroute:captain-online-tap'));
     onlineToggle.disabled=true;
@@ -215,7 +267,7 @@ export function renderStaff(role) {
       checkPhoto();
       notice.textContent=online?'Online':'Offline';
       if(!online)window.dispatchEvent(new Event('moveroute:captain-offline'));
-    }catch(error){notice.textContent=error.message;checkPhoto();}
+    }catch(error){notice.textContent=error.message;checkPhoto();await syncOnline({force:true});}
     finally{onlineToggle.disabled=false;}
   });
   let parcelMounted=false,ridesMounted=false,offerLocked=false;
@@ -237,7 +289,8 @@ export function renderStaff(role) {
   if(!admin){
     document.addEventListener('moveroute:native-back',event=>{
       if(!panel.isConnected)return;
-      if(pages.back()||offerLocked)event.preventDefault();
+      if(duesDialog.open){duesDialog.close();event.preventDefault();}
+      else if(pages.back()||offerLocked)event.preventDefault();
     });
   }
   const viewParcel=()=>{hidePayouts();accountsRoot.hidden=true;content.hidden=true;parcelRoot.hidden=false;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;if(!parcelMounted){parcelMounted=true;mountParcelPanel(parcelRoot,role);}};
@@ -325,6 +378,7 @@ export function renderStaff(role) {
     paintOnline(false);
     if(!admin){configureCaptainLocationConsent(null);focusOffer(false);}
     captainActive=false;
+    showDuesPolicy(null);
     clearTimeout(photoTimer);
     if(photoRenewal)photoRenewal.hidden=true;
     title.hidden=true;
@@ -351,6 +405,7 @@ export function renderStaff(role) {
     if(!admin)configureCaptainLocationConsent(user.id);
     if(!admin&&user.status==='suspended'){
       captainActive=false;
+      showDuesPolicy(null);
       paintOnline(false);
       checkPhoto();
       if(photoRenewal)photoRenewal.hidden=true;

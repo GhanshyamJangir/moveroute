@@ -1,6 +1,6 @@
 import {api} from '/lib/ui.js';
 
-const labels={ride_fare:'Ride fare',ride_prepaid:'Prepay ride fare',wallet_topup:'Add to MoveRoute Wallet',commission_due:'Clear commission dues',daily_pass:'24-hour Ride Pass',parcel_pass:'24-hour Parcel Pass'};
+const labels={ride_fare:'Ride fare',ride_prepaid:'Prepay ride fare',wallet_topup:'Add to MoveRoute Wallet',commission_due:'Pay MoveRoute platform dues',daily_pass:'24-hour Ride Pass',parcel_pass:'24-hour Parcel Pass'};
 const upiDisplay={
   blocks:{upi:{name:'Pay with a UPI app',instruments:[{method:'upi'}]}},
   sequence:['block.upi'],
