@@ -108,3 +108,24 @@ test('A settled ride is archived without deleting its payment or ride records',a
   assert.ok(calls.some(([sql])=>sql.startsWith('UPDATE rides SET archived_at')));
   assert.ok(calls.every(([sql])=>!/^DELETE FROM (rides|captain_ledger|razorpay_orders)/.test(sql)));
 });
+
+test('Cancelled rides with pending orders can be archived while other pending removals and unrefunded captures stay blocked',async()=>{
+  const id='RD-0123456789ABCDEF';
+  const admin={role:'admin',status:'active'};
+  for(const [status,pending,captured,expected] of [
+    ['cancelled',true,false,200],['completed',true,false,409],['cancelled',false,true,409]
+  ]){
+    const calls=[];
+    const db={connect:async()=>({query:async(sql)=>{
+      calls.push(sql);
+      if(sql.startsWith('SELECT status'))return {rows:[{status,payment_status:'pending'}]};
+      if(sql.includes('AS settled'))return {rows:[{pending,settled:true}]};
+      if(sql.includes("o.purpose='ride_prepaid'"))return {rows:captured?[{amount_paise:5000}]:[]};
+      return {rows:[]};
+    },release(){}})};
+    const response=await adminManage(db,admin,{action:'delete-ride',id,confirmId:id});
+    assert.equal(response.status,expected);
+    assert.equal(calls.some(sql=>sql.startsWith('UPDATE rides SET archived_at')),expected===200);
+    assert.ok(!calls.some(sql=>/^DELETE FROM (rides|captain_ledger|razorpay_orders)/.test(sql)));
+  }
+});

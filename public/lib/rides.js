@@ -765,7 +765,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
       b.disabled=true;
       try{
         const result=await api('/api/admin-manage',{action:'delete-ride',id,confirmId});
-        notice.textContent=result.archived?'Ride archived. Payment records retained.':'Test ride deleted.';
+        notice.textContent=result.archived?'Ride archived. Payment records retained. Any later capture that needs a refund will reappear here.':'Test ride deleted.';
         await refresh();
       }
       catch(error){notice.textContent=error.message;}
