@@ -16,20 +16,27 @@ export function renderCaptainCashout(data){
   if(!data)return statusSlot+'<p>Withdrawals are temporarily unavailable.</p><button type="button" class="button secondary" data-wallet-retry>Try again</button>';
   const {bank,payouts,withdrawablePaise,reservedPaise,pendingSettlementPaise}=data;
   const open=payouts.find(p=>openStatuses.includes(p.status));
-  const bankDetails=bank?`<p>${escape(bank.holder)} · ${masked(bank.last_four)} · ${escape(bank.ifsc)}<br>${bank.verified_at?'Verified':'Awaiting verification'}</p>`:'<p>Add the bank account where you want to receive withdrawals.</p>';
+  const bankDetails=bank?`<p>${escape(bank.holder)} · ${masked(bank.last_four)} · ${escape(bank.ifsc)}<br>${bank.verified_at?'Verified':({pending:'Waiting for RazorpayX',submitting:'Verification requested',manual_review:'Main verification needed'}[bank.validation_status]||'Awaiting verification')}</p>`:'<p>Add the bank account where you want to receive withdrawals.</p>';
   const bankForm=!open&&data.bankSetupAvailable?`<details class="wallet-pass"><summary>${bank?'Change bank account':'Add bank account'}</summary>
     <form class="mr-payout-form" data-cashout-action="save-bank">
       <label>Account holder<input name="holder" required maxlength="120" autocomplete="off"></label>
       <label>IFSC<input name="ifsc" required maxlength="11" autocapitalize="characters" autocomplete="off"></label>
       <label>Account number<input type="password" name="account" required inputmode="numeric" minlength="8" maxlength="20" autocomplete="new-password"></label>
       <label>Confirm account number<input type="password" name="confirmAccount" required inputmode="numeric" minlength="8" maxlength="20" autocomplete="new-password"></label>
-      ${formButton('Save for verification')}
+      ${data.automaticBankVerification?'<input type="hidden" name="autoVerify" value="yes"><p>Save and verify shares your bank details with RazorpayX for verification.</p>':''}
+      ${formButton(data.automaticBankVerification?'Save and verify':'Save for verification')}
     </form></details>`:'';
+  const verifyForm=data.automaticBankVerification&&bank&&!bank.verified_at&&(!bank.validation_status||bank.validation_status==='pending')?
+    `<form class="mr-payout-form" data-cashout-action="verify-bank">
+      <input type="hidden" name="version" value="${escape(bank.version)}">
+      ${!bank.validation_status?'<p>Verify with bank shares your bank details with RazorpayX.</p>':''}
+      ${formButton(bank.validation_status==='pending'?'Check verification status':'Verify with bank')}
+    </form>`:'';
   return `${statusSlot}
     <p class="wallet-balance"><span>Available to withdraw</span><strong>${money(withdrawablePaise)}</strong></p>
     ${pendingSettlementPaise?'<p>Awaiting bank settlement · '+money(pendingSettlementPaise)+'</p>':''}
     ${reservedPaise?'<p>Reserved for withdrawal · '+money(reservedPaise)+'</p>':''}
-    <h3>Bank account</h3>${bankDetails}${bankForm}
+    <h3>Bank account</h3>${bankDetails}${verifyForm}${bankForm}
     ${!data.withdrawalEnabled?'<p>Bank withdrawals are temporarily unavailable.</p>':''}
     ${data.withdrawalEnabled&&bank?.verified_at&&!open&&withdrawablePaise>0?`<form class="mr-payout-form" data-cashout-action="withdraw">
       ${amountInput('Withdrawal amount (₹)',withdrawablePaise)}${formButton('Request withdrawal','primary')}
@@ -65,10 +72,13 @@ export function bindCaptainCashout(host,refresh){
       body.amountPaise=Math.round(Number(data.amount)*100);
     }
     try{
-      await api('/api/captain-cashout',body);
+      const result=await api('/api/captain-cashout',body);
       await refresh();
       const status=host.querySelector('[data-payout-message]');
-      if(status)status.textContent={withdraw:'Withdrawal requested.',cancel:'Withdrawal cancelled.', 'save-bank':'Bank details saved for verification.'}[action];
+      if(status)status.textContent={withdraw:'Withdrawal requested.',cancel:'Withdrawal cancelled.', 'save-bank':null,'verify-bank':null}[action]||
+        ({verified:'Bank account verified.',pending:'Verification pending. Check status again shortly.',
+          manual_review:'Bank could not verify these details automatically. Main can review them.'}[result.verification]||
+          'Bank details are awaiting verification.');
     }catch(error){
       const status=host.querySelector('[data-payout-message]');
       if(status)status.textContent=error.message;

@@ -264,3 +264,5 @@ dialog.mr-app-subpage::backdrop{background:#142b4380}
 #staff-payouts .admin-account-grid [hidden]{display:none!important}
 #staff-payouts .mr-payout-check{display:flex;gap:8px;align-items:center}
 #staff-payouts .mr-payout-check input{width:auto}
+
+.ride-approved-search [data-pickup-actions]{display:flex;flex-wrap:wrap;gap:8px}

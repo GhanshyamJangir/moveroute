@@ -28,7 +28,7 @@ export function mountCaptainLocation(status){
   let active=false,generation=0,watch=null,nativeWatch=null,requested=false,lastSent=0,sending=false;
   const options={enableHighAccuracy:true,timeout:12000,maximumAge:5000};
   const display=text=>{status.textContent=text;status.hidden=!text;};
-  async function upload(lat,lng,version){
+  async function upload(lat,lng,accuracy,measuredAt,version){
     if(!active||version!==generation||sending||Date.now()-lastSent<12000)return;
     if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
     sending=true;
@@ -37,7 +37,7 @@ export function mountCaptainLocation(status){
     try{
       const response=await fetch('/api/parcel-presence',{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action:'location',lat,lng}),signal:AbortSignal.timeout(10000)
+        body:JSON.stringify({action:'location',lat,lng,accuracy,measuredAt}),signal:AbortSignal.timeout(10000)
       });
       if(!response.ok)throw new Error('Location upload failed');
       if(version===generation)display('');
@@ -50,10 +50,10 @@ export function mountCaptainLocation(status){
     if(!active||document.hidden||requested||!gps||Date.now()-lastSent<12000)return;
     const version=generation;
     requested=true;
-    gps.getCurrentPosition(({coords})=>{
+    gps.getCurrentPosition(({coords,timestamp})=>{
       if(version!==generation)return;
       requested=false;
-      void upload(coords.latitude,coords.longitude,version);
+      void upload(coords.latitude,coords.longitude,coords.accuracy,timestamp,version);
     },error=>{
       if(version!==generation)return;
       requested=false;
@@ -68,7 +68,7 @@ export function mountCaptainLocation(status){
         requestPermissions:true,stale:false,distanceFilter:0
       },(location,error)=>{
         if(error||!location)return;
-        void upload(location.latitude,location.longitude,version);
+        void upload(location.latitude,location.longitude,location.accuracy,location.time,version);
       });
       if(version!==generation){await geo.removeWatcher({id});return;}
       nativeWatch=id;
@@ -82,7 +82,7 @@ export function mountCaptainLocation(status){
       if(!geo)display('Location access is unavailable on this device.');
       return;
     }
-    watch=navigator.geolocation.watchPosition(({coords})=>void upload(coords.latitude,coords.longitude,version),error=>{
+    watch=navigator.geolocation.watchPosition(({coords,timestamp})=>void upload(coords.latitude,coords.longitude,coords.accuracy,timestamp,version),error=>{
       if(version===generation&&!lastSent&&error.code===1)display('Allow location in phone settings to share your live position.');
     },options);
     requestPosition();

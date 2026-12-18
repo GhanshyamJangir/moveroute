@@ -19,10 +19,14 @@ test('no GPS coordinates rejects completion',()=>assert.equal(validateDropLocati
 test('unconfirmed drop location rejects completion',()=>{
   const result=validateDropLocation({...base,dropLat:null},now);
   assert.equal(result.ok,false);
-  assert.match(result.error,/Confirm drop location/);
+  assert.match(result.error,/Request customer confirmation/);
 });
 test('distance is symmetric',()=>assert.ok(Math.abs(metresBetween(26.91,75.78,26.92,75.8)-metresBetween(26.92,75.8,26.91,75.78))<.001));
-test('configured max distance is not zero',()=>assert.ok(DROP_MAX_DISTANCE_METRES>100));
+test('completion permits 199m and rejects 201m from the drop',()=>{
+  const latitude=metres=>base.dropLat+metres*180/(Math.PI*6371000);
+  assert.equal(validateDropLocation({...base,lat:latitude(199)},now).ok,true);
+  assert.equal(validateDropLocation({...base,lat:latitude(201)},now).ok,false);
+});
 test('raw coordinates pin parses',()=>assert.deepEqual(parseDropPin('26.9124, 75.7873'),{lat:26.9124,lng:75.7873}));
 test('Google Maps URL with @ parses',()=>assert.deepEqual(parseDropPin('https://www.google.com/maps/@26.9124,75.7873,15z'),{lat:26.9124,lng:75.7873}));
 test('Google Maps q URL parses',()=>assert.deepEqual(parseDropPin('https://www.google.com/maps?q=26.9124%2C75.7873'),{lat:26.9124,lng:75.7873}));

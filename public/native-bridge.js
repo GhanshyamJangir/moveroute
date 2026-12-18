@@ -6,16 +6,31 @@
   const plugin=name=>window.Capacitor?.Plugins?.[name]||window.Capacitor?.registerPlugin?.(name);
   const push=plugin('PushNotifications');
   const app=plugin('App');
-  let token=null,binding=null,registering=false,screen=null;
+  let token=null,binding=null,registering=false,screen=null,statusText='',permissionPending=false;
+  const captainPromptKey='moveRoute.captainNotificationPermissionRequested';
+  let captainPrompted=false;
+  function hasPrompted(){
+    try{return captainPrompted||localStorage.getItem(captainPromptKey)==='1';}
+    catch{return captainPrompted;}
+  }
+  function rememberPrompt(){
+    captainPrompted=true;
+    try{localStorage.setItem(captainPromptKey,'1');}catch{}
+  }
   async function send(url,body){
     const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const result=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(result.error||'Could not save');
     return result;
   }
-  function message(text){if(screen)screen.textContent=text;}
+  function message(text){
+    statusText=text;
+    if(!screen)return;
+    screen.textContent=text;
+    if(role==='picker')screen.parentElement.hidden=!text;
+  }
   function wakeOffer(data){
-    if(role==='picker'&&data?.service==='rides'&&data.eventType==='offered'){
+    if(data?.service==='rides'&&((role==='picker'&&data.eventType==='offered')||(role==='customer'&&data.eventType==='drop_completion_requested'))){
       window.dispatchEvent(new Event('moveroute:ride-offer'));
     }
   }
@@ -23,8 +38,8 @@
     binding??=Promise.all([
       push.addListener('registration',async event=>{
         token=event.value;
-        try{await send('/api/native-device',{token,action:'register'});message('Ride notifications enabled.');}
-        catch{message('Sign in and tap Enable ride alerts again.');}
+        try{await send('/api/native-device',{token,action:'register'});message(role==='picker'?'':'Ride notifications enabled.');}
+        catch{message(role==='picker'?'Ride alerts could not connect. They will retry when you return to the app.':'Sign in and tap Enable ride alerts again.');}
       }),
       push.addListener('registrationError',()=>message('Could not register notifications.')),
       push.addListener('pushNotificationReceived',notification=>wakeOffer(notification.data)),
@@ -33,37 +48,61 @@
     return binding;
   }
   async function register(prompt=false){
-    if(!push?.requestPermissions||!push?.register||registering)return;
+    if(!push?.requestPermissions||!push?.register)return;
+    if(registering){
+      permissionPending||=prompt;
+      return;
+    }
     registering=true;
     try{
       await bindPush();
       let permission=await push.checkPermissions?.();
-      if(prompt&&permission?.receive!=='granted')permission=await push.requestPermissions();
+      if(prompt&&permission?.receive!=='granted'&&
+        (role==='customer'||(!hasPrompted()&&['prompt','prompt-with-rationale'].includes(permission?.receive)))){
+        if(role==='picker')rememberPrompt();
+        permission=await push.requestPermissions();
+      }
       if(permission?.receive!=='granted'){
-        if(prompt)message('Allow notifications in Android settings to receive ride alerts.');
+        if(prompt||permission?.receive==='denied'||(role==='picker'&&hasPrompted())){
+          message('Allow notifications in Android settings to receive ride alerts.');
+        }
+        return;
+      }
+      message('');
+      if(token&&role==='picker'){
+        await send('/api/native-device',{token,action:'register'});
         return;
       }
       if(role==='picker')await push.createChannel?.({
         id:'moveroute-ride-offers',name:'Incoming rides',description:'Ride offers while you are online',
         importance:4,visibility:0,vibration:true
       });
-      message('Registering notifications…');
+      if(role==='customer')message('Registering notifications…');
       await push.register();
-    }catch(error){message(error.message||'Notification setup failed.');}
-    finally{registering=false;}
+    }catch(error){
+      message(role==='picker'?'Ride alerts could not connect. They will retry when you return to the app.':error.message||'Notification setup failed.');
+    }finally{
+      registering=false;
+      if(permissionPending){
+        permissionPending=false;
+        void register(true);
+      }
+    }
   }
   function mount(){
     const target=document.querySelector(role==='picker'?'#captain-profile':'#customer-profile .customer-profile-card');
     if(!target)return;
-    if(target.querySelector('#native-app-tools')){screen=target.querySelector('#native-status');return;}
+    if(target.querySelector('#native-app-tools')){screen=target.querySelector('#native-status');message(statusText);return;}
     const box=document.createElement('div');box.id='native-app-tools';box.className='native-app-tools';
-    box.innerHTML='<div class="native-app-tools-row"><button class="button secondary" type="button" id="native-enable-alerts">Enable ride alerts</button>'+
-      '</div><p role="status" id="native-status" class="native-app-status"></p>';
+    box.innerHTML=(role==='customer'?'<div class="native-app-tools-row"><button class="button secondary" type="button" id="native-enable-alerts">Enable ride alerts</button></div>':'')+
+      '<p role="status" id="native-status" class="native-app-status"></p>';
     target.append(box);screen=box.querySelector('#native-status');
-    box.querySelector('#native-enable-alerts').addEventListener('click',()=>void register(true));
+    message(statusText);
+    box.querySelector('#native-enable-alerts')?.addEventListener('click',()=>void register(true));
   }
   // Bind before the native layer delivers a tap that started the app.
   if(push?.addListener)void bindPush().catch(()=>{});
+  if(role==='picker')window.addEventListener('moveroute:captain-online-tap',()=>void register(true));
   window.addEventListener('moveroute:panel-ready',()=>{mount();void register();});
   if(document.querySelector('#captain-nav:not([hidden]),#customer-view-title')){mount();void register();}
   app?.addListener?.('backButton',({canGoBack})=>{
@@ -83,7 +122,9 @@
   },true);
   if(app?.addListener)app.addListener('appStateChange',({isActive})=>{
     if(!isActive)return;
-    if(token)void send('/api/native-device',{token,action:'register'}).catch(()=>{});
-    if(role==='picker')window.dispatchEvent(new Event('moveroute:ride-offer'));
+    if(role==='picker'){
+      void register();
+      window.dispatchEvent(new Event('moveroute:ride-offer'));
+    }else if(token)void send('/api/native-device',{token,action:'register'}).catch(()=>{});
   });
 })();

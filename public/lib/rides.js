@@ -184,7 +184,18 @@ function rideActions(r,role,options={}){
   if(role==='picker'&&r.status==='accepted')html+=`<form class="ride-action" data-id="${id}" data-action="arrive"><button class="button primary">I have arrived</button></form>`;
   if(role==='picker'&&r.status==='arrived')html+=`<form class="ride-action" data-id="${id}" data-action="start"><label>Ride start OTP<input class="ride-otp-field" name="code" type="text" pattern="[0-9]{6}" inputmode="numeric" minlength="6" maxlength="6" placeholder="••••••" required autocomplete="one-time-code"></label><p class="ride-code-feedback" role="alert" aria-live="assertive"></p><button class="button primary">Verify & start</button></form>`;
   if(!options.hideCancellation&&role==='picker'&&['accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="captain_cancel">${cancellationFields(role)}<button class="button secondary">Cancel and reassign</button></form>`;
-  if(role==='picker'&&r.status==='in_progress')html+=`<form class="ride-action" data-id="${id}" data-action="finish"><button class="button primary" type="submit">Complete ride</button><p class="ride-code-feedback" role="alert"></p></form>`;
+  if(role==='picker'&&r.status==='in_progress'){
+    html+=`<form class="ride-action" data-id="${id}" data-action="finish"><button class="button primary" type="submit">Complete ride</button><p class="ride-code-feedback" role="alert"></p></form>`;
+    html+=r.drop_confirmation_id?'<p role="status">Waiting for Customer to confirm drop.</p>':
+      `<form class="ride-action" data-id="${id}" data-action="request_drop_completion"><button class="button secondary">Request customer confirmation</button></form>`;
+  }
+  if(role==='customer'&&r.status==='in_progress'&&r.drop_confirmation_id)html+=`<section class="card" aria-label="Confirm ride drop">
+    <p><strong>Have you reached your drop location?</strong></p><div class="ride-action-row">
+    ${['yes','no'].map(answer=>`<form class="ride-action" data-id="${id}" data-action="answer_drop_completion">
+      <input type="hidden" name="confirmationId" value="${clean(r.drop_confirmation_id)}">
+      <input type="hidden" name="answer" value="${answer}">
+      <button class="button ${answer==='yes'?'primary':'secondary'}">${answer==='yes'?'Yes, complete ride':'No, continue ride'}</button>
+    </form>`).join('')}</div></section>`;
   if(role==='picker'&&r.status==='completed'&&r.payment_status!=='collected'&&r.online_payment_pending)html+='<p class="ride-payment-summary">Waiting for the customer’s Razorpay payment</p>';
   if(role==='picker'&&r.status==='completed'&&r.payment_status!=='collected'&&!r.online_payment_pending)html+=`<form class="ride-action ride-payment-form" data-id="${id}" data-action="collect_payment">
     <div class="ride-payment-amount"><span>Collect fare</span><strong>${rupee(r.fare)}</strong></div>
@@ -930,7 +941,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
         if(isPayment&&values.paymentMethod==='upi'&&!selectedUpiId)throw new Error('Select UPI and display your saved QR before confirming payment.');
         result=await api('/api/ride-action',{...values,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined,paymentReceived:isPayment});
         actionErrors.delete(`${form.dataset.id}:${form.dataset.action}`);
-        notice.textContent=result.helpCategory?'Help request sent · '+result.ticketId.slice(0,8):form.dataset.action==='accept'?'Ride accepted. Go to pickup.':form.dataset.action==='decline'?'Ride declined.':isPayment?'Payment recorded.':'Ride updated.';
+        notice.textContent=result.dropConfirmation==='pending'?'Waiting for Customer to confirm drop.':result.dropConfirmation==='declined'?'Ride stays in progress.':result.helpCategory?'Help request sent · '+result.ticketId.slice(0,8):form.dataset.action==='accept'?'Ride accepted. Go to pickup.':form.dataset.action==='decline'?'Ride declined.':isPayment?'Payment recorded.':'Ride updated.';
         if(isPayment){
           paymentMethodDraft.delete(form.dataset.id);
           if(upiDialog?.open)upiDialog.close();
