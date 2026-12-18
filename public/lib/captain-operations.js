@@ -60,9 +60,9 @@ export function mountCaptainProfile(host){
       const walletPanel=wallet?`${balanceDisplay(wallet.balancePaise)}
         ${duesMessage?`<p>${escape(duesMessage)}</p>`:''}
         ${wallet.online&&dues>0&&dues<100&&!pending('commission_due')?'<p>The minimum online payment is ₹1. Any extra amount goes into your wallet.</p>':''}
-        ${wallet.online&&(dues>0||pending('commission_due'))?`<button type="button" class="button primary" data-wallet-pay="commission_due">${pending('commission_due')?'Resume dues payment':'Pay dues · '+money(Math.max(100,dues))}</button>`:''}
+        ${wallet.online&&dues>0?`<button type="button" class="button primary" data-wallet-pay="commission_due">${pending('commission_due')?'Resume dues payment':'Pay dues · '+money(Math.max(100,dues))}</button>`:''}
         ${pageButton('cashout',language==='hi'?'बैंक में निकालें':'Withdraw to bank')}
-        <ul class="wallet-entries">${wallet.entries.map(entry=>`<li><span>${entry.kind==='ride_commission'&&entry.reference.startsWith('test-fee-reversal:')?'Test ride fee reversal':entryNames[entry.kind]||'Adjustment'}<small>${date(entry.created_at)}</small></span><strong>${signedMoney(entry.amount_paise)}</strong></li>`).join('')||'<li>No transactions yet.</li>'}</ul>`:'<p>Wallet is temporarily unavailable.</p>';
+        <ul class="wallet-entries">${wallet.entries.map(entry=>`<li><span>${entry.reference.startsWith('test-fee-reversal:')?(entry.kind==='daily_pass'?'Test Ride Pass reversal':'Test ride fee reversal'):entryNames[entry.kind]||'Adjustment'}<small>${date(entry.created_at)}</small></span><strong>${signedMoney(entry.amount_paise)}</strong></li>`).join('')||'<li>No transactions yet.</li>'}</ul>`:'<p>Wallet is temporarily unavailable.</p>';
       const passPanel=(wallet?balanceDisplay(wallet.balancePaise):'')+passControls;
       host.innerHTML=`<div class="mr-profile-page-list">${menus.map(key=>pageButton(key,escape(t[key]))).join('')}</div>`+
         section('pass',`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+passPanel)+
