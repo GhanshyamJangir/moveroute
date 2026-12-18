@@ -4,7 +4,7 @@ const freshMigrations=[
   'parcel-system','ride-system','ride-scheduling','ride-booking-experience',
   'ride-drop-verification','ride-payment-choice','ride-safety','ride-peer-chat',
   'app-experience','native-devices','account-security','captain-operations',
-  'captain-upi','captain-live-check','ride-settlement','ride-prepayment','account-deletion'
+  'captain-upi','captain-live-check','ride-settlement','ride-prepayment','account-deletion','captain-payouts'
 ];
 
 async function apply(db,name){
@@ -31,6 +31,7 @@ export async function initializeDatabase(db){
     }else{
       // Existing live deployments keep their settings and previously applied schema migrations.
       await apply(client,'account-deletion');
+      await apply(client,'captain-payouts');
     }
   }finally{
     // A failed SQL file can leave an explicit transaction pending on this client.

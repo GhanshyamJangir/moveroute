@@ -1,5 +1,6 @@
 import {appPage,pageButton} from '/lib/app-pages.js';
 import {openRazorpay} from '/lib/razorpay-checkout.js';
+import {bindCaptainCashout,renderCaptainCashout,signedMoney} from '/lib/captain-payouts.js';
 import {api,escape} from '/lib/ui.js';
 
 const date=value=>value?new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—';
@@ -27,7 +28,7 @@ export function mountCaptainProfile(host){
   let paymentInProgress=false;
   const fallbackPasses={daily_pass:{pricePaise:3500},parcel_pass:{pricePaise:2100}};
   const balanceLabel=amount=>amount<0?'Amount due':'Wallet balance';
-  const balanceDisplay=amount=>`<p class="wallet-balance"><span>${balanceLabel(amount)}</span> <strong>${money(Math.abs(amount))}</strong></p>`;
+  const balanceDisplay=amount=>`<p class="wallet-balance${amount<0?' wallet-balance-due':''}"><span>${balanceLabel(amount)}</span> <strong>${signedMoney(amount)}</strong></p>`;
   const updateWalletMessage=message=>{
     walletMessage=message;
     for(const status of host.querySelectorAll('[data-wallet-message]'))status.textContent=message;
@@ -35,8 +36,8 @@ export function mountCaptainProfile(host){
   const refresh=async()=>{
     const current=++sequence;
     try{
-      const [profileResult,wallet]=await Promise.all([
-        api('/api/captain-profile').catch(()=>null),api('/api/captain-wallet').catch(()=>null)
+      const [profileResult,wallet,cashout]=await Promise.all([
+        api('/api/captain-profile').catch(()=>null),api('/api/captain-wallet').catch(()=>null),api('/api/captain-cashout').catch(()=>null)
       ]);
       if(current!==sequence)return;
       const {profile:p,stats,feedback}=profileResult||{};
@@ -53,13 +54,15 @@ export function mountCaptainProfile(host){
           ${wallet&&!active&&!order?`<button type="button" class="button secondary" data-wallet-pass="${purpose}" data-pass-price="${pass.pricePaise}">Use wallet balance</button>`:''}</article>`;
       }).join('')+(wallet?'':'<p role="status">Pass activation is temporarily unavailable.</p><button type="button" class="button secondary" data-wallet-retry>Try again</button>');
       const dues=wallet?Math.max(0,-wallet.balancePaise):0;
-      const entryNames={ride_commission:'Ride commission',parcel_commission:'Parcel commission',online_ride_earnings:'Online ride earnings',daily_pass:'Ride Pass',parcel_pass:'Parcel Pass',dues_payment:'Dues payment',payment_refund:'Refund adjustment'};
+      const entryNames={ride_commission:'Ride commission',parcel_commission:'Parcel commission',online_ride_earnings:'Online ride earnings',daily_pass:'Ride Pass',parcel_pass:'Parcel Pass',dues_payment:'Dues payment',payment_refund:'Refund adjustment',bank_payout:'Bank payout',bank_payout_reversal:'Bank transfer returned'};
       const walletPanel=wallet?`${balanceDisplay(wallet.balancePaise)}
         ${wallet.online&&(dues>=100||pending('commission_due'))?`<button type="button" class="button primary" data-wallet-pay="commission_due">${pending('commission_due')?'Resume dues payment':'Pay dues · '+money(dues)}</button>`:''}
-        <ul class="wallet-entries">${wallet.entries.map(entry=>`<li><span>${entryNames[entry.kind]||'Adjustment'}<small>${date(entry.created_at)}</small></span><strong>${money(entry.amount_paise)}</strong></li>`).join('')||'<li>No transactions yet.</li>'}</ul>`:'<p>Wallet is temporarily unavailable.</p>';
+        ${pageButton('cashout',language==='hi'?'बैंक में निकालें':'Withdraw to bank')}
+        <ul class="wallet-entries">${wallet.entries.map(entry=>`<li><span>${entryNames[entry.kind]||'Adjustment'}<small>${date(entry.created_at)}</small></span><strong>${signedMoney(entry.amount_paise)}</strong></li>`).join('')||'<li>No transactions yet.</li>'}</ul>`:'<p>Wallet is temporarily unavailable.</p>';
       const passPanel=(wallet?balanceDisplay(wallet.balancePaise):'')+passControls;
       host.innerHTML=`<div class="mr-profile-page-list">${menus.map(key=>pageButton(key,escape(t[key]))).join('')}</div>`+
         section('pass',`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+passPanel)+
+        appPage('cashout',language==='hi'?'बैंक में निकालें':'Withdraw to bank',renderCaptainCashout(cashout))+
         section('wallet',`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+walletPanel)+(p?section('performance',`<dl><dt>${t.rides}</dt><dd>${stats.rides}</dd><dt>${t.parcels}</dt><dd>${stats.parcels}</dd><dt>${t.rating}</dt><dd>${escape(stats.rating??'—')}</dd></dl>`)+
         section('profile',`<strong>${escape(p.name)}</strong><p>${escape(p.email)} · ${escape(p.phone)}</p><p>${escape(p.city)} · ${escape(p.vehicle_no)}</p>`)+
         section('id',`<div class="captain-id-card"><img src="/moveroute-logo.png" alt="MoveRoute"><strong>${escape(p.name)}</strong><small>Captain ID</small><code>${escape(p.id)}</code><span>${escape(p.vehicle_no||'')}</span></div>`)+
@@ -88,7 +91,7 @@ export function mountCaptainProfile(host){
       if(result.failed){updateWalletMessage('Payment failed. You can retry.');return;}
       if(button.dataset.walletPass){
         const title=purpose==='daily_pass'?'Ride Pass':'Parcel Pass';
-        updateWalletMessage(`${title} active · ${money(result.debitedPaise)} deducted. ${balanceLabel(result.balancePaise)} ${money(Math.abs(result.balancePaise))}.`);
+        updateWalletMessage(`${title} active · ${money(result.debitedPaise)} deducted. ${balanceLabel(result.balancePaise)} ${signedMoney(result.balancePaise)}.`);
       }else{
         updateWalletMessage(result.paid===false?'Payment is being confirmed. Check again shortly.':purpose==='commission_due'?'Online payment confirmed.':(purpose==='daily_pass'?'Ride Pass':'Parcel Pass')+' active · Online payment confirmed.');
       }
@@ -118,6 +121,7 @@ export function mountCaptainProfile(host){
     }
     finally{if(button?.isConnected)button.disabled=false;}
   });
+  bindCaptainCashout(host,refresh);
   return {refresh,bindPages(sync){syncPages=sync;}};
 }
 

@@ -255,3 +255,12 @@ dialog.mr-app-subpage::backdrop{background:#142b4380}
 .captain-profile .mr-profile-page-link,.captain-profile .mr-app-subpage .button{margin-top:0}
 .mr-app-subpage>header .button[data-app-back]{width:auto;max-width:45%;margin:0}
 .mr-app-subpage-body .button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+.wallet-balance-due{background:#fceeea}
+.wallet-balance-due strong{color:#972d24}
+.mr-payout-form{display:grid;gap:10px;min-width:0;margin-block:10px}
+.mr-payout-form input{width:100%;min-width:0}
+#staff-payouts{overflow-wrap:anywhere}
+#staff-payouts .admin-account-grid [hidden]{display:none!important}
+#staff-payouts .mr-payout-check{display:flex;gap:8px;align-items:center}
+#staff-payouts .mr-payout-check input{width:auto}
