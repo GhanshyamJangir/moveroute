@@ -80,7 +80,8 @@ export async function googleMap(canvas,key,center,zoom=15){
       if(points.length===1||bounds.getNorthEast().equals(bounds.getSouthWest())){map.setCenter(points[0]);map.setZoom(16);}
       else map.fitBounds(bounds,44);
     },
-    follow(point){if(following&&!map.getBounds()?.contains(point))map.panTo(point);},
+    recenter(points){if(points.length){following=true;this.fit(points);}},
+    follow(point){if(following)map.panTo(point);},
     draw(path){line.setPath(path||[]);},
     async route(origin,destination){
       const {Route}=await maps.importLibrary('routes');

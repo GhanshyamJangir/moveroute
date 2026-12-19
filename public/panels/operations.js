@@ -1,3 +1,4 @@
+import {captainTripEarningsPaise,rideFullyPaid} from '/lib/ride-trip-fare.js';
 import {captainDuesMessage} from '/lib/captain-dues.js';
 import {mountAdminPayouts} from '/lib/captain-payouts.js';
 import {appPage,mountAppPages,pageButton} from '/lib/app-pages.js';
@@ -125,8 +126,8 @@ export function renderStaff(role) {
     try{
       const data=await api('/api/ride-list');
       const today=localDay(new Date());
-      const completed=(data.rides||[]).filter(r=>r.status==='completed'&&r.payment_status==='collected'&&(r.paid_at||r.updated_at)&&localDay(new Date(r.paid_at||r.updated_at))===today);
-      const amount=completed.reduce((sum,r)=>sum+Math.max(0,(Number(r.fare)||0)-(Number(r.commission)||0)),0);
+      const completed=(data.rides||[]).filter(r=>r.status==='completed'&&rideFullyPaid(r)&&(r.updated_at||r.paid_at)&&localDay(new Date(r.updated_at||r.paid_at))===today);
+      const amount=completed.reduce((sum,r)=>sum+captainTripEarningsPaise(r)/100,0);
       earningsStrip.querySelector('#captain-earnings-total').textContent=money(amount);
     }catch{/* Preserve last confirmed result if the network temporarily drops. */}
   }
@@ -250,11 +251,11 @@ export function renderStaff(role) {
         notice.textContent='Go online to allow location sharing on this device.';
         return;
       }
-      if(force||!onlineToggle.disabled)paintOnline(state.captainOnline,state.captainTracking);
+      if(force||!onlineToggle.disabled||offerLocked)paintOnline(state.captainOnline,state.captainTracking);
     }catch{}
   }
   onlineToggle?.addEventListener('click',async()=>{
-    if(onlineToggle.disabled)return;
+    if(onlineToggle.disabled||offerLocked)return;
     const online=!captainOnline;
     if(online&&duesPolicy?.locked){await syncOnline({force:true});return;}
     if(online&&!confirmCaptainLocationSharing())return;
@@ -277,6 +278,8 @@ export function renderStaff(role) {
     if(locked===offerLocked)return;
     offerLocked=locked;
     pages?.setLocked(locked);
+    if(onlineToggle)onlineToggle.disabled=locked;
+    panel.querySelector('.captain-notifications').disabled=locked;
     panel.classList.toggle('mr-ride-nav-locked',locked);
     for(const button of captainNav.querySelectorAll('button'))button.disabled=locked&&button.dataset.captainTab!=='rides';
     if(locked){

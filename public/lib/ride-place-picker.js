@@ -184,7 +184,9 @@ export function mountRidePlaces(form){
   });
 
   for(const name of ['pickup','drop']){
-    form.querySelector('[data-place-trigger="'+name+'"]').addEventListener('click',()=>open(name));
+    const trigger=form.querySelector('[data-place-trigger="'+name+'"]');
+    if(!trigger||!form.elements[name])continue;
+    trigger.addEventListener('click',()=>open(name));
     form.elements[name].addEventListener('change',()=>sync(name));
   }
   form.addEventListener('moveroute:search-place',event=>open(event.detail.name,event.detail.query));

@@ -68,7 +68,9 @@ export function mountCaptainProfile(host){
         section('pass',`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+passPanel)+
         appPage('cashout',language==='hi'?'बैंक में निकालें':'Withdraw to bank',renderCaptainCashout(cashout))+
         section('wallet',`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+walletPanel)+(p?section('performance',`<dl><dt>${t.rides}</dt><dd>${stats.rides}</dd><dt>${t.parcels}</dt><dd>${stats.parcels}</dd><dt>${t.rating}</dt><dd>${escape(stats.rating??'—')}</dd></dl>`)+
-        section('profile',`<strong>${escape(p.name)}</strong><p>${escape(p.email)} · ${escape(p.phone)}</p><p>${escape(p.city)} · ${escape(p.vehicle_no)}</p>`)+
+        section('profile',`<strong>${escape(p.name)}</strong><p>${escape(p.email)} · ${escape(p.phone)}</p><p>${escape(p.city)} · ${escape(p.vehicle_no)}</p><form data-profile-action="share-ride-photo">
+          <label><input type="checkbox" name="sharePhoto" ${p.ride_photo_shared?'checked':''}> Show my onboarding face photo to the assigned customer while their ride is active</label>
+          <button class="button secondary">Save photo visibility</button></form>`)+
         section('id',`<div class="captain-id-card"><img src="/moveroute-logo.png" alt="MoveRoute"><strong>${escape(p.name)}</strong><small>Captain ID</small><code>${escape(p.id)}</code><span>${escape(p.vehicle_no||'')}</span></div>`)+
         section('documents',Object.entries(documentNames).map(([key,name])=>p[key]?pageButton('document-'+key,name):`<p>${name} · —</p>`).join(''))+
         Object.entries(documentNames).filter(([key])=>p[key]).map(([key,name])=>appPage('document-'+key,name,
@@ -116,7 +118,7 @@ export function mountCaptainProfile(host){
     const button=event.submitter;
     if(button)button.disabled=true;
     try{
-      await api('/api/captain-profile',{action:form.dataset.profileAction,language:form.elements.language?.value,questionId:form.dataset.question,helpful:button?.value==='yes'});
+      await api('/api/captain-profile',{action:form.dataset.profileAction,language:form.elements.language?.value,questionId:form.dataset.question,enabled:form.elements.sharePhoto?.checked,helpful:button?.value==='yes'});
       await refresh();
     }catch(error){
       const status=document.createElement('p');

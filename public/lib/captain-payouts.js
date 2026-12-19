@@ -107,6 +107,7 @@ export function mountAdminPayouts(host){
           </form>
         </section>
         <h3>Withdrawal requests</h3>
+        ${payouts.some(p=>p.status==='requested')?'<button class="button secondary" type="button" data-payout-action="approve-batch">Approve selected withdrawals</button>':''}
         <div class="admin-account-grid">${payouts.map(renderAdminPayout).join('')||'<p>No withdrawal requests.</p>'}</div>
         <h3>Captain bank verification</h3>
         <div class="admin-account-grid">${banks.map(bank=>`<article class="card">
@@ -120,10 +121,23 @@ export function mountAdminPayouts(host){
           </form>`:''}</article>`).join('')||'<p>No bank accounts awaiting review.</p>'}</div>
         <h3>Reconcile online earnings</h3>
         <p>Confirm the related payment has reached the Main bank before releasing earnings for withdrawal.</p>
+        ${earnings.some(row=>row.payment_id)?`<form class="mr-payout-form" data-payout-action="settle-batch">
+          ${refInput('Shared bank settlement reference')}${formButton('Mark selected earnings settled')}
+          <small>Select only payments covered by this bank settlement.</small></form>`:''}
         <div class="admin-account-grid">${earnings.map(row=>`<article class="card"><strong>${escape(row.name)} · ${money(row.amount_paise)}</strong>
+          ${row.payment_id?`<label class="mr-payout-check"><input type="checkbox" data-earnings-selection value="${escape(row.id)}"> Select for settlement batch</label>`:''}
           <p>${escape(row.reference)}${row.payment_id?' · '+escape(row.payment_id):' · Customer wallet'}<br>${date(row.created_at)}</p>
           <form ${idAttrs('clear-earnings',row.id)}>${refInput('Bank settlement reference')}${formButton('Mark earnings settled')}</form>
         </article>`).join('')||'<p>No earnings awaiting reconciliation.</p>'}</div>
+        <section class="card">
+          <h3>Test wallet reset</h3>
+          <p>Ghanshyam Jangir · 17 December 2026 · ₹53 in test charges</p>
+          <p data-test-wallet-preview role="status" hidden></p>
+          <div class="ride-action-row">
+            <button type="button" class="button secondary" data-payout-action="preview-test-wallet-reset">Preview reset</button>
+            <button type="button" class="button primary" data-payout-action="apply-test-wallet-reset" hidden>Clear ₹53 test dues</button>
+          </div>
+        </section>
         <h3>Online dues payments</h3>
         <div class="admin-account-grid">${dues.map(row=>`<article class="card">
           <strong>${escape(row.name)} · ${money(row.amount_paise)}</strong>
@@ -140,11 +154,20 @@ export function mountAdminPayouts(host){
   async function change(target,data={}){
     if(busy)return;
     const {payoutAction:action,id,version}=target.dataset;
+    if(['settle-batch','approve-batch'].includes(action)){
+      const selector=action==='settle-batch'?'[data-earnings-selection]:checked':'[data-withdrawal-selection]:checked';
+      data.ids=[...host.querySelectorAll(selector)].map(input=>input.value);
+      if(!data.ids.length){host.querySelector('[data-payout-message]').textContent='Select at least one entry.';return;}
+    }
+
     const confirm={
       approve:'Approve this request for a manual bank transfer?',
+      'approve-batch':'Approve selected eligible requests for bank transfer?',
+      'settle-batch':'Confirm all selected payments belong to the bank settlement you entered.',
       'record-paid':'Confirm the bank transfer succeeded for this amount and UTR.',
       'record-reversal':'Confirm the money has returned to the Main bank.',
-      'clear-earnings':'Confirm the related funds have reached the Main bank.'
+      'clear-earnings':'Confirm the related funds have reached the Main bank.',
+      'apply-test-wallet-reset':'Reverse the five test charges from 17 December and clear the ₹53 test dues for Ghanshyam Jangir?'
     }[action];
     if(confirm&&!window.confirm(confirm))return;
     busy=true;
@@ -156,13 +179,24 @@ export function mountAdminPayouts(host){
     try{
       const result=await api('/api/admin-payouts',{action,id,version,...data});
       if(current!==generation)return;
-      if(result.account){
+      if(action==='preview-test-wallet-reset'||action==='apply-test-wallet-reset'){
+        const preview=host.querySelector('[data-test-wallet-preview]');
+        const apply=host.querySelector('[data-payout-action="apply-test-wallet-reset"]');
+        preview.hidden=false;
+        apply.hidden=Boolean(result.alreadyApplied||result.applied);
+        if(result.alreadyApplied)preview.textContent='Already applied. Current balance '+money(result.balancePaise)+'.';
+        else if(result.applied)preview.textContent='Test dues cleared. New balance '+money(result.afterPaise)+'.';
+        else preview.textContent=result.captain+' · Balance '+money(result.beforePaise)+
+          ' · Ride fee reversal '+money(result.rideFeeCreditPaise)+' · Ride Pass reversal '+
+          money(result.ridePassCreditPaise)+' · New balance '+money(result.afterPaise)+'.';
+      }else if(result.account){
         const article=target.closest('article');
         const bank=article.querySelector('[data-payout-bank]');
         bank.textContent='Account number '+result.account;
         bank.hidden=false;
         article.querySelector('form[data-payout-action="verify-bank"]')?.removeAttribute('hidden');
-      }else await refresh('Saved.');
+      }else await refresh(action==='approve-batch'?`${result.count} approved · ${result.skipped} still need review.`:
+        action==='settle-batch'?`${result.count} earnings marked settled.`:'Saved.');
     }catch(error){
       status.textContent=error.message;
       status.scrollIntoView({block:'nearest'});
@@ -196,7 +230,7 @@ function renderAdminPayout(p){
     ${p.utr?`<p>UTR ${escape(p.utr)}</p>`:''}
     ${p.reversal_reference?`<p>Return ref ${escape(p.reversal_reference)}</p>`:''}
     ${p.reason?`<p>${escape(p.reason)}</p>`:''}
-    ${p.status==='requested'?`<button type="button" class="button primary" ${idAttrs('approve',p.id)}>Approve withdrawal</button>`:''}
+    ${p.status==='requested'?`<label class="mr-payout-check"><input type="checkbox" data-withdrawal-selection value="${escape(p.id)}"> Select withdrawal</label><button type="button" class="button primary" ${idAttrs('approve',p.id)}>Approve withdrawal</button>`:''}
     ${p.status==='approved'?`<button type="button" class="button secondary" ${idAttrs('view-destination',p.id)}>Show destination</button><p data-payout-bank hidden></p>
       <form ${idAttrs('record-paid',p.id)}><p>Transfer from the Main bank. Record the UTR after the bank confirms payment.</p>
         ${amountInput('Transferred amount (₹)',Number(p.amount_paise))}
