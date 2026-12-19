@@ -12,7 +12,7 @@ const faq=[
   ['go-online','How do I go online?','Online kaise jaaun?','Allow location access and renew your live photo if it has expired. Then switch to Online.','Location permission dein aur zarurat ho to live photo renew karein. Phir Online switch karein.'],
   ['decline','Can I decline an offer?','Offer decline kar sakta hoon?','Tap Decline on the offer to let MoveRoute look for another Captain.','Offer par Decline tap karein. MoveRoute doosre Captain ko dhoondhega.'],
   ['otp','Where do I get the pickup OTP?','Pickup OTP kahan milega?','Ask the customer for the pickup code when you reach the pickup location.','Pickup location par pahunchne ke baad customer se OTP lein.'],
-  ['payment','How do I record payment?','Payment kaise record karun?','Complete the ride and tap Cash received after collecting the fare.','Ride complete karein aur cash milne ke baad Cash received dabayein.'],
+  ['payment','How do I record payment?','Payment kaise record karun?','Complete the ride, choose Cash or UPI, and tap Payment received only after the fare arrives.','Ride complete karein, Cash ya UPI chunein aur payment milne ke baad Payment received dabayein.'],
   ['gps','Why is my location missing?','Meri location kyun nahi dikh rahi?','Keep the app open, stay online, and allow precise location in your phone settings.','App khuli rakhein, Online rahein aur phone settings mein precise location allow karein.'],
   ['pass','How does the Daily Drive Pass work?','Daily Drive Pass kaise kaam karta hai?','Buy a Ride or Parcel Pass using Razorpay or your settlement balance. Each pass is valid for 24 hours.','Razorpay ya wallet se Ride ya Parcel Pass lein. Har pass 24 ghante valid rahega.']
 ];

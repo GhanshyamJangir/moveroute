@@ -165,7 +165,7 @@ test('Pass checkout uses the signed-in mobile number and recovered status is sco
   assert.equal(vendor.mock.callCount(),1);
 });
 
-test('Cash-only rides reject new customer checkouts while Captain dues stay payable',async t=>{
+test('Directly paid rides reject new customer gateway checkouts while Captain dues stay payable',async t=>{
   const credentials={RAZORPAY_KEY_ID:'rzp_test_stub',RAZORPAY_KEY_SECRET:'stub',RAZORPAY_WEBHOOK_SECRET:'stub'};
   const previous=Object.fromEntries(Object.keys(credentials).map(name=>[name,process.env[name]]));
   Object.assign(process.env,credentials);

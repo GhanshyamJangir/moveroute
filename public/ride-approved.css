@@ -322,3 +322,12 @@ html .captain-app.mr-otp-editing .captain-bottom-nav{display:none!important}
 .ride-trip-summary>div{min-width:0;display:grid;gap:4px;align-content:start}
 .ride-trip-summary small{color:#536072;font-size:.74rem;line-height:1.25}
 .ride-trip-summary strong{font-size:1.06rem;overflow-wrap:anywhere}
+
+/* Personal UPI QR on the Captain ride payment screen only. */
+.ride-direct-upi-dialog{width:min(94vw,440px);max-width:none;max-height:92dvh;overflow:auto;background:#fff}
+.ride-direct-upi-dialog .ride-upi-popup{gap:10px;padding:46px 14px 16px;background:#fff}
+.ride-direct-upi-dialog .ride-upi-qr{display:block;width:100%;height:auto;max-height:min(68dvh,400px);object-fit:contain;border:0;border-radius:0;padding:0;background:#fff}
+.ride-direct-upi-dialog .ride-upi-id{font-size:.98rem;overflow-wrap:anywhere;word-break:normal}
+.ride-direct-upi-dialog .ride-upi-close{display:grid;place-items:center;min-width:40px;min-height:40px;top:3px;right:5px;padding:0}
+.captain-app .ride-payment-form .ride-pay-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.captain-app .ride-payment-form .ride-code-feedback:empty{display:none}

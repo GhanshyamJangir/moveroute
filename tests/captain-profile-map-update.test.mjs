@@ -46,7 +46,7 @@ test('Captain Profile hides cashout but preserves dues, wallet history, passes a
   assert.deepEqual(calls,['/api/captain-profile','/api/captain-wallet']);
   assert.equal(host.textContent,'');
   assert.doesNotMatch(host.innerHTML,/data-app-(?:page|open)="cashout"|Withdraw to bank|Add bank account/);
-  for(const expected of ['Pay dues','Ride Pass','Parcel Pass','Ride platform fee','You are offline','Cash received'])assert.ok(host.innerHTML.includes(expected),expected);
+  for(const expected of ['Pay dues','Ride Pass','Parcel Pass','Ride platform fee','You are offline','Cash or UPI'])assert.ok(host.innerHTML.includes(expected),expected);
 });
 
 async function mapScenario(t,{local,initialPoint,leaflet=false}){
