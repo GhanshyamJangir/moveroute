@@ -33,7 +33,7 @@ export function mountCaptainLocation(status){
     ?capacitor.Plugins?.BackgroundGeolocation||capacitor.registerPlugin?.('BackgroundGeolocation'):null;
   const native=capacitor?.isNativePlatform?.()&&capacitor.isPluginAvailable?.('MoveRouteCaptain')
     ?capacitor.Plugins?.MoveRouteCaptain||capacitor.registerPlugin?.('MoveRouteCaptain'):null;
-  let active=false,generation=0,watch=null,nativeWatch=null,requested=false,lastSent=0,sending=false;
+  let active=false,generation=0,watch=null,nativeWatch=null,requested=false,lastSent=0,sending=false,backgroundStarting=false;
   const options={enableHighAccuracy:true,timeout:12000,maximumAge:5000};
   const display=text=>{status.textContent=text;status.hidden=!text;};
   async function upload(lat,lng,accuracy,measuredAt,version){
@@ -88,15 +88,30 @@ export function mountCaptainLocation(status){
       if(version===generation&&!navigator.geolocation)display('Location access is unavailable on this device.');
     }
   }
-  async function startBackground(version){
-    if(native){
-      try{
-        await native.startTracking();
-        if(version!==generation&&!active)await native.stopTracking();
-        return;
-      }catch{if(version!==generation)return;}
-    }
-    if(geo)void startNative(version);
+  async function startBackground(version,retry=false){
+    if(backgroundStarting||!active||version!==generation)return;
+    backgroundStarting=true;
+    try{
+      if(native){
+        try{
+          if(retry&&typeof native.trackingStatus==='function'){
+            const info=await native.trackingStatus().catch(()=>null);
+            if(!info||info.running||!info.locationAllowed)return;
+          }
+          await native.startTracking();
+          if(version!==generation&&!active){await native.stopTracking();return;}
+          if(nativeWatch!==null){await geo.removeWatcher({id:nativeWatch}).catch(()=>{});nativeWatch=null;}
+          return;
+        }catch(error){
+          if(version!==generation)return;
+          display(error.message||'Background ride alerts unavailable. Open Profile to check.');
+        }
+      }
+      if(geo&&nativeWatch===null)await startNative(version);
+    }finally{backgroundStarting=false;}
+  }
+  function retryBackground(){
+    if(native&&active&&!document.hidden&&typeof native.trackingStatus==='function')void startBackground(generation,true);
   }
   function start(version){
     void startBackground(version);
@@ -129,6 +144,8 @@ export function mountCaptainLocation(status){
   }
   const timer=setInterval(requestPosition,25000);
   document.addEventListener('visibilitychange',requestPosition);
+  document.addEventListener('visibilitychange',retryBackground);
+  window.addEventListener('moveroute:retry-background',retryBackground);
   window.addEventListener('online',requestPosition);
   window.addEventListener('pagehide',event=>{
     if(event.persisted)return;
@@ -139,6 +156,8 @@ export function mountCaptainLocation(status){
     }else setOnline(false);
     clearInterval(timer);
     document.removeEventListener('visibilitychange',requestPosition);
+    document.removeEventListener('visibilitychange',retryBackground);
+    window.removeEventListener('moveroute:retry-background',retryBackground);
     window.removeEventListener('online',requestPosition);
   });
   return {setOnline};

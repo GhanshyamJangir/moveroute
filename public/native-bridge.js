@@ -90,17 +90,37 @@
       }
     }
   }
+  async function checkBackgroundAlerts(){
+    if(!captainNative)return;
+    window.dispatchEvent(new Event('moveroute:retry-background'));
+    const [nativeState,server]=await Promise.all([
+      Promise.resolve().then(()=>captainNative.trackingStatus()).catch(()=>null),
+      fetch('/api/native-device',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
+    ]);
+    const age=t=>t?Math.max(0,Math.round((Date.now()-t)/1000))+'s ago':'not yet';
+    const details=nativeState?
+      'Background: '+(nativeState.running?'running':nativeState.state)+
+      ' · GPS sync: '+age(nativeState.lastLocationSync)+
+      ' · Background ride check: '+age(nativeState.lastOfferCheck)+
+      ' · Notifications: '+(nativeState.alertsAllowed?'enabled':'blocked')
+      :'Install the latest Captain APK to check native background service.';
+    const push=server?' · Firebase: '+(server.firebaseConfigured?'configured':'not configured')+
+      ' · Registered devices: '+server.registeredDevices:' · Firebase status unavailable';
+    const diagnostics=document.getElementById('native-alert-diagnostics');
+    if(diagnostics)diagnostics.textContent=details+push;
+  }
   function mount(){
     const target=document.querySelector(role==='picker'?'#captain-profile':'#customer-profile .customer-profile-card');
     if(!target)return;
     if(target.querySelector('#native-app-tools')){screen=target.querySelector('#native-status');message(statusText);return;}
     const box=document.createElement('div');box.id='native-app-tools';box.className='native-app-tools';
-    box.innerHTML=(role==='customer'?'<div class="native-app-tools-row"><button class="button secondary" type="button" id="native-enable-alerts">Enable ride alerts</button></div>':captainNative?'<div class="native-app-tools-row"><button class="button secondary" type="button" id="native-alert-settings">Ride alert settings</button></div>':'')+
-      '<p role="status" id="native-status" class="native-app-status"></p>';
+    box.innerHTML=(role==='customer'?'<div class="native-app-tools-row"><button class="button secondary" type="button" id="native-enable-alerts">Enable ride alerts</button></div>':captainNative?'<div class="native-app-tools-row"><button class="button secondary" type="button" id="native-alert-settings">Ride alert settings</button><button class="button secondary" type="button" id="native-alert-check">Check background alerts</button></div>':'')+
+      '<p role="status" id="native-status" class="native-app-status"></p>'+(captainNative?'<p role="status" id="native-alert-diagnostics" class="native-app-status"></p>':'');
     target.append(box);screen=box.querySelector('#native-status');
     message(statusText);
     box.querySelector('#native-enable-alerts')?.addEventListener('click',()=>void register(true));
     box.querySelector('#native-alert-settings')?.addEventListener('click',()=>void captainNative.openAlertSettings().catch(()=>{}));
+    box.querySelector('#native-alert-check')?.addEventListener('click',()=>void checkBackgroundAlerts().catch(()=>{const d=document.getElementById('native-alert-diagnostics');if(d)d.textContent='Could not check background alerts.';}));
   }
   // Bind before the native layer delivers a tap that started the app.
   if(push?.addListener)void bindPush().catch(()=>{});

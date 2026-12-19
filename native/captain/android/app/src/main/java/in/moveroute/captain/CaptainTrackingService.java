@@ -2,6 +2,8 @@ package in.moveroute.captain;
 
 import android.Manifest;
 import android.app.Notification;
+import android.app.KeyguardManager;
+import android.os.PowerManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
@@ -34,6 +36,13 @@ public class CaptainTrackingService extends Service implements LocationListener 
     private static final int NOTIFICATION_ID=29015;
     private volatile Location latest;
     private volatile boolean stopped;
+    static volatile boolean running;
+    static volatile long lastLocationSync;
+    static volatile long lastOfferCheck;
+    static volatile String state="Not running";
+    private String alertedRide;
+    private long localOfferUntil;
+    private static final Pattern RIDE_ID=Pattern.compile("^RD-[A-F0-9]{16}$");
     private LocationManager locations;
     private ScheduledExecutorService worker;
     private String sessionCookie;
@@ -49,6 +58,9 @@ public class CaptainTrackingService extends Service implements LocationListener 
     @Override
     public int onStartCommand(Intent intent,int flags,int startId){
         if(worker!=null)return START_NOT_STICKY;
+        state="Starting";
+        lastLocationSync=0;
+        lastOfferCheck=0;
         CaptainAlerts.createChannels(this);
         Intent open=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent tap=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
@@ -62,12 +74,12 @@ public class CaptainTrackingService extends Service implements LocationListener 
             if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION_ID,notification,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             else startForeground(NOTIFICATION_ID,notification);
             sessionCookie=readSession();
-            if(sessionCookie==null){stopSelf();return START_NOT_STICKY;}
+            if(sessionCookie==null){state="Sign in again: session unavailable";stopSelf();return START_NOT_STICKY;}
             boolean fine=ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
             boolean coarse=ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
-            if(!fine&&!coarse){stopSelf();return START_NOT_STICKY;}
+            if(!fine&&!coarse){state="Allow location permission";stopSelf();return START_NOT_STICKY;}
             locations=(LocationManager)getSystemService(Context.LOCATION_SERVICE);
-            if(locations==null){stopSelf();return START_NOT_STICKY;}
+            if(locations==null){state="Location services unavailable";stopSelf();return START_NOT_STICKY;}
             boolean subscribed=false;
             for(String provider:new String[]{LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER}){
                 if(provider.equals(LocationManager.GPS_PROVIDER)&&!fine)continue;
@@ -79,10 +91,13 @@ public class CaptainTrackingService extends Service implements LocationListener 
                     if(initial!=null)onLocationChanged(initial);
                 }catch(SecurityException|IllegalArgumentException ignored){}
             }
-            if(!subscribed){stopSelf();return START_NOT_STICKY;}
-            worker=Executors.newSingleThreadScheduledExecutor();
+            if(!subscribed){state="Enable location services";stopSelf();return START_NOT_STICKY;}
+            worker=Executors.newScheduledThreadPool(2);
+            running=true;
+            state="Waiting for fresh GPS";
             worker.scheduleWithFixedDelay(this::upload,0,15,TimeUnit.SECONDS);
-        }catch(Exception error){stopSelf();}
+            worker.scheduleWithFixedDelay(this::pollOffer,0,6,TimeUnit.SECONDS);
+        }catch(Exception error){state="Android could not start background tracking";stopSelf();}
         return START_NOT_STICKY;
     }
 
@@ -103,7 +118,7 @@ public class CaptainTrackingService extends Service implements LocationListener 
 
     private void upload(){
         if(stopped)return;
-        try{if(!sessionCookie.equals(readSession())){stopSelf();return;}}catch(Exception error){stopSelf();return;}
+        if(!sessionStillValid())return;
         Location point=latest;
         if(point==null)return;
         long now=System.currentTimeMillis(),measured=point.getTime();
@@ -127,15 +142,90 @@ public class CaptainTrackingService extends Service implements LocationListener 
             if(stopped)return;
             try(java.io.OutputStream out=connection.getOutputStream()){out.write(bytes);}
             int status=connection.getResponseCode();
-            if(status==401||status==403||status==409){stopSelf();}
+            if(status==401||status==403||status==409){state="Offline or session expired";stopSelf();}
+            else if(status>=200&&status<300){lastLocationSync=System.currentTimeMillis();state="Online location synced";}
+            else state="Location sync returned HTTP "+status;
         }catch(Exception ignored){
+            state="Waiting for network";
             // Transient network failure: retry with the next fresh fix; never log credentials.
         }finally{if(connection!=null)connection.disconnect();}
     }
 
+    private boolean sessionStillValid(){
+        if(stopped)return false;
+        try{
+            // Never keep sharing after the local signed-in session changes.
+            if(!sessionCookie.equals(readSession())){
+                state="Account changed";stopSelf();return false;
+            }
+            return true;
+        }catch(Exception error){return false;}
+    }
+
+    private boolean activityVisible(){
+        PowerManager power=getSystemService(PowerManager.class);
+        KeyguardManager keyguard=getSystemService(KeyguardManager.class);
+        return MainActivity.foreground&&power!=null&&power.isInteractive()
+            &&(keyguard==null||!keyguard.isKeyguardLocked());
+    }
+
+    private void pollOffer(){
+        if(!sessionStillValid())return;
+        // WebView already polls while visible. Check separately on the lock
+        // screen or while another app is open. FCM remains the fast path.
+        if(activityVisible())return;
+        if(localOfferUntil>0&&android.os.SystemClock.elapsedRealtime()>=localOfferUntil){
+            CaptainOfferAlert.clear(this);localOfferUntil=0;
+        }
+        HttpsURLConnection connection=null;
+        try{
+            connection=(HttpsURLConnection)new URL(ORIGIN+"/api/ride-focus").openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(4000);connection.setReadTimeout(4000);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Cookie",sessionCookie);
+            connection.setRequestProperty("Accept","application/json");
+            connection.setRequestProperty("Cache-Control","no-cache");
+            long started=android.os.SystemClock.elapsedRealtime();
+            int code=connection.getResponseCode();
+            if(code==401||code==403){state="Session expired";stopSelf();return;}
+            if(code!=200)return;
+            java.io.ByteArrayOutputStream output=new java.io.ByteArrayOutputStream();
+            try(java.io.InputStream in=connection.getInputStream()){
+                byte[] chunk=new byte[2048];int n;
+                while((n=in.read(chunk))!=-1){
+                    if(output.size()+n>16384)return;
+                    output.write(chunk,0,n);
+                }
+            }
+            JSONObject info=new JSONObject(output.toString("UTF-8"));
+            lastOfferCheck=System.currentTimeMillis();
+            JSONObject ride=info.optJSONObject("ride");
+            long remaining=info.optLong("offerRemainingMs",0)-(android.os.SystemClock.elapsedRealtime()-started);
+            if(stopped||!sessionStillValid())return;
+            if(ride==null||!"offered".equals(ride.optString("status"))||remaining<=0){
+                if(alertedRide!=null||CaptainOfferAlert.alreadyShowing(this))CaptainOfferAlert.clear(this);
+                alertedRide=null;localOfferUntil=0;return;
+            }
+            String id=ride.optString("id");
+            if(!RIDE_ID.matcher(id).matches())return;
+            if(id.equals(alertedRide)||activityVisible())return;
+            if(alertedRide==null&&CaptainOfferAlert.alreadyShowing(this)){
+                // Firebase already posted the same active offer.
+                alertedRide=id;localOfferUntil=android.os.SystemClock.elapsedRealtime()+remaining;return;
+            }
+            if(CaptainOfferAlert.show(this,remaining)){
+                alertedRide=id;localOfferUntil=android.os.SystemClock.elapsedRealtime()+remaining;
+            }
+        }catch(Exception ignored){/* Offline/temporary API issue: retry. */}
+        finally{if(connection!=null)connection.disconnect();}
+    }
+
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public void onDestroy(){
-        stopped=true;
+        stopped=true;running=false;
+        if("Online location synced".equals(state)||"Waiting for fresh GPS".equals(state))state="Not running";
+        CaptainOfferAlert.clear(this);
         if(worker!=null){worker.shutdownNow();worker=null;}
         if(locations!=null){try{locations.removeUpdates(this);}catch(Exception ignored){}}
         super.onDestroy();

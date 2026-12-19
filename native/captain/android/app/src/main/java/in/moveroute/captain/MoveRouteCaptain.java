@@ -5,6 +5,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.MediaPlayer;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import com.getcapacitor.JSObject;
 import android.provider.Settings;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.Plugin;
@@ -40,11 +43,33 @@ public class MoveRouteCaptain extends Plugin {
     }
 
     private void launchTracking(PluginCall call) {
-        try {
-            // The service uses the same signed-in WebView session, never JS-supplied credentials.
-            ContextCompat.startForegroundService(getContext(),new Intent(getContext(),CaptainTrackingService.class));
-            call.resolve();
-        } catch(Exception error) { call.reject("Background location could not start."); }
+        getActivity().runOnUiThread(()->{
+            if(CaptainTrackingService.running){call.resolve();return;}
+            try {
+                CaptainTrackingService.state="Starting";
+                ContextCompat.startForegroundService(getContext(),new Intent(getContext(),CaptainTrackingService.class));
+                waitForTracking(call,25);
+            } catch(Exception error) { call.reject("Background location could not start. Open the app and retry."); }
+        });
+    }
+
+    private void waitForTracking(PluginCall call,int attempts){
+        if(CaptainTrackingService.running){call.resolve();return;}
+        if(attempts<=0){call.reject(CaptainTrackingService.state);return;}
+        new Handler(Looper.getMainLooper()).postDelayed(()->waitForTracking(call,attempts-1),200);
+    }
+
+    @PluginMethod
+    public void trackingStatus(PluginCall call){
+        JSObject result=new JSObject();
+        result.put("running",CaptainTrackingService.running);
+        result.put("state",CaptainTrackingService.state);
+        result.put("lastLocationSync",CaptainTrackingService.lastLocationSync);
+        result.put("lastOfferCheck",CaptainTrackingService.lastOfferCheck);
+        result.put("alertsAllowed",CaptainOfferAlert.permitted(getContext()));
+        result.put("locationAllowed",ContextCompat.checkSelfPermission(getContext(),Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+            ||ContextCompat.checkSelfPermission(getContext(),Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED);
+        call.resolve(result);
     }
 
     @PluginMethod

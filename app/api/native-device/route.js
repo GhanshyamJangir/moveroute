@@ -3,6 +3,20 @@ import {loadUser} from '../../../lib/auth.js';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const result=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
+// Private diagnostics: never return Firebase secrets, registration tokens or account IDs.
+export async function GET(request){
+  try{
+    const db=getDb(),user=await loadUser(db,request);
+    if(!user||user.status!=='active'||!['picker','customer'].includes(user.role))return result({error:'Please sign in'},401);
+    const {rows:[row]}=await db.query('SELECT count(*)::int AS count FROM native_device_tokens WHERE account_id=$1 AND device_role=$2',[String(user.id),user.role]);
+    let firebaseConfigured=false;
+    try{
+      const config=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON||'null');
+      firebaseConfigured=Boolean(config?.project_id&&config?.client_email&&config?.private_key);
+    }catch{}
+    return result({firebaseConfigured,registeredDevices:Number(row?.count)||0});
+  }catch(error){console.error('Native device status:',error.code||error.name);return result({error:'Could not check notifications'},503);}
+}
 export async function POST(request){
   try{
     const url=new URL(request.url);
