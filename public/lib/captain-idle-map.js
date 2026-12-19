@@ -1,3 +1,4 @@
+import {localDemandZones,metersBetween} from '/lib/captain-demand-zones.js';
 import {googleMap,googleDenied,recenterButton} from '/lib/google-trip-map.js';
 
 let leafletPromise;
@@ -33,7 +34,7 @@ export function mountCaptainIdleMap(root){
   const demandKey=panel.querySelector('.captain-demand-key');
   const defaultCenter={lat:26.9124,lng:75.7873};
   const key=document.querySelector('meta[name="moveroute-maps-js-key"]')?.content;
-  let map,position,loading=false,lastDemand=0,centered=false,googleActive=false;
+  let map,position,loading=false,lastDemand=0,centered=false,googleActive=false,demandZones=[],demandOrigin=null,demandLoading=false;
   async function leafletMap(center){
     const L=await loadLeaflet();
     const fallback=L.map(canvas,{scrollWheelZoom:false,zoomControl:false}).setView(center,position?16:13);
@@ -56,8 +57,8 @@ export function mountCaptainIdleMap(root){
       follow(point){if(following&&!fallback.getBounds().pad(-.18).contains(point))fallback.panTo(point);},
       drawDemand(zones){
         layer.clearLayers();
-        for(const {lat,lng,color,opacity} of zones)L.rectangle([[lat-.01,lng-.01],[lat+.01,lng+.01]],
-          {color,weight:2,fillColor:color,fillOpacity:opacity}).addTo(layer);
+        for(const {lat,lng,radiusM,color,opacity} of zones)L.circle([lat,lng],
+          {radius:radiusM,color,weight:2,fillColor:color,fillOpacity:opacity}).addTo(layer);
       },
       resize(){fallback.invalidateSize();},
       destroy(){fallback.remove();}
@@ -78,22 +79,31 @@ export function mountCaptainIdleMap(root){
     }catch{caption.textContent='Map temporarily unavailable.';}
     finally{loading=false;}
   }
+  function drawDemand(){
+    if(!map)return;
+    const nearby=localDemandZones(demandZones,position);
+    const peak=Math.max(3,...nearby.map(z=>z.rides));
+    demandKey.hidden=!nearby.length;
+    map.drawDemand(nearby.map(z=>{
+      const ratio=z.rides/peak;
+      return {...z,color:ratio>=.7?'#c93526':ratio>=.4?'#dc7900':'#c9a000',opacity:ratio>=.7?.34:.2};
+    }));
+  }
   async function loadDemand(){
-    if(panel.hidden||!map||Date.now()-lastDemand<120000)return;
+    if(panel.hidden||!map||!position||demandLoading)return;
+    if(Date.now()-lastDemand<120000&&demandOrigin&&metersBetween(demandOrigin,position)<500)return;
+    demandLoading=true;
     lastDemand=Date.now();
+    demandOrigin={...position};
     try{
       const response=await fetch('/api/captain-demand',{credentials:'same-origin',cache:'no-store'});
       if(!response.ok)return;
       const {zones=[]}=await response.json();
       if(!map||!panel.isConnected)return;
-      const nearby=zones.map(z=>({lat:Number(z.lat),lng:Number(z.lng),rides:Number(z.rides)})).filter(z=>valid(z.lat,z.lng)&&z.rides>=3);
-      const peak=Math.max(3,...nearby.map(z=>z.rides));
-      demandKey.hidden=!nearby.length;
-      map.drawDemand(nearby.map(z=>{
-        const ratio=z.rides/peak;
-        return {...z,color:ratio>=.7?'#c93526':ratio>=.4?'#dc7900':'#c9a000',opacity:ratio>=.7?.34:.2};
-      }));
+      demandZones=zones;
+      drawDemand();
     }catch{/* The map and GPS marker work without pickup demand. */}
+    finally{demandLoading=false;}
   }
   function location(lat,lng){
     lat=Number(lat);lng=Number(lng);
@@ -104,6 +114,8 @@ export function mountCaptainIdleMap(root){
     map.move('captain',position);
     if(centered)map.follow(position);
     else{map.fit([position]);centered=true;}
+    drawDemand();
+    void loadDemand();
   }
   return {
     update(show){

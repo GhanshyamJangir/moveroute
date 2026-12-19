@@ -6,6 +6,7 @@
   const plugin=name=>window.Capacitor?.Plugins?.[name]||window.Capacitor?.registerPlugin?.(name);
   const push=plugin('PushNotifications');
   const app=plugin('App');
+  const captainNative=role==='picker'&&window.Capacitor.isPluginAvailable?.('MoveRouteCaptain')?plugin('MoveRouteCaptain'):null;
   let token=null,binding=null,registering=false,screen=null,statusText='',permissionPending=false;
   const captainPromptKey='moveRoute.captainNotificationPermissionRequested';
   let captainPrompted=false;
@@ -27,7 +28,7 @@
     statusText=text;
     if(!screen)return;
     screen.textContent=text;
-    if(role==='picker')screen.parentElement.hidden=!text;
+    if(role==='picker')screen.parentElement.hidden=!text&&!captainNative;
   }
   function wakeOffer(data){
     if(data?.service==='rides'&&((role==='picker'&&data.eventType==='offered')||(role==='customer'&&data.eventType==='drop_completion_requested'))){
@@ -69,7 +70,7 @@
         return;
       }
       message('');
-      if(role==='picker')await push.createChannel?.({
+      if(role==='picker'&&!window.Capacitor.isPluginAvailable?.('MoveRouteCaptain'))await push.createChannel?.({
         id:'moveroute-ride-offers',name:'Incoming rides',description:'Ride offers while you are online',
         importance:5,visibility:0,vibration:true
       });
@@ -94,11 +95,12 @@
     if(!target)return;
     if(target.querySelector('#native-app-tools')){screen=target.querySelector('#native-status');message(statusText);return;}
     const box=document.createElement('div');box.id='native-app-tools';box.className='native-app-tools';
-    box.innerHTML=(role==='customer'?'<div class="native-app-tools-row"><button class="button secondary" type="button" id="native-enable-alerts">Enable ride alerts</button></div>':'')+
+    box.innerHTML=(role==='customer'?'<div class="native-app-tools-row"><button class="button secondary" type="button" id="native-enable-alerts">Enable ride alerts</button></div>':captainNative?'<div class="native-app-tools-row"><button class="button secondary" type="button" id="native-alert-settings">Ride alert settings</button></div>':'')+
       '<p role="status" id="native-status" class="native-app-status"></p>';
     target.append(box);screen=box.querySelector('#native-status');
     message(statusText);
     box.querySelector('#native-enable-alerts')?.addEventListener('click',()=>void register(true));
+    box.querySelector('#native-alert-settings')?.addEventListener('click',()=>void captainNative.openAlertSettings().catch(()=>{}));
   }
   // Bind before the native layer delivers a tap that started the app.
   if(push?.addListener)void bindPush().catch(()=>{});

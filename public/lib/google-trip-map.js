@@ -37,7 +37,7 @@ function loadGoogleMaps(key){
 
 export async function googleMap(canvas,key,center,zoom=15){
   const maps=await loadGoogleMaps(key);
-  const {Map,OverlayView,Polyline,Rectangle}=await maps.importLibrary('maps');
+  const {Map,OverlayView,Polyline,Circle}=await maps.importLibrary('maps');
   const map=new Map(canvas,{center,zoom,disableDefaultUI:true,zoomControl:false,gestureHandling:'greedy',keyboardShortcuts:false});
   let demand=[],following=true;
   map.addListener('dragstart',()=>{following=false;});
@@ -68,8 +68,8 @@ export async function googleMap(canvas,key,center,zoom=15){
   const pins={captain:new Pin('captain'),pickup:new Pin('pickup'),drop:new Pin('drop')};
   function drawDemand(zones){
     for(const zone of demand)zone.setMap(null);
-    demand=zones.map(({lat,lng,color,opacity})=>new Rectangle({
-      map,bounds:{south:lat-.01,west:lng-.01,north:lat+.01,east:lng+.01},
+    demand=zones.map(({lat,lng,radiusM,color,opacity})=>new Circle({
+      map,center:{lat,lng},radius:radiusM,
       strokeColor:color,strokeWeight:2,fillColor:color,fillOpacity:opacity,clickable:false
     }));
   }

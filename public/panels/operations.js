@@ -119,7 +119,7 @@ export function renderStaff(role) {
       }catch(error){list.textContent=error.message;}
     });
   }
-  const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n);
+  const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2}).format(n);
   const localDay=date=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
   async function refreshCaptainEarnings(){
     if(admin||!earningsStrip||earningsStrip.hidden||document.hidden)return;

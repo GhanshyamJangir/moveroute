@@ -31,6 +31,8 @@ export function mountCaptainLocation(status){
   const capacitor=window.Capacitor;
   const geo=capacitor?.isNativePlatform?.()&&capacitor.isPluginAvailable?.('BackgroundGeolocation')
     ?capacitor.Plugins?.BackgroundGeolocation||capacitor.registerPlugin?.('BackgroundGeolocation'):null;
+  const native=capacitor?.isNativePlatform?.()&&capacitor.isPluginAvailable?.('MoveRouteCaptain')
+    ?capacitor.Plugins?.MoveRouteCaptain||capacitor.registerPlugin?.('MoveRouteCaptain'):null;
   let active=false,generation=0,watch=null,nativeWatch=null,requested=false,lastSent=0,sending=false;
   const options={enableHighAccuracy:true,timeout:12000,maximumAge:5000};
   const display=text=>{status.textContent=text;status.hidden=!text;};
@@ -86,8 +88,18 @@ export function mountCaptainLocation(status){
       if(version===generation&&!navigator.geolocation)display('Location access is unavailable on this device.');
     }
   }
-  function start(version){
+  async function startBackground(version){
+    if(native){
+      try{
+        await native.startTracking();
+        if(version!==generation&&!active)await native.stopTracking();
+        return;
+      }catch{if(version!==generation)return;}
+    }
     if(geo)void startNative(version);
+  }
+  function start(version){
+    void startBackground(version);
     if(!navigator.geolocation){
       if(!geo)display('Location access is unavailable on this device.');
       return;
@@ -110,6 +122,7 @@ export function mountCaptainLocation(status){
       return;
     }
     lastPosition=null;
+    if(native)void native.stopTracking().catch(()=>{});
     if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null;}
     if(nativeWatch!==null){void geo.removeWatcher({id:nativeWatch}).catch(()=>{});nativeWatch=null;}
     display('');
@@ -119,7 +132,11 @@ export function mountCaptainLocation(status){
   window.addEventListener('online',requestPosition);
   window.addEventListener('pagehide',event=>{
     if(event.persisted)return;
-    setOnline(false);
+    if(native){
+      active=false;generation++;
+      if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null;}
+      if(nativeWatch!==null){void geo.removeWatcher({id:nativeWatch}).catch(()=>{});nativeWatch=null;}
+    }else setOnline(false);
     clearInterval(timer);
     document.removeEventListener('visibilitychange',requestPosition);
     window.removeEventListener('online',requestPosition);
