@@ -82,7 +82,7 @@ export async function googleMap(canvas,key,center,zoom=15){
       if(points.length===1||bounds.getNorthEast().equals(bounds.getSouthWest())){map.setCenter(points[0]);map.setZoom(16);}
       else map.fitBounds(bounds,44);
     },
-    recenter(point){following=true;map.setCenter(point);map.setZoom(Math.max(map.getZoom()||0,16));},
+    recenter(point,minimumZoom=16){following=true;map.setCenter(point);map.setZoom(Math.max(map.getZoom()||0,minimumZoom));},
     follow(point){if(following)map.panTo(point);},
     draw(path){line.setPath(path||[]);},
     async route(origin,destination){

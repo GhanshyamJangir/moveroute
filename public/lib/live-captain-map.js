@@ -4,9 +4,11 @@ import {loadLeaflet} from '/lib/captain-idle-map.js';
 import {recentCaptainPosition} from '/lib/captain-location.js';
 import {googleMap,googleDenied,recenterButton} from '/lib/google-trip-map.js';
 
-async function gpsMap(canvas,center){
+const captainNavigationZoom=19;
+
+async function gpsMap(canvas,center,zoom=16){
   const L=await loadLeaflet();
-  const map=L.map(canvas,{scrollWheelZoom:false,zoomControl:false}).setView(center,16);
+  const map=L.map(canvas,{scrollWheelZoom:false,zoomControl:false}).setView(center,zoom);
   let following=true;
   map.on('dragstart',()=>{following=false;});
   map.attributionControl.setPrefix(false);
@@ -24,7 +26,7 @@ async function gpsMap(canvas,center){
       else marker=L.marker(point,{icon,title:'Captain location',alt:'Captain location'}).addTo(map);
     },
     fit(points){if(points.length>1)map.fitBounds(points,{padding:[44,44],maxZoom:17});else if(points.length)map.setView(points[0],17);},
-    recenter(point){following=true;map.setView(point,Math.max(map.getZoom(),16),{animate:false});},
+    recenter(point,minimumZoom=16){following=true;map.setView(point,Math.max(map.getZoom(),minimumZoom),{animate:false});},
     follow(point){if(following)map.panTo(point);},
     draw(path){line.setLatLngs(path||[]);},
     stop(point,label){
@@ -101,6 +103,11 @@ function paintStatus(host,state,point){
     point&&(!state.path&&(state.route?.failed||state.roadUnavailable))?' · Road route unavailable':'');
 }
 
+function frameCamera(state,local){
+  if(local&&state.point)state.map.recenter(state.point,captainNavigationZoom);
+  else if(state.cameraPoints?.length)state.map.fit(state.cameraPoints);
+}
+
 export function mountLiveCaptainMaps(root){
   const mounted=new Map();
   const key=document.querySelector('meta[name="moveroute-maps-js-key"]')?.content;
@@ -124,11 +131,12 @@ export function mountLiveCaptainMaps(root){
           if(!state.map){
             const canvas=host.querySelector('[data-live-map-canvas]');
             canvas.hidden=false;
-            const map=await gpsMap(canvas,road.path[0]);
+            const captainPoint=host.hasAttribute('data-local-captain')&&state.point;
+            const map=await gpsMap(canvas,captainPoint||road.path[0],captainPoint?captainNavigationZoom:16);
             if(controller.signal.aborted||state.disposed||state.fallbackLeg!==roadKey){map.destroy();return;}
             state.map=map;
             map.move('captain',state.point);
-            if(state.cameraPoints?.length)map.fit(state.cameraPoints);
+            frameCamera(state,host.hasAttribute('data-local-captain'));
             host.querySelector('[data-live-recenter]').hidden=false;
           }
           const key=JSON.stringify(road.path);
@@ -138,7 +146,7 @@ export function mountLiveCaptainMaps(root){
             state.path=road.path;
             state.progress=0;
             state.map.stop(road.target,trip.leg==='pickup'?'Pickup':'Drop-off');
-            if(firstRoute&&!state.cameraPoints?.length)state.map.fit([state.point,road.target].filter(Boolean));
+            if(firstRoute&&!state.cameraPoints?.length&&!(host.hasAttribute('data-local-captain')&&state.point))state.map.fit([state.point,road.target].filter(Boolean));
           }
           paintRoad(state,state.point);
         }
@@ -189,8 +197,9 @@ export function mountLiveCaptainMaps(root){
       const center=point||trip.pickup||trip.drop;
       if(!state.map&&!state.roadRequest&&center){
         canvas.hidden=false;
-        if(key&&!googleDenied&&!state.useRoadFallback)state.map=await googleMap(canvas,key,center).catch(()=>null);
-        if(!state.map)state.map=await gpsMap(canvas,center);
+        const zoom=local&&point?captainNavigationZoom:16;
+        if(key&&!googleDenied&&!state.useRoadFallback)state.map=await googleMap(canvas,key,center,zoom).catch(()=>null);
+        if(!state.map)state.map=await gpsMap(canvas,center,zoom);
         if(state.disposed||!host.isConnected){state.map?.destroy();return;}
         state.fitKey=null;
         canvas.hidden=!state.map;
@@ -200,12 +209,12 @@ export function mountLiveCaptainMaps(root){
       state.point=(local&&recentCaptainPosition())||point;
       if(state.map)moveCaptain(state,state.point);
       const target=trip[trip.leg];
-      const fitKey=[trip.leg,target?.lat,target?.lng,Boolean(point)].join(':');
+      const fitKey=local&&state.point?'captain-follow':[trip.leg,target?.lat,target?.lng,Boolean(state.point)].join(':');
       state.cameraPoints=(state.point?[state.point,target]:[trip.pickup,target]).filter(Boolean);
       host.querySelector('[data-live-recenter]').hidden=!state.map;
       if(state.map&&state.fitKey!==fitKey&&state.cameraPoints.length){
         state.fitKey=fitKey;
-        state.map.fit(state.cameraPoints);
+        frameCamera(state,local);
       }else if(state.point&&changed(state.lastFollow,state.point))state.map?.follow(state.point);
       state.lastFollow=state.point;
       if(state.map?.route){
@@ -261,7 +270,7 @@ export function mountLiveCaptainMaps(root){
     const host=event.target.closest('[data-live-recenter]')?.closest('[data-live-captain]');
     const state=mounted.get(host);
     if(!state?.map)return;
-    if(state.point)state.map.recenter(state.point);
+    if(state.point)state.map.recenter(state.point,host.hasAttribute('data-local-captain')?captainNavigationZoom:16);
     else if(state.cameraPoints?.length)state.map.recenter(state.cameraPoints[0]);
   }
   function followLocal(event){
@@ -273,7 +282,10 @@ export function mountLiveCaptainMaps(root){
       state.point=point;
       state.lastFollow=point;
       moveCaptain(state,point);
-      state.map.follow(point);
+      if(state.fitKey!=='captain-follow'){
+        state.fitKey='captain-follow';
+        frameCamera(state,true);
+      }else state.map.follow(point);
       paintRoad(state,point);
       paintStatus(host,state,point);
     }

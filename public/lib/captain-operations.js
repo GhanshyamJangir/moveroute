@@ -1,7 +1,7 @@
 import {captainDuesMessage} from '/lib/captain-dues.js';
 import {appPage,pageButton} from '/lib/app-pages.js';
 import {openRazorpay} from '/lib/razorpay-checkout.js';
-import {bindCaptainCashout,renderCaptainCashout,signedMoney} from '/lib/captain-payouts.js';
+import {signedMoney} from '/lib/captain-payouts.js';
 import {api,escape} from '/lib/ui.js';
 
 const date=value=>value?new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—';
@@ -12,7 +12,7 @@ const faq=[
   ['go-online','How do I go online?','Online kaise jaaun?','Allow location access and renew your live photo if it has expired. Then switch to Online.','Location permission dein aur zarurat ho to live photo renew karein. Phir Online switch karein.'],
   ['decline','Can I decline an offer?','Offer decline kar sakta hoon?','Tap Decline on the offer to let MoveRoute look for another Captain.','Offer par Decline tap karein. MoveRoute doosre Captain ko dhoondhega.'],
   ['otp','Where do I get the pickup OTP?','Pickup OTP kahan milega?','Ask the customer for the pickup code when you reach the pickup location.','Pickup location par pahunchne ke baad customer se OTP lein.'],
-  ['payment','How do I record payment?','Payment kaise record karun?','Complete the ride, select Cash or UPI, and confirm after payment is received.','Ride complete karke Cash ya UPI chunein. Payment milne ke baad confirm karein.'],
+  ['payment','How do I record payment?','Payment kaise record karun?','Complete the ride and tap Cash received after collecting the fare.','Ride complete karein aur cash milne ke baad Cash received dabayein.'],
   ['gps','Why is my location missing?','Meri location kyun nahi dikh rahi?','Keep the app open, stay online, and allow precise location in your phone settings.','App khuli rakhein, Online rahein aur phone settings mein precise location allow karein.'],
   ['pass','How does the Daily Drive Pass work?','Daily Drive Pass kaise kaam karta hai?','Buy a Ride or Parcel Pass using Razorpay or your settlement balance. Each pass is valid for 24 hours.','Razorpay ya wallet se Ride ya Parcel Pass lein. Har pass 24 ghante valid rahega.']
 ];
@@ -37,8 +37,8 @@ export function mountCaptainProfile(host){
   const refresh=async()=>{
     const current=++sequence;
     try{
-      const [profileResult,wallet,cashout]=await Promise.all([
-        api('/api/captain-profile').catch(()=>null),api('/api/captain-wallet').catch(()=>null),api('/api/captain-cashout').catch(()=>null)
+      const [profileResult,wallet]=await Promise.all([
+        api('/api/captain-profile').catch(()=>null),api('/api/captain-wallet').catch(()=>null)
       ]);
       if(current!==sequence)return;
       const {profile:p,stats,feedback}=profileResult||{};
@@ -61,12 +61,10 @@ export function mountCaptainProfile(host){
         ${duesMessage?`<p>${escape(duesMessage)}</p>`:''}
         ${wallet.online&&dues>0&&dues<100&&!pending('commission_due')?'<p>The minimum online payment is ₹1. Any extra amount goes into your wallet.</p>':''}
         ${wallet.online&&dues>0?`<button type="button" class="button primary" data-wallet-pay="commission_due">${pending('commission_due')?'Resume dues payment':'Pay dues · '+money(Math.max(100,dues))}</button>`:''}
-        ${pageButton('cashout',language==='hi'?'बैंक में निकालें':'Withdraw to bank')}
         <ul class="wallet-entries">${wallet.entries.map(entry=>`<li><span>${entry.reference.startsWith('test-fee-reversal:')?(entry.kind==='daily_pass'?'Test Ride Pass reversal':'Test ride fee reversal'):entryNames[entry.kind]||'Adjustment'}<small>${date(entry.created_at)}</small></span><strong>${signedMoney(entry.amount_paise)}</strong></li>`).join('')||'<li>No transactions yet.</li>'}</ul>`:'<p>Wallet is temporarily unavailable.</p>';
       const passPanel=(wallet?balanceDisplay(wallet.balancePaise):'')+passControls;
       host.innerHTML=`<div class="mr-profile-page-list">${menus.map(key=>pageButton(key,escape(t[key]))).join('')}</div>`+
         section('pass',`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+passPanel)+
-        appPage('cashout',language==='hi'?'बैंक में निकालें':'Withdraw to bank',renderCaptainCashout(cashout))+
         section('wallet',`<p class="wallet-result" data-wallet-message role="status">${escape(walletMessage)}</p>`+walletPanel)+(p?section('performance',`<dl><dt>${t.rides}</dt><dd>${stats.rides}</dd><dt>${t.parcels}</dt><dd>${stats.parcels}</dd><dt>${t.rating}</dt><dd>${escape(stats.rating??'—')}</dd></dl>`)+
         section('profile',`<strong>${escape(p.name)}</strong><p>${escape(p.email)} · ${escape(p.phone)}</p><p>${escape(p.city)} · ${escape(p.vehicle_no)}</p><form data-profile-action="share-ride-photo">
           <label><input type="checkbox" name="sharePhoto" ${p.ride_photo_shared?'checked':''}> Show my onboarding face photo to the assigned customer while their ride is active</label>
@@ -128,7 +126,6 @@ export function mountCaptainProfile(host){
     }
     finally{if(button?.isConnected)button.disabled=false;}
   });
-  bindCaptainCashout(host,refresh);
   return {refresh,bindPages(sync){syncPages=sync;}};
 }
 
