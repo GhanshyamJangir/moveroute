@@ -66,7 +66,7 @@ final class CaptainOfferPanel extends LinearLayout {
         button.setTextColor(textColor);button.setTypeface(Typeface.DEFAULT,Typeface.BOLD);button.setBackground(shape(bg,12));return button;
     }
     static String money(long paise){return String.format(Locale.US,paise%100==0?"₹%.0f":"₹%.2f",paise/100.0);}
-    void render(CaptainOffer offer,boolean locked){
+    void render(CaptainOffer offer){
         title.setText("New "+offer.vehicleLabel()+" request");
         earnings.setText(money(offer.earnings));
         fare.setText((offer.prepaid?"Customer prepaid · ":"Customer fare · ")+money(offer.fare));
@@ -74,9 +74,10 @@ final class CaptainOfferPanel extends LinearLayout {
         clock.setText(String.format(Locale.US,"%d:%02d",secs/60,secs%60));
         pickupDistance.setText(offer.pickupDistance);
         tripDistance.setText(String.format(Locale.US,"%.1f km",offer.distance));
-        // Do not expose personal addresses to anyone holding a locked phone.
-        from.setText(locked?"Unlock to view pickup":offer.pickup+(offer.landmark.isEmpty()?"":"\n"+offer.landmark));
-        to.setText(locked?"Unlock to view drop-off":offer.drop);
+        // Show the assigned ride's addresses in both opted-in popup presentations.
+        // The secure unlock requirement for ride actions is unchanged.
+        from.setText(offer.pickup+(offer.landmark.isEmpty()?"":"\n"+offer.landmark));
+        to.setText(offer.drop);
         accept.setEnabled(!CaptainOfferSession.busy&&secs>0);
         decline.setEnabled(!CaptainOfferSession.busy&&secs>0);
         String message=CaptainOfferSession.busy?"Responding…":CaptainOfferSession.error();

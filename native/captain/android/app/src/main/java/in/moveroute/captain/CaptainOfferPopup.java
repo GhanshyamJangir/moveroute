@@ -49,7 +49,7 @@ final class CaptainOfferPopup {
             if(show){
                 if(panel!=null&&!offer.id.equals(panel.id()))dismiss();
                 if(panel==null)display(offer);
-                if(panel!=null)panel.render(offer,false);
+                if(panel!=null)panel.render(offer);
             }else dismiss();
             MAIN.postDelayed(this,500);
         }
@@ -66,7 +66,7 @@ final class CaptainOfferPopup {
             panel=new CaptainOfferPanel(app,offer,action->CaptainOfferSession.submit(app,offer.id,action),()->{
                 dismissedId=offer.id;dismiss();
             });
-            panel.render(offer,false);
+            panel.render(offer);
             WindowManager.LayoutParams params=new WindowManager.LayoutParams(width,height,
                 Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_SECURE,

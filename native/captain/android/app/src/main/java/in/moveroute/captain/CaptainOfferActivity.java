@@ -42,7 +42,7 @@ public class CaptainOfferActivity extends Activity {
         }
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(0xffe7ede9);
         panel=new CaptainOfferPanel(this,offer,this::choose,()->{CaptainOfferPopup.hideForRide(rideId);finish();});
-        panel.render(offer,CaptainOfferPopup.locked(this));
+        panel.render(offer);
         int margin=Math.round(12*getResources().getDisplayMetrics().density);
         int height=Math.min(Math.round(530*getResources().getDisplayMetrics().density),
             getResources().getDisplayMetrics().heightPixels-margin*4);
@@ -55,7 +55,7 @@ public class CaptainOfferActivity extends Activity {
         @Override public void run(){
             CaptainOffer offer=CaptainOfferSession.get(rideId);
             if(offer==null||!CaptainTrackingService.running){finish();return;}
-            panel.render(offer,CaptainOfferPopup.locked(CaptainOfferActivity.this));
+            panel.render(offer);
             handler.postDelayed(this,350);
         }
     };

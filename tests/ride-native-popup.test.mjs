@@ -73,7 +73,13 @@ test('Native popup is opt-in, uses existing authenticated action endpoint and se
   assert.match(activity,/requestDismissKeyguard/);
   assert.match(panel,/button\("Accept"/);
   assert.match(panel,/button\("Decline"/);
-  assert.match(panel,/locked\?"Unlock to view pickup"/);
+  // Same assigned pickup, landmark and drop-off appear on both presentations.
+  assert.match(panel,/from\.setText\(offer\.pickup\+\(offer\.landmark\.isEmpty\(\)\?"":"\\n"\+offer\.landmark\)\);/);
+  assert.match(panel,/to\.setText\(offer\.drop\);/);
+  assert.doesNotMatch(panel,/Unlock to view|boolean locked/);
+  assert.equal((activity.match(/panel\.render\(offer\);/g)||[]).length,2);
+  assert.equal((popup.match(/panel\.render\(offer\);/g)||[]).length,2);
+  assert.match(activity,/if\(CaptainOfferPopup\.locked\(this\)\)/);
   assert.match(session,/connect\("\/api\/ride-action",offer.session\)/);
   assert.match(session,/offer.session.equals\(CaptainTrackingService.readSession\(\)\)/);
   assert.match(session,/lock.isKeyguardLocked\(\)/);
