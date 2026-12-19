@@ -40,7 +40,7 @@ public class CaptainTrackingService extends Service implements LocationListener 
     static volatile long lastLocationSync;
     static volatile long lastOfferCheck;
     static volatile String state="Not running";
-    private String alertedRide;
+    private String alertedRide,popupAlertedRide;
     private long localOfferUntil;
     private static final Pattern RIDE_ID=Pattern.compile("^RD-[A-F0-9]{16}$");
     private LocationManager locations;
@@ -48,7 +48,7 @@ public class CaptainTrackingService extends Service implements LocationListener 
     private String sessionCookie;
     private static final Pattern SESSION=Pattern.compile("(?:^|;\\s*)(moveroute_session=[a-f0-9]{64})(?:;|$)");
 
-    private String readSession(){
+    static String readSession(){
         String cookie=CookieManager.getInstance().getCookie(ORIGIN+"/picker");
         if(cookie==null)return null;
         Matcher match=SESSION.matcher(cookie);
@@ -173,13 +173,13 @@ public class CaptainTrackingService extends Service implements LocationListener 
         if(!sessionStillValid())return;
         // WebView already polls while visible. Check separately on the lock
         // screen or while another app is open. FCM remains the fast path.
-        if(activityVisible())return;
+        if(activityVisible()){CaptainOfferPopup.dismiss();return;}
         if(localOfferUntil>0&&android.os.SystemClock.elapsedRealtime()>=localOfferUntil){
-            CaptainOfferAlert.clear(this);localOfferUntil=0;
+            CaptainOfferAlert.clear(this);CaptainOfferSession.clear(this);localOfferUntil=0;
         }
         HttpsURLConnection connection=null;
         try{
-            connection=(HttpsURLConnection)new URL(ORIGIN+"/api/ride-focus").openConnection();
+            connection=(HttpsURLConnection)new URL(ORIGIN+"/api/ride-focus?nativeOffer=1").openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(4000);connection.setReadTimeout(4000);
             connection.setRequestMethod("GET");
@@ -205,11 +205,28 @@ public class CaptainTrackingService extends Service implements LocationListener 
             if(stopped||!sessionStillValid())return;
             if(ride==null||!"offered".equals(ride.optString("status"))||remaining<=0){
                 if(alertedRide!=null||CaptainOfferAlert.alreadyShowing(this))CaptainOfferAlert.clear(this);
-                alertedRide=null;localOfferUntil=0;return;
+                CaptainOfferSession.clear(this);alertedRide=null;popupAlertedRide=null;localOfferUntil=0;return;
             }
             String id=ride.optString("id");
             if(!RIDE_ID.matcher(id).matches())return;
-            if(id.equals(alertedRide)||activityVisible())return;
+            if(activityVisible())return;
+            CaptainOffer offer=CaptainOffer.parse(info.optJSONObject("nativeOffer"),id,remaining,sessionCookie);
+            if(offer!=null){
+                CaptainOfferSession.update(this,offer);
+                CaptainOfferPopup.refresh(this);
+                if(CaptainOfferSession.get(id)==null)return;
+                // Replace a plain Firebase notification even if it already arrived.
+                // The independently authenticated offer now supports the popup.
+                if(!id.equals(alertedRide)||!id.equals(popupAlertedRide)){
+                    if(CaptainOfferAlert.show(this,remaining,offer)){
+                        alertedRide=id;popupAlertedRide=id;
+                        localOfferUntil=android.os.SystemClock.elapsedRealtime()+remaining;
+                    }
+                }
+                return;
+            }
+            CaptainOfferSession.clear(this);
+            if(id.equals(alertedRide))return;
             if(alertedRide==null&&CaptainOfferAlert.alreadyShowing(this)){
                 // Firebase already posted the same active offer.
                 alertedRide=id;localOfferUntil=android.os.SystemClock.elapsedRealtime()+remaining;return;
@@ -226,6 +243,7 @@ public class CaptainTrackingService extends Service implements LocationListener 
         stopped=true;running=false;
         if("Online location synced".equals(state)||"Waiting for fresh GPS".equals(state))state="Not running";
         CaptainOfferAlert.clear(this);
+        CaptainOfferSession.clear(this);
         if(worker!=null){worker.shutdownNow();worker=null;}
         if(locations!=null){try{locations.removeUpdates(this);}catch(Exception ignored){}}
         super.onDestroy();

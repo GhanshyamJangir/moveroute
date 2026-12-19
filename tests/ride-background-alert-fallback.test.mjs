@@ -35,9 +35,9 @@ test('Background fallback is independent of FCM, posts only fresh assigned offer
   const alert=readFileSync(base+'CaptainOfferAlert.java','utf8');
   const plugin=readFileSync(base+'MoveRouteCaptain.java','utf8');
   assert.match(service,/scheduleWithFixedDelay\(this::pollOffer,0,6,TimeUnit.SECONDS\)/);
-  assert.match(service,/ORIGIN\+"\/api\/ride-focus"/);
+  assert.match(service,/ORIGIN\+"\/api\/ride-focus\?nativeOffer=1"/);
   assert.match(service,/setRequestProperty\("Cookie",sessionCookie\)/);
-  assert.match(service,/if\(activityVisible\(\)\)return/);
+  assert.match(service,/if\(activityVisible\(\)\)\{CaptainOfferPopup\.dismiss\(\);return;\}/);
   assert.match(service,/offerRemainingMs/);
   assert.match(service,/remaining<=0/);
   assert.match(service,/id.equals\(alertedRide\)/);

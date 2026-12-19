@@ -97,6 +97,38 @@ public class MoveRouteCaptain extends Plugin {
     }
 
     @PluginMethod
+    public void openPopupSettings(PluginCall call){
+        getActivity().runOnUiThread(()->{
+            try{
+                android.content.SharedPreferences prefs=CaptainOfferPopup.preferences(getContext());
+                new android.app.AlertDialog.Builder(getActivity())
+                    .setTitle("Ride popup settings")
+                    .setItems(new String[]{
+                        "Over other apps · "+(CaptainOfferPopup.overlayAllowed(getContext())?"ON":"OFF"),
+                        "Lock screen · "+(CaptainOfferPopup.fullScreenAllowed(getContext())?"ON":"OFF"),
+                        "Turn off ride popups"
+                    },(dialog,which)->{
+                        try{
+                            android.net.Uri app=android.net.Uri.parse("package:"+getContext().getPackageName());
+                            if(which==0){
+                                prefs.edit().putBoolean("overlay",true).apply();
+                                if(!Settings.canDrawOverlays(getContext()))getActivity().startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,app));
+                            }else if(which==1){
+                                prefs.edit().putBoolean("lockscreen",true).apply();
+                                if(Build.VERSION.SDK_INT>=34&&!CaptainOfferPopup.fullScreenAllowed(getContext()))
+                                    getActivity().startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,app));
+                            }else{
+                                prefs.edit().putBoolean("overlay",false).putBoolean("lockscreen",false).apply();
+                                CaptainOfferPopup.dismiss();
+                            }
+                        }catch(Exception error){android.widget.Toast.makeText(getContext(),"Open Android app settings to allow ride popups.",android.widget.Toast.LENGTH_LONG).show();}
+                    }).setNegativeButton("Close",null).show();
+                call.resolve();
+            }catch(Exception error){call.reject("Could not open ride popup settings.");}
+        });
+    }
+
+    @PluginMethod
     public void ringOffer(PluginCall call) {
         getActivity().runOnUiThread(()->{
             try {
