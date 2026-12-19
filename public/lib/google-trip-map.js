@@ -85,10 +85,15 @@ export async function googleMap(canvas,key,center,zoom=15){
     recenter(point,minimumZoom=16){following=true;map.setCenter(point);map.setZoom(Math.max(map.getZoom()||0,minimumZoom));},
     follow(point){if(following)map.panTo(point);},
     draw(path){line.setPath(path||[]);},
-    async route(origin,destination){
+    async route(origin,destination,reportEstimate){
       const {Route}=await maps.importLibrary('routes');
-      const {routes}=await Route.computeRoutes({origin,destination,travelMode:'DRIVING',fields:['path']});
-      return routes?.[0]?.path?.map(point=>({lat:typeof point.lat==='function'?point.lat():point.lat,lng:typeof point.lng==='function'?point.lng():point.lng}));
+      const fields=reportEstimate?['path','distanceMeters','durationMillis']:['path'];
+      const {routes}=await Route.computeRoutes({origin,destination,travelMode:'DRIVING',fields});
+      const route=routes?.[0];
+      if(reportEstimate&&route?.path?.length&&Number.isFinite(route.distanceMeters)&&route.distanceMeters>=0&&Number.isFinite(route.durationMillis)&&route.durationMillis>=0){
+        reportEstimate({distanceKm:Math.round(route.distanceMeters/100)/10,etaMinutes:Math.max(1,Math.ceil(route.durationMillis/60000))});
+      }
+      return route?.path?.map(point=>({lat:typeof point.lat==='function'?point.lat():point.lat,lng:typeof point.lng==='function'?point.lng():point.lng}));
     },
     destroy(){drawDemand([]);line.setMap(null);for(const pin of Object.values(pins))pin.setMap(null);maps.event.clearInstanceListeners(map);canvas.replaceChildren();}
   };

@@ -7,6 +7,16 @@ export function pickupWaitPaise(type,arrivedAt,now=Date.now()){
   return pickupWaitRatePaise(type)*paidMinutes;
 }
 
+// The same server-arrival timestamp drives both participant countdowns.
+export function pickupWaitClock(arrivedAt,now=Date.now()){
+  const arrived=Date.parse(arrivedAt);
+  if(!Number.isFinite(arrived)||!Number.isFinite(now))return {text:'—',overtime:false};
+  const elapsed=Math.max(0,Math.floor((now-arrived)/1000));
+  const overtime=elapsed>=freePickupSeconds;
+  const seconds=Math.abs(freePickupSeconds-elapsed);
+  return {text:(overtime?'+':'')+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'),overtime};
+}
+
 export function prepaidRide(ride){
   return ['razorpay','wallet'].includes(ride.payment_method)&&ride.payment_status==='collected';
 }

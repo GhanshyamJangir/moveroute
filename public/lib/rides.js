@@ -1,4 +1,4 @@
-import {captainTripEarningsPaise,freePickupSeconds,pickupWaitPaise,pickupWaitRatePaise,prepaidRide,rideCollectionPaise,rideFullyPaid,totalRidePaise} from '/lib/ride-trip-fare.js';
+import {captainTripEarningsPaise,pickupWaitClock,pickupWaitRatePaise,prepaidRide,rideCollectionPaise,rideFullyPaid,totalRidePaise} from '/lib/ride-trip-fare.js';
 import {ratingOptions,ratingTags} from '/lib/rating-feedback.js';
 import {rideNavigationFocus} from '/lib/ride-navigation.js';
 import {openRazorpay} from '/lib/razorpay-checkout.js';
@@ -131,6 +131,15 @@ function tripHistory(rides){
   if(!history.length)return '';
   return `<section class="ride-history"><h3>Trip history</h3><ul>${history.map(r=>`<li><button type="button" data-ride-history="${clean(r.id)}">${clean(shortAddress(r.pickup_address))} → ${clean(shortAddress(r.drop_address))}<span aria-hidden="true">›</span></button></li>`).join('')}</ul></section>`;
 }
+function rideTripSummary(r){
+  const distance=r.distance_km==null?NaN:Number(r.distance_km);
+  const elapsed=r.trip_duration_seconds==null?NaN:Number(r.trip_duration_seconds);
+  const time=Number.isFinite(elapsed)&&elapsed>=0
+    ?Math.floor(elapsed/60)+' min'+(elapsed%60?' '+Math.floor(elapsed%60)+' sec':'')
+    :'Unavailable';
+  const km=Number.isFinite(distance)&&distance>0?distance.toLocaleString('en-IN',{maximumFractionDigits:2})+' km':'Unavailable';
+  return `<div class="ride-trip-summary"><div><small>Pickup to drop · route distance</small><strong>${clean(km)}</strong></div><div><small>Trip time</small><strong>${clean(time)}</strong></div></div>`;
+}
 function rideCompletion(r,failed){
   const paid=rideFullyPaid(r);
   if(r.status==='cancelled')return `<article class="ride-card ride-completion">
@@ -143,12 +152,14 @@ function rideCompletion(r,failed){
   const back='<button type="button" class="ride-stage-back" data-ride-done aria-label="Back to rides">‹</button>';
   if(paid)return `<article class="ride-card ride-completion" data-ride-card-id="${clean(r.id)}" data-ride-status="completed">
     <div class="ride-stage-head">${back}<h3>${r.rated?'Rating submitted':'Rate your Captain'}</h3></div>
+    ${rideTripSummary(r)}
     <p>Total paid · ${paise(totalRidePaise(r))}${Number(r.wait_fee_paise)>0?' · Pickup waiting '+paise(r.wait_fee_paise):''}</p>
     ${r.payment_method==='wallet'&&Number(r.fare)*100>totalRidePaise(r)?'<p>Returned to your wallet · '+paise(Number(r.fare)*100-totalRidePaise(r))+'</p>':''}
     ${r.rated?'':`<div data-ride-rating>${rideActions(r,'customer')}</div>`}
   </article>`;
   return `<article class="ride-card ride-completion" data-ride-card-id="${clean(r.id)}" data-ride-status="completed">
     <div class="ride-stage-head">${back}<h3>Pay for your ride</h3></div>
+    ${rideTripSummary(r)}
     <section class="ride-completion-total"><div><strong>${prepaidRide(r)?'Additional fare due':'Total'}</strong><b>${paise(rideCollectionPaise(r))}</b></div><span>${failed?'Last payment attempt failed':'Payment pending'}</span></section>
     ${Number(r.wait_fee_paise)>0?'<p>Pickup waiting charge · '+paise(r.wait_fee_paise)+'</p>':''}
     ${r.online_payment_pending?`<p>An earlier online checkout is still open. Resolve it before paying separately.</p>
@@ -236,6 +247,12 @@ function captainProfileCard(r,inPickup){
     </div></div>
     ${inPickup?`<div class="ride-otp-ticket"><small>Pickup OTP</small><strong>${clean(r.pickup_code||'')}</strong></div>`:''}</div>`;
 }
+function pickupWaiting(r,compact=false){
+  if(!r.pickup_arrived_at)return '';
+  return `<div class="ride-wait-timer${compact?' ride-wait-clock-compact':''}" data-pickup-wait="${clean(r.pickup_arrived_at)}">
+    ${compact?'':'<span>Pickup waiting</span>'}<strong data-wait-value>—</strong>
+    ${compact?'':`<small>${paise(pickupWaitRatePaise(r.vehicle_type))}/min after 3 min (full minutes)</small>`}</div>`;
+}
 function rideCard(r,role){
   const attributes=`data-ride-card-id="${clean(r.id)}" data-ride-status="${clean(r.status)}"`;
   if(role==='customer'&&r.status==='awaiting_payment')return `<article class="card ride-card" ${attributes}>
@@ -262,6 +279,15 @@ function rideCard(r,role){
   const customer=role==='customer';
   const captain=role==='picker';
   const participant=customer||captain;
+  if(captain&&r.status==='arrived')return `<article class="ride-card ride-stage-card ride-map-stage ride-pickup-stage" ${attributes}>
+    ${liveCaptainMap(clean(r.id),true)}
+    <div class="ride-arrived-help">${rideSupport(r,role)}</div>
+    <section class="ride-stage-sheet ride-pickup-sheet">
+      <div class="ride-pickup-head"><strong>${paise(captainTripEarningsPaise(r))}</strong>${pickupWaiting(r,true)}</div>
+      <small class="ride-pickup-rate">${paise(pickupWaitRatePaise(r.vehicle_type))}/min after 3 min (full minutes)</small>
+      <div class="ride-stage-actions">${rideActions(r,role,{hideCancellation:true})}</div>
+    </section>
+  </article>`;
   if(participant){
     const hasRoute=inPickup||traveling;
     const awaitingMatch=['searching','offered'].includes(r.status);
@@ -274,8 +300,7 @@ function rideCard(r,role){
         ${customer&&hasRoute?`<div class="ride-live-eta" data-ride-eta="${clean(r.id)}" role="status">${r.status==='arrived'?'Meet your Captain at pickup':'Getting your ETA…'}</div>`:''}
         ${customer&&hasRoute?captainProfileCard(r,inPickup):''}
         ${captain&&hasRoute?`<small>Estimated earnings · ${prepaidRide(r)?'Customer has prepaid '+paise(Number(r.fare)*100):'Customer pays at drop'}</small>`:''}
-        ${r.status==='arrived'&&r.pickup_arrived_at?`<div class="ride-wait-timer" data-pickup-wait="${clean(r.pickup_arrived_at)}" data-vehicle="${clean(r.vehicle_type)}"><strong data-wait-value>3:00 free waiting</strong>
-          <small>${paise(pickupWaitRatePaise(r.vehicle_type))} per completed minute after 3 minutes</small></div>`:''}
+        ${r.status==='arrived'?pickupWaiting(r):''}
         ${traveling&&Number(r.wait_fee_paise)>0?`<small>Pickup waiting charge · ${paise(r.wait_fee_paise)}</small>`:''}
         ${traveling?`<div class="ride-drop-edit"><small>Drop-off</small><div><strong>${clean(r.drop_address)}</strong></div>
           ${customer?`<button class="button secondary" data-edit-ride-drop="${clean(r.id)}" type="button">Change drop</button>`:''}</div>`:''}
@@ -348,13 +373,62 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
       img.addEventListener('error',()=>{img.hidden=true;},{once:true});
     }
   }
+  let waitingClock=null;
   function paintWaiting(){
+    const now=waitingClock?waitingClock.time+performance.now()-waitingClock.observed:Date.now();
     for(const timer of view.querySelectorAll('[data-pickup-wait]')){
-      const remaining=Math.max(0,freePickupSeconds-Math.floor((Date.now()-Date.parse(timer.dataset.pickupWait))/1000));
-      timer.querySelector('[data-wait-value]').textContent=remaining
-        ?Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0')+' free waiting'
-        :'Paid waiting · '+paise(pickupWaitPaise(timer.dataset.vehicle,timer.dataset.pickupWait));
+      const clock=pickupWaitClock(timer.dataset.pickupWait,now);
+      const value=timer.querySelector('[data-wait-value]');
+      if(value.textContent!==clock.text)value.textContent=clock.text;
+      timer.classList.toggle('is-overtime',clock.overtime);
+      timer.setAttribute('aria-label',clock.overtime?'Paid waiting elapsed':'Free waiting remaining');
     }
+  }
+  // Only the Captain's pickup OTP may reposition the viewport or hide the fixed nav.
+  let otpFrame=0,otpDelay=0,otpBlurDelay=0;
+  const otpApp=role==='picker'?root.closest('.captain-app'):null;
+  function adjustOtpViewport(){
+    cancelAnimationFrame(otpFrame);
+    otpFrame=requestAnimationFrame(()=>{
+      const input=document.activeElement;
+      if(!otpApp||!root.contains(input)||!input.matches('.ride-pickup-stage .ride-otp-field'))return;
+      const viewport=window.visualViewport;
+      const top=viewport?.offsetTop||0,bottom=top+(viewport?.height||window.innerHeight);
+      otpApp.style.setProperty('--mr-otp-keyboard-space',Math.max(0,window.innerHeight-bottom)+'px');
+      const form=input.form,rect=form.getBoundingClientRect();
+      if(rect.top<top+8||rect.bottom>bottom-8){
+        form.scrollIntoView({block:'center',behavior:'instant'});
+        const after=form.getBoundingClientRect();
+        if(after.bottom>bottom-8)window.scrollBy({top:after.bottom-bottom+8,behavior:'instant'});
+      }
+    });
+  }
+  function onOtpFocus(event){
+    if(!otpApp||!event.target.matches('.ride-pickup-stage .ride-otp-field'))return;
+    clearTimeout(otpBlurDelay);
+    otpApp.classList.add('mr-otp-editing');
+    adjustOtpViewport();
+    clearTimeout(otpDelay);
+    otpDelay=setTimeout(adjustOtpViewport,320);
+  }
+  function clearOtpViewport(){
+    cancelAnimationFrame(otpFrame);clearTimeout(otpDelay);clearTimeout(otpBlurDelay);
+    otpApp?.classList.remove('mr-otp-editing');
+    otpApp?.style.removeProperty('--mr-otp-keyboard-space');
+  }
+  function onOtpBlur(event){
+    if(!event.target.matches('.ride-pickup-stage .ride-otp-field'))return;
+    // A tap on Verify first blurs the field. Do not move the button before its click.
+    clearTimeout(otpBlurDelay);
+    otpBlurDelay=setTimeout(()=>{
+      if(!document.activeElement?.matches('.ride-pickup-stage .ride-otp-field'))clearOtpViewport();
+    },250);
+  }
+  if(otpApp){
+    root.addEventListener('focusin',onOtpFocus);
+    root.addEventListener('focusout',onOtpBlur);
+    window.addEventListener('resize',adjustOtpViewport);
+    window.visualViewport?.addEventListener('resize',adjustOtpViewport);
   }
   const waitTimer=role==='admin'?null:setInterval(paintWaiting,1000);
   let confirmationPollBusy=false;
@@ -365,22 +439,46 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     catch{}finally{confirmationPollBusy=false;}
   },1800):null;
   let etaRequest=null;
+  function etaText(stage,estimate){
+    const target=stage==='accepted'?'pickup':'drop';
+    return estimate.etaMinutes+' min'+(Number.isFinite(estimate.distanceKm)?' · '+estimate.distanceKm+' km':'')+' to '+target;
+  }
+  function mapEta(ride){
+    const map=view.querySelector('[data-live-captain]');
+    if(!map||map.dataset.liveCaptain!==ride.id||!map.dataset.routeEta)return null;
+    try{
+      const estimate=JSON.parse(map.dataset.routeEta),leg=ride.status==='accepted'?'pickup':'drop';
+      const lat=ride[leg==='pickup'?'pickup_lat':'drop_lat'],lng=ride[leg==='pickup'?'pickup_lng':'drop_lng'];
+      if(estimate.leg!==leg||Date.now()-estimate.time>65_000||!Number.isFinite(estimate.time)||
+        (lat!=null&&lng!=null&&(Number(lat)!==estimate.target?.lat||Number(lng)!==estimate.target?.lng))||
+        !Number.isFinite(estimate.etaMinutes)||!Number.isFinite(estimate.distanceKm))return null;
+      return estimate;
+    }catch{return null;}
+  }
   function showLiveEta(){
     const output=view.querySelector('[data-ride-eta]');
     const ride=data?.rides?.find(item=>item.id===output?.dataset.rideEta);
-    if(!ride||ride.status==='arrived'){
+    if(!ride||!['accepted','in_progress'].includes(ride.status)){
       etaRequest?.controller?.abort();
       etaRequest=null;
       return;
     }
-    const key=ride.id+':'+ride.status+':'+ride.captain_id;
+    const key=JSON.stringify([ride.id,ride.status,ride.captain_id,ride.drop_lat,ride.drop_lng,ride.drop_address]);
     if(key!==etaRequest?.key){
       etaRequest?.controller?.abort();
       etaRequest={key,startedAt:0,text:'Getting your ETA…'};
     }
     const state=etaRequest;
+    const live=mapEta(ride);
+    if(live){
+      state.controller?.abort();
+      state.startedAt=0;
+      state.text=etaText(ride.status,live);
+      if(output.textContent!==state.text)output.textContent=state.text;
+      return;
+    }
     if(output.textContent!==state.text)output.textContent=state.text;
-    if(state.controller||Date.now()-state.startedAt<45_000)return;
+    if(state.controller||Date.now()-state.startedAt<20_000)return;
     const controller=new AbortController();
     state.controller=controller;
     state.startedAt=Date.now();
@@ -389,10 +487,9 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
       .then(async response=>{
         if(!response.ok)throw Error('ETA unavailable');
         const estimate=await response.json();
-        if(estimate.stage!==ride.status)return;
+        if(controller.signal.aborted||etaRequest!==state||estimate.stage!==ride.status)return;
         if(Number.isFinite(estimate.etaMinutes)){
-          const target=ride.status==='accepted'?'Captain pickup':'Drop';
-          state.text=target+' in about '+estimate.etaMinutes+' min'+(Number.isFinite(estimate.distanceKm)?' · '+estimate.distanceKm+' km':'');
+          state.text=etaText(ride.status,estimate);
         }else{
           state.text=estimate.reason==='location_pending'?'ETA will update when Captain’s location connects'
             :estimate.reason==='destination_pending'?'Waiting for the drop location':'ETA temporarily unavailable';
@@ -406,6 +503,8 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
         if(current?.dataset.rideEta===ride.id)current.textContent=state.text;
       });
   }
+
+  if(role==='customer')root.addEventListener('moveroute:route-eta',showLiveEta);
 
   const pickupDistances=new Map();
   function showCaptainPickupDistances(){
@@ -467,7 +566,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     catch(error){
       const message=error?.message||'Could not complete this action. Please try again.';
       if(alert)alert.textContent=message;
-      if(alert!==notice)notice.textContent=message;
+      if(alert!==notice&&form.dataset.action!=='start')notice.textContent=message;
       if(form.matches('.ride-action')){
         actionErrors.set(`${form.dataset.id}:${form.dataset.action}`,message);
         if(form.dataset.action==='start'&&/code|otp|attempt/i.test(message)){
@@ -502,6 +601,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
     const walletChanged=incoming.legacyWalletBalancePaise!==data?.legacyWalletBalancePaise;
     data=incoming;
+    if(Number.isFinite(incoming.serverNow))waitingClock={time:incoming.serverNow,observed:performance.now()};
     const rides=(data.rides||[]).filter(ride=>role!=='picker'||ride.status!=='offered'||Date.parse(ride.offer_expires_at)>Date.now());
     if(role==='picker') {
       const current=rides.find(r=>['offered','accepted','arrived','in_progress'].includes(r.status));
@@ -714,7 +814,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     catch(error){notice.textContent=error.message;}
     finally{busy=false;}
   };
-  const stop=()=>{clearInterval(waitTimer);clearInterval(confirmationPoll);tripDialogs?.destroy();clearInterval(offerTimer);if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;etaRequest?.controller?.abort();for(const state of pickupDistances.values())state.controller?.abort();window.removeEventListener('moveroute:captain-position',showCaptainPosition);liveMap?.stop();buzzer?.close();idleMap?.destroy();};
+  const stop=()=>{clearOtpViewport();root.removeEventListener('focusin',onOtpFocus);root.removeEventListener('focusout',onOtpBlur);root.removeEventListener('moveroute:route-eta',showLiveEta);window.removeEventListener('resize',adjustOtpViewport);window.visualViewport?.removeEventListener('resize',adjustOtpViewport);clearInterval(waitTimer);clearInterval(confirmationPoll);tripDialogs?.destroy();clearInterval(offerTimer);if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;etaRequest?.controller?.abort();for(const state of pickupDistances.values())state.controller?.abort();window.removeEventListener('moveroute:captain-position',showCaptainPosition);liveMap?.stop();buzzer?.close();idleMap?.destroy();};
   const resume=()=>{if(!document.hidden){if(etaRequest)etaRequest.startedAt=0;void poll();}};
   if(role==='customer'||role==='picker'){
     document.addEventListener('visibilitychange',resume);
@@ -911,7 +1011,11 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
         const isPayment=form.dataset.action==='collect_payment';
         result=await api('/api/ride-action',{...values,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined,paymentReceived:isPayment});
         actionErrors.delete(`${form.dataset.id}:${form.dataset.action}`);
-        notice.textContent=result.dropConfirmation==='pending'?'Waiting for Customer to confirm drop.':result.dropConfirmation==='declined'?'Ride stays in progress.':result.helpCategory?'Help request sent · '+result.ticketId.slice(0,8):form.dataset.action==='accept'?'Ride accepted. Go to pickup.':form.dataset.action==='decline'?'Ride declined.':isPayment?'Payment recorded.':'Ride updated.';
+        if(form.dataset.action==='start'){
+          form.elements.code?.blur();
+          clearOtpViewport();
+        }
+        notice.textContent=result.dropConfirmation==='pending'?'Waiting for Customer to confirm drop.':result.dropConfirmation==='declined'?'Ride stays in progress.':result.helpCategory?'Help request sent · '+result.ticketId.slice(0,8):form.dataset.action==='accept'?'Ride accepted. Go to pickup.':form.dataset.action==='decline'?'Ride declined.':isPayment?'Payment recorded.':form.dataset.action==='arrive'?'':'Ride updated.';
         if(isPayment){
           window.dispatchEvent(new CustomEvent('moveroute:payment-collected',{detail:{id:form.dataset.id}}));
         }

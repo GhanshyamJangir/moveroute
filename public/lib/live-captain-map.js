@@ -81,12 +81,18 @@ function updateRoute(host,state,trip,point){
   const leg=point?trip.leg:'planned';
   const old=state.route;
   const newLeg=old?.leg!==leg||changed(old?.target,target);
-  if(newLeg)clearRoad(state);
-  if(!origin||!target||!changed(origin,target)){state.route=null;clearRoad(state);return;}
-  if(!newLeg&&(old.pending||Date.now()-old.time<30000||(!old.failed&&!changed(old.origin,origin))))return;
+  if(newLeg){clearRoad(state);delete host.dataset.routeEta;}
+  if(!origin||!target||!changed(origin,target)){state.route=null;clearRoad(state);delete host.dataset.routeEta;return;}
+  const customerLive=Boolean(point)&&!host.hasAttribute('data-local-captain');
+  if(!newLeg&&(old.pending||Date.now()-old.time<30000||(!customerLive&&!old.failed&&!changed(old.origin,origin))))return;
   const request={leg,origin,target,time:Date.now(),pending:true};
   state.route=request;
-  state.map.route(origin,target).then(path=>{
+  const report=customerLive?estimate=>{
+    if(state.route!==request||state.disposed||!host.isConnected||!state.point)return;
+    host.dataset.routeEta=JSON.stringify({...estimate,leg,target,time:Date.now()});
+    host.dispatchEvent?.(new Event('moveroute:route-eta',{bubbles:true}));
+  }:undefined;
+  state.map.route(origin,target,report).then(path=>{
     if(state.route!==request||!host.isConnected)return;
     if(path?.length){state.path=path;state.progress=0;paintRoad(state,state.point);}
     request.failed=!path?.length;
@@ -174,6 +180,7 @@ export function mountLiveCaptainMaps(root){
       const {point:sharedPoint,trip}=await response.json();
       if(!host.isConnected||state.disposed)return;
       if(!trip){
+        delete host.dataset.routeEta;
         dispose(state);
         mounted.delete(host);
         canvas.hidden=true;
@@ -184,6 +191,7 @@ export function mountLiveCaptainMaps(root){
       }
       const local=host.hasAttribute('data-local-captain');
       const point=(local&&recentCaptainPosition())||sharedPoint;
+      if(!point)delete host.dataset.routeEta;
       if(state.map?.route&&(googleDenied||(state.route?.failed&&!state.path))){
         clearRoad(state);
         state.map.destroy();
@@ -192,6 +200,7 @@ export function mountLiveCaptainMaps(root){
         state.position=null;
         state.route=null;
         state.useRoadFallback=true;
+        delete host.dataset.routeEta;
         host.querySelector('[data-live-map-legend]').hidden=true;
       }
       const center=point||trip.pickup||trip.drop;
@@ -241,6 +250,7 @@ export function mountLiveCaptainMaps(root){
     }catch{
       if(state.disposed||!host.isConnected)return;
       status.textContent='Live location temporarily unavailable.';
+      delete host.dataset.routeEta;
       if(!host.hasAttribute('data-local-captain')||!recentCaptainPosition()){
         state.point=null;
         if(state.map)moveCaptain(state,null);

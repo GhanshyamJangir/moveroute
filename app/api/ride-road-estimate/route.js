@@ -133,13 +133,13 @@ async function customerEta(db,user,rideId,request){
 
   const key=JSON.stringify([rideId,stage,ride.captain_id,destination.lat,destination.lng]);
   const cached=etaCache.get(key);
-  if(cached&&now-cached.time<45_000)return liveEtaResponse(await cached.value);
-  if(!await withinLimit(db,request,'customer-road-eta',25,user.id)){
+  if(cached&&now-cached.time<20_000)return liveEtaResponse(await cached.value);
+  if(!await withinLimit(db,request,'customer-road-eta',55,user.id)){
     return liveEtaResponse({stage,etaMinutes:null,reason:'route_pending'});
   }
   // Share an in-progress routing request when two tabs refresh the same trip.
   const pending=etaCache.get(key);
-  if(pending&&Date.now()-pending.time<45_000)return liveEtaResponse(await pending.value);
+  if(pending&&Date.now()-pending.time<20_000)return liveEtaResponse(await pending.value);
   const estimate=async()=>{
     try{
       const route=await roadRoute(origin.lat,origin.lng,destination);
