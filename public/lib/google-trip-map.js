@@ -1,3 +1,5 @@
+export const recenterButton='<button type="button" class="ride-map-recenter" data-live-recenter aria-label="Recenter map" title="Recenter" hidden><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>';
+
 const colors={pickup:'#006645',drop:'#b25314',captain:'#142b43'};
 let googleMapsPromise;
 export let googleDenied=false;
@@ -80,7 +82,7 @@ export async function googleMap(canvas,key,center,zoom=15){
       if(points.length===1||bounds.getNorthEast().equals(bounds.getSouthWest())){map.setCenter(points[0]);map.setZoom(16);}
       else map.fitBounds(bounds,44);
     },
-    recenter(points){if(points.length){following=true;this.fit(points);}},
+    recenter(point){following=true;map.setCenter(point);map.setZoom(Math.max(map.getZoom()||0,16));},
     follow(point){if(following)map.panTo(point);},
     draw(path){line.setPath(path||[]);},
     async route(origin,destination){

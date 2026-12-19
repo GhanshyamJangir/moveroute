@@ -87,7 +87,7 @@ function recentTrips(rides){
   }
   return [...trips.values()];
 }
-function customerForm(rides,savedPlaces,online,wallet){
+function customerForm(rides,savedPlaces){
   const recent=recentTrips(rides);
   return `<section class="card ride-book-panel">
   <form id="ride-book-form" class="ride-form">
@@ -114,13 +114,6 @@ function customerForm(rides,savedPlaces,online,wallet){
    <fieldset class="ride-vehicle-grid"><legend class="sr-only">Choose vehicle</legend>${Object.entries(vehicleArt).map(([type,icon],index)=>`<label><input type="radio" name="vehicleType" value="${type}" ${index===0?'checked':''}><svg aria-hidden="true" class="ride-vehicle-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icon}</svg><strong>${bookingLabels[type]}</strong><span data-ride-fare="${type}">—</span><span class="ride-choice-dot" aria-hidden="true"></span></label>`).join('')}</fieldset>
    <p class="ride-fare-preview" data-ride-price></p>
    <small>Pickup waiting is free for 3 minutes. After that, each full minute costs ₹1.50 for Bike or ₹3 for Auto and Cab.</small>
-   <fieldset class="ride-pay-options ride-book-payment"><legend>Payment method</legend>
-     <label><input type="radio" name="paymentPreference" value="cash" checked> Cash</label>
-     <label><input type="radio" name="paymentPreference" value="online_upi" ${online?'':'disabled'}> Online UPI${online?'':' · Unavailable'}</label>
-     <label><input type="radio" name="paymentPreference" value="wallet" ${wallet===undefined?'disabled aria-describedby="ride-wallet-status"':''}> Wallet</label>
-   </fieldset>
-   ${wallet===undefined?'<small id="ride-wallet-status">Wallet top-ups are currently disabled.</small>':`<div class="ride-action-row"><span>Wallet balance ${rupee(wallet/100)}</span>
-     <button type="button" class="button secondary" data-wallet-topup>Add money</button></div>`}
    <details class="ride-schedule-choice"><summary>Schedule pickup</summary><div class="ride-pickup-time"><label>Pickup time<select name="pickupMode"><option value="now">Now</option><option value="later">Schedule</option></select></label><label class="ride-schedule-label" hidden>Scheduled pickup<input name="scheduledAt" type="datetime-local"></label></div></details>
    <a class="button secondary ride-preview-route" href="https://www.google.com/maps" target="_blank" rel="noopener">Check route in Google Maps</a>
    <label class="check"><input type="checkbox" name="consent" required> Confirm details</label>
@@ -138,19 +131,7 @@ function tripHistory(rides){
   if(!history.length)return '';
   return `<section class="ride-history"><h3>Trip history</h3><ul>${history.map(r=>`<li><button type="button" data-ride-history="${clean(r.id)}">${clean(shortAddress(r.pickup_address))} → ${clean(shortAddress(r.drop_address))}<span aria-hidden="true">›</span></button></li>`).join('')}</ul></section>`;
 }
-function ridePaymentChoices(ride,online,failed){
-  const pending=ride.online_payment_pending;
-  const prefersOnline=ride.payment_preference==='online_upi'&&online;
-  const label=failed?'Retry UPI payment':pending?'Resume UPI payment':'Pay '+paise(totalRidePaise(ride))+' by UPI';
-  return `<section class="ride-payment-choices" aria-label="Payment options">
-    <details class="ride-payment-choice" ${pending||prefersOnline?'':'open'}>
-      <summary>Cash</summary>
-      <p>${pending?'An online order is open for this ride. Check its status or resume UPI payment before paying separately.':'Pay your Captain in cash. Your Captain confirms when it is received.'}</p>
-    </details>
-    ${online||pending?`<button class="button primary" type="button" data-ride-razorpay="${clean(ride.id)}">${label}</button>`:'<button class="button secondary" type="button" disabled>Online UPI · Unavailable</button>'}
-  </section>`;
-}
-function rideCompletion(r,online,failed){
+function rideCompletion(r,failed){
   const paid=rideFullyPaid(r);
   if(r.status==='cancelled')return `<article class="ride-card ride-completion">
     <div class="ride-stage-head"><button type="button" class="ride-stage-back" data-ride-done aria-label="Back to rides">‹</button><h3>Ride cancelled</h3></div>
@@ -170,7 +151,10 @@ function rideCompletion(r,online,failed){
     <div class="ride-stage-head">${back}<h3>Pay for your ride</h3></div>
     <section class="ride-completion-total"><div><strong>${prepaidRide(r)?'Additional fare due':'Total'}</strong><b>${paise(rideCollectionPaise(r))}</b></div><span>${failed?'Last payment attempt failed':'Payment pending'}</span></section>
     ${Number(r.wait_fee_paise)>0?'<p>Pickup waiting charge · '+paise(r.wait_fee_paise)+'</p>':''}
-    ${prepaidRide(r)?'<p>You already paid '+paise(Number(r.fare)*100)+'. Pay only the additional fare to your Captain by cash or Direct UPI.</p>':ridePaymentChoices(r,online,failed)}
+    ${r.online_payment_pending?`<p>An earlier online checkout is still open. Resolve it before paying separately.</p>
+      <button class="button primary" type="button" data-ride-razorpay="${clean(r.id)}">${failed?'Retry earlier payment':'Check earlier payment'}</button>`
+      :prepaidRide(r)?'<p>You already paid '+paise(Number(r.fare)*100)+'. Give only the additional fare to your Captain.</p>'
+      :'<p>Give this amount to your Captain. They’ll confirm when it is received.</p>'}
   </article>`;
 }
 function captainNavigate(r){
@@ -203,8 +187,7 @@ function rideActions(r,role,options={}){
   if(role==='picker'&&r.status==='completed'&&!rideFullyPaid(r)&&!r.online_payment_pending)html+=`<form class="ride-action ride-payment-form" data-id="${id}" data-action="collect_payment">
     <div class="ride-payment-amount"><span>${prepaidRide(r)?'Collect additional fare only':'Collect fare'}</span><strong>${paise(rideCollectionPaise(r))}</strong></div>
     ${prepaidRide(r)?'<small>Original fare already paid · '+paise(Number(r.fare)*100)+'</small>':''}
-    <fieldset class="ride-pay-options"><legend class="sr-only">Payment method</legend><label><input type="radio" name="paymentMethod" value="cash" required> Cash</label><label><input type="radio" name="paymentMethod" value="upi" required> UPI</label></fieldset>
-    <button class="button primary" type="submit">Payment received</button><p class="ride-code-feedback" role="alert"></p>
+    <button class="button primary" type="submit">Cash received</button><p class="ride-code-feedback" role="alert"></p>
   </form>`;
   if(role!=='picker'&&r.status==='scheduled')html+=`<form class="ride-action" data-id="${id}" data-action="cancel"><button class="button secondary" type="submit">Cancel scheduled ride</button><p class="form-error" role="alert"></p></form>`;
   if(!options.hideCancellation&&role!=='picker'&&['searching','offered','accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="cancel">${cancellationFields(role)}<p class="muted">${r.cancellation_preview_fee?`Estimated cancellation fee: ${rupee(r.cancellation_preview_fee)} (provisional, no online charge). Admin can review valid reasons.`:'Cancellation is free at this stage.'}</p><button class="button secondary">Cancel ride</button></form>`;
@@ -256,10 +239,11 @@ function captainProfileCard(r,inPickup){
 function rideCard(r,role){
   const attributes=`data-ride-card-id="${clean(r.id)}" data-ride-status="${clean(r.status)}"`;
   if(role==='customer'&&r.status==='awaiting_payment')return `<article class="card ride-card" ${attributes}>
-    <h3>Complete payment · ${rupee(r.fare)}</h3>
+    <h3>Earlier booking · ${rupee(r.fare)}</h3>
     ${rideAddresses(r)}
-    <p>Captain search starts after payment is confirmed.</p>
-    <button type="button" class="button primary" data-ride-prepaid="${clean(r.id)}">Pay by UPI</button>
+    ${r.online_payment_pending?`<p>Resolve the earlier payment or cancel the booking.</p>
+      <button type="button" class="button primary" data-ride-prepaid="${clean(r.id)}">Check earlier payment</button>`
+      :'<p>Cancel this unpaid booking to book a cash ride.</p>'}
     <button type="button" class="button secondary" data-close-prepaid="${clean(r.id)}">Cancel booking</button>
   </article>`;
   if(role==='picker'&&r.status==='offered')return `<dialog class="ride-offer-sheet" ${attributes} aria-labelledby="captain-offer-title">
@@ -458,41 +442,6 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
         });
     }
   }
-  const upiDialog=role==='picker'?document.createElement('dialog'):null;
-  if(upiDialog){
-    upiDialog.className='ride-upi-dialog';
-    upiDialog.setAttribute('aria-label','Pay Captain by UPI');
-    upiDialog.innerHTML='<div class="ride-upi-popup"><button class="ride-upi-close" type="button" aria-label="Close">×</button><h3>Scan to pay</h3><strong class="ride-upi-fare"></strong><img class="ride-upi-qr" alt="Captain UPI QR code"><p class="ride-upi-id"></p><button type="button" class="button secondary ride-upi-copy">Copy UPI ID</button><p class="ride-upi-hint">Captain taps Payment received after payment arrives.</p></div>';
-    document.body.append(upiDialog);
-    upiDialog.querySelector('.ride-upi-close').addEventListener('click',()=>upiDialog.close());
-    upiDialog.querySelector('.ride-upi-copy').addEventListener('click',async()=>{
-      const id=upiDialog.querySelector('.ride-upi-id').textContent;
-      try{await navigator.clipboard.writeText(id);}catch{}
-    });
-  }
-  let selectedUpiId='';
-  const paymentMethodDraft=new Map();
-  async function showCaptainUpi(form){
-    const method=form.elements.paymentMethod;
-    try{
-      const info=await api('/api/captain-upi');
-      if(!form.isConnected||method.value!=='upi')return;
-      if(!info.upiId||!info.hasQr)throw new Error('Add your UPI ID and QR code in Profile first.');
-      selectedUpiId=info.upiId;
-      const card=form.closest('.ride-card');
-      const amount=card?.querySelector('.ride-payment-amount strong')?.textContent||'';
-      upiDialog.querySelector('.ride-upi-fare').textContent=amount;
-      upiDialog.querySelector('.ride-upi-id').textContent=info.upiId;
-      upiDialog.querySelector('.ride-upi-qr').src='/api/captain-upi?image=1&v='+Date.now();
-      if(!upiDialog.open)upiDialog.showModal();
-    }catch(err){
-      if(!form.isConnected||method.value!=='upi')return;
-      selectedUpiId='';
-      for(const option of method)option.checked=false;
-      paymentMethodDraft.delete(form.dataset.id);
-      notice.textContent=err.message;
-    }
-  }
   root.addEventListener('change',e=>{
     if(e.target?.matches('#ride-book-form select[name="pickupMode"]')){
       const form=e.target.form,shown=e.target.value==='later';
@@ -502,12 +451,6 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
       if(input){input.required=shown;if(!shown)input.value='';}
       return;
     }
-    const method=e.target.closest('.ride-payment-form input[name="paymentMethod"]');
-    if(!method)return;
-    const form=method.closest('form');
-    paymentMethodDraft.set(form.dataset.id,method.value);
-    if(method.value==='upi')showCaptainUpi(form);
-    else selectedUpiId='';
   });
   // The delegated submit listener receives the workspace as currentTarget, not the form.
   // Always read FormData from event.target (the submitted HTMLFormElement).
@@ -537,7 +480,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
 
   const refresh=async()=>{
     // Polling must not replace a booking form while the request is in flight.
-    if((role==='customer'&&bookingPending)||actionPending||upiDialog?.open)return;
+    if((role==='customer'&&bookingPending)||actionPending)return;
     // MR_ADMIN_PRICING_EDIT_STABLE_V2
     // Pricing is an editor, not a live feed: only manual refresh or save may redraw it.
     if(role==='admin'&&adminTab==='pricing'&&!adminPriceRefreshRequested)return;
@@ -557,7 +500,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     if(root.hidden&&!focus)return;
     if(role==='customer'&&bookingPending)return;
     if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
-    const walletChanged=incoming.walletBalancePaise!==data?.walletBalancePaise;
+    const walletChanged=incoming.legacyWalletBalancePaise!==data?.legacyWalletBalancePaise;
     data=incoming;
     const rides=(data.rides||[]).filter(ride=>role!=='picker'||ride.status!=='offered'||Date.parse(ride.offer_expires_at)>Date.now());
     if(role==='picker') {
@@ -578,9 +521,12 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
         activeCustomerRideId=null;
       }
       receipt=active?.status==='completed'?active:!active?pastRides(rides).find(r=>r.id===receiptRideId):null;
-      if(receipt)html+=rideCompletion(receipt,data.onlineFareEnabled,failedPayments.has(receipt.id));
+      if(receipt)html+=rideCompletion(receipt,failedPayments.has(receipt.id));
       else if(showHistory&&!active)html+=`<section class="ride-card ride-completion"><div class="ride-stage-head"><button type="button" class="ride-stage-back" data-ride-done aria-label="Back to rides">‹</button><h3>Past rides</h3></div>${tripHistory(rides)||'<p>No past rides yet.</p>'}</section>`;
-      else if(data.enabled&&!active)html+=customerForm(rides,readSavedPlace,data.onlineFareEnabled,data.walletBalancePaise);
+      else if(data.enabled&&!active){
+        if(data.legacyWalletBalancePaise>0)html+=`<p role="status">Previous wallet balance ${paise(data.legacyWalletBalancePaise)}. Contact MoveRoute support for help with this balance.</p>`;
+        html+=customerForm(rides,readSavedPlace);
+      }
 
     }
     if(role==='picker'){
@@ -632,10 +578,6 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
 
     if(role==='customer')showLiveEta();
     if(role==='picker')showCaptainPickupDistances();
-    for(const paymentForm of view.querySelectorAll('.ride-payment-form')){
-      const stored=paymentMethodDraft.get(paymentForm.dataset.id);
-      if(stored)paymentForm.elements.paymentMethod.value=stored;
-    }
     for(const activeForm of view.querySelectorAll('.ride-action')){
       const message=actionErrors.get(`${activeForm.dataset.id}:${activeForm.dataset.action}`);
       if(message){
@@ -717,8 +659,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
         const grace=Number(data.settings.cancel_free_grace_seconds);
         const policy=cap>0?'Free before acceptance'+(grace>0?' and for '+(grace%60===0?grace/60+' min':grace+' sec')+' after acceptance':'')+'; then up to '+rupee(cap):cap===0?'Free cancellation':'';
         form.querySelector('[data-ride-price]').textContent=fare===null?'':'Estimated fare '+rupee(fare)+' · '+policy;
-        const method=form.elements.paymentPreference.value;
-        form.querySelector('.ride-book-button').textContent=(method==='online_upi'?'Pay by UPI':method==='wallet'?'Pay with Wallet':form.elements.pickupMode.value==='later'?'Schedule ride':'Book '+(bookingLabels[type]||'ride'))+(fare===null?'':' · '+rupee(fare));
+        form.querySelector('.ride-book-button').textContent=(form.elements.pickupMode.value==='later'?'Schedule ride':'Book '+(bookingLabels[type]||'ride'))+(fare===null?'':' · '+rupee(fare));
       };
       const scheduledVisible=form.elements.pickupMode?.value==='later';
       const schedLabel=form.querySelector('.ride-schedule-label');
@@ -773,7 +714,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
     catch(error){notice.textContent=error.message;}
     finally{busy=false;}
   };
-  const stop=()=>{clearInterval(waitTimer);clearInterval(confirmationPoll);tripDialogs?.destroy();clearInterval(offerTimer);if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;etaRequest?.controller?.abort();for(const state of pickupDistances.values())state.controller?.abort();window.removeEventListener('moveroute:captain-position',showCaptainPosition);liveMap?.stop();buzzer?.close();upiDialog?.remove();idleMap?.destroy();};
+  const stop=()=>{clearInterval(waitTimer);clearInterval(confirmationPoll);tripDialogs?.destroy();clearInterval(offerTimer);if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;etaRequest?.controller?.abort();for(const state of pickupDistances.values())state.controller?.abort();window.removeEventListener('moveroute:captain-position',showCaptainPosition);liveMap?.stop();buzzer?.close();idleMap?.destroy();};
   const resume=()=>{if(!document.hidden){if(etaRequest)etaRequest.startedAt=0;void poll();}};
   if(role==='customer'||role==='picker'){
     document.addEventListener('visibilitychange',resume);
@@ -822,15 +763,8 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
       finally{if(b.isConnected)b.disabled=false;}
       return;
     }
-    if(b.dataset.ridePrepaid||b.dataset.closePrepaid||b.hasAttribute('data-wallet-topup')){
+    if(b.dataset.ridePrepaid||b.dataset.closePrepaid){
       if(actionPending)return;
-      const topup=b.hasAttribute('data-wallet-topup');
-      const input=topup?window.prompt('Add how many rupees to your wallet?'):null;
-      const amount=Number(input);
-      if(topup&&(input===null||!/^\d+(\.\d{1,2})?$/.test(input.trim())||amount<1||amount>5000)){
-        if(input!==null)notice.textContent='Enter an amount between ₹1 and ₹5,000.';
-        return;
-      }
       if(b.dataset.closePrepaid&&!window.confirm('Cancel this booking? Any confirmed online payment will require a refund.'))return;
       actionPending=true;
       b.disabled=true;
@@ -838,9 +772,6 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
         if(b.dataset.closePrepaid){
           await api('/api/ride-action',{id:b.dataset.closePrepaid,action:'cancel'});
           notice.textContent='Booking cancelled.';
-        }else if(topup){
-          const result=await openRazorpay('wallet_topup',undefined,{amountPaise:Math.round(amount*100)});
-          notice.textContent=result.paid?'Wallet topped up.':result.cancelled?'Wallet checkout closed.':result.failed?'Wallet top-up failed.':'Waiting for payment confirmation.';
         }else await finishPrepaidCheckout(b.dataset.ridePrepaid);
       }catch(error){notice.textContent=error.message;}
       finally{actionPending=false;b.disabled=false;}
@@ -938,17 +869,15 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
           throw new Error('Choose pickup and drop points within the Jaipur service area.');
         }
         bookingPending=true;
-        notice.textContent=values.paymentPreference==='online_upi'?'Opening secure checkout…':'Confirming booking…';
+        notice.textContent='Confirming booking…';
         try{
-          const expectedFare=quote(data.settings,values.vehicleType,Number(values.distance));
-          const created=await api('/api/ride-book',{...values,expectedFare,destinationLat,destinationLng,scheduledAt:values.pickupMode==='later'&&values.scheduledAt?new Date(values.scheduledAt).toISOString():null,consent:form.elements.consent.checked});
+          const created=await api('/api/ride-book',{...values,destinationLat,destinationLng,scheduledAt:values.pickupMode==='later'&&values.scheduledAt?new Date(values.scheduledAt).toISOString():null,consent:form.elements.consent.checked});
           updateFocus(rideNavigationFocus(role,[created]));
           customerDraft=null;
           const active=document.activeElement;
           if(active instanceof HTMLElement)active.blur();
           form.remove();
-          if(created.status==='awaiting_payment'&&!created.resumeRequired)await finishPrepaidCheckout(created.id);
-          else notice.textContent='';
+          notice.textContent='';
           bookingPending=false;
           await refresh().catch(()=>{notice.textContent='Tap Refresh to check ride '+created.id+'.';});
         }catch(error){
@@ -980,13 +909,10 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
         try{
         if(form.dataset.action==='rate')values.feedbackTags=ratingTags('customer',new FormData(form).getAll('feedbackTags'));
         const isPayment=form.dataset.action==='collect_payment';
-        if(isPayment&&values.paymentMethod==='upi'&&!selectedUpiId)throw new Error('Select UPI and display your saved QR before confirming payment.');
         result=await api('/api/ride-action',{...values,action:form.dataset.action,id:form.dataset.id,rating:values.rating?Number(values.rating):undefined,paymentReceived:isPayment});
         actionErrors.delete(`${form.dataset.id}:${form.dataset.action}`);
         notice.textContent=result.dropConfirmation==='pending'?'Waiting for Customer to confirm drop.':result.dropConfirmation==='declined'?'Ride stays in progress.':result.helpCategory?'Help request sent · '+result.ticketId.slice(0,8):form.dataset.action==='accept'?'Ride accepted. Go to pickup.':form.dataset.action==='decline'?'Ride declined.':isPayment?'Payment recorded.':'Ride updated.';
         if(isPayment){
-          paymentMethodDraft.delete(form.dataset.id);
-          if(upiDialog?.open)upiDialog.close();
           window.dispatchEvent(new CustomEvent('moveroute:payment-collected',{detail:{id:form.dataset.id}}));
         }
         } finally {actionPending=false;}

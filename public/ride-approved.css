@@ -276,7 +276,8 @@ html.mr-ride-mix .mr-redesign .captain-map-canvas{height:clamp(240px,48dvh,465px
 .ride-captain-ticket small{overflow-wrap:anywhere}
 
 .ride-map-stage>.live-captain-map [data-live-map-canvas]{height:clamp(300px,48svh,520px)}
-.ride-map-frame{position:relative}
+.ride-map-frame{position:relative;isolation:isolate}
+.ride-map-frame>[data-live-map-canvas]{position:relative;z-index:0}
 .ride-map-recenter{position:absolute;z-index:1;inset:auto 14px 26px auto;width:46px;height:46px;border:1px solid #b5c6da;border-radius:50%;background:white;color:#164d9b;display:grid;place-items:center;box-shadow:0 2px 9px #12365a26;cursor:pointer}
 .ride-map-recenter[hidden]{display:none}
 .ride-wait-timer,.ride-drop-edit{padding:12px 14px;border:1px solid #bcd4f3;border-radius:14px;background:#f1f7ff}

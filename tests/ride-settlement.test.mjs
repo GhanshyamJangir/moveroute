@@ -164,3 +164,36 @@ test('Pass checkout uses the signed-in mobile number and recovered status is sco
   assert.deepEqual(await (await checkoutStatus(db,owner,{orderId:'order_pass'})).json(),{paid:true});
   assert.equal(vendor.mock.callCount(),1);
 });
+
+test('Cash-only rides reject new customer checkouts while Captain dues stay payable',async t=>{
+  const credentials={RAZORPAY_KEY_ID:'rzp_test_stub',RAZORPAY_KEY_SECRET:'stub',RAZORPAY_WEBHOOK_SECRET:'stub'};
+  const previous=Object.fromEntries(Object.keys(credentials).map(name=>[name,process.env[name]]));
+  Object.assign(process.env,credentials);
+  t.after(()=>{
+    for(const [name,value] of Object.entries(previous)){
+      if(value===undefined)delete process.env[name];
+      else process.env[name]=value;
+    }
+  });
+  const rideId='RD-0123456789ABCDEF';
+  const db={connect:async()=>({query:async sql=>{
+    if(sql.startsWith('SELECT * FROM rides'))return {rows:[{captain_id:'captain',fare:100,payment_status:'pending'}]};
+    if(sql.startsWith('SELECT drive_pass_until'))return {rows:[{}]};
+    if(sql.includes('AS amount'))return {rows:[{amount:-750}]};
+    return {rows:[]};
+  },release(){}})};
+  const gateway=t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.match(url,/\/orders$/);
+    assert.equal(JSON.parse(options.body).amount,750);
+    return Response.json({id:'order_dues',amount:750,currency:'INR'});
+  });
+  const customer={id:'customer',role:'customer',status:'active'};
+  for(const purpose of ['wallet_topup','ride_fare','ride_prepaid']){
+    const result=await createCheckout(db,customer,{rideId,purpose,amountPaise:10000});
+    assert.equal(result.status,403);
+  }
+  assert.equal(gateway.mock.callCount(),0);
+  const captain={id:'captain',role:'picker',status:'active'};
+  assert.equal((await createCheckout(db,captain,{purpose:'commission_due'})).status,201);
+  assert.equal(gateway.mock.callCount(),1);
+});

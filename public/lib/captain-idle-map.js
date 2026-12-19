@@ -1,4 +1,4 @@
-import {googleMap,googleDenied} from '/lib/google-trip-map.js';
+import {googleMap,googleDenied,recenterButton} from '/lib/google-trip-map.js';
 
 let leafletPromise;
 const valid=(lat,lng)=>Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180;
@@ -22,11 +22,13 @@ export function mountCaptainIdleMap(root){
   const panel=document.createElement('section');
   panel.className='captain-idle-map live-captain-map';
   panel.hidden=true;
-  panel.innerHTML=`<div class="captain-map-canvas" data-live-map-canvas aria-label="Nearby map"></div>
+  panel.innerHTML=`<div class="ride-map-frame"><div class="captain-map-canvas" data-live-map-canvas aria-label="Nearby map"></div>${recenterButton}</div>
     <div class="captain-demand-key" hidden aria-label="Pickup demand in the last 7 days"><span>Pickup demand</span><span data-level="high">High</span><span data-level="medium">Medium</span><span data-level="low">Low</span></div>
     <p class="captain-map-caption" role="status">Loading map…</p>`;
   workspace.insertBefore(panel,workspace.querySelector('.ride-content'));
   const canvas=panel.querySelector('.captain-map-canvas');
+  const recenter=panel.querySelector('[data-live-recenter]');
+  recenter.addEventListener('click',()=>{if(map&&position){map.recenter(position);centered=true;}});
   const caption=panel.querySelector('.captain-map-caption');
   const demandKey=panel.querySelector('.captain-demand-key');
   const defaultCenter={lat:26.9124,lng:75.7873};
@@ -36,8 +38,8 @@ export function mountCaptainIdleMap(root){
     const L=await loadLeaflet();
     const fallback=L.map(canvas,{scrollWheelZoom:false,zoomControl:false}).setView(center,position?16:13);
     let following=true;
-  fallback.on('dragstart',()=>{following=false;});
-  fallback.attributionControl.setPrefix(false);
+    fallback.on('dragstart',()=>{following=false;});
+    fallback.attributionControl.setPrefix(false);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
       attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',maxZoom:19
     }).addTo(fallback);
@@ -50,6 +52,7 @@ export function mountCaptainIdleMap(root){
         else marker=L.marker(point,{icon,title:'Captain location',alt:'Captain location'}).addTo(fallback);
       },
       fit([point]){fallback.setView(point,16);},
+      recenter(point){following=true;fallback.setView(point,Math.max(fallback.getZoom(),16),{animate:false});},
       follow(point){if(following&&!fallback.getBounds().pad(-.18).contains(point))fallback.panTo(point);},
       drawDemand(zones){
         layer.clearLayers();
@@ -97,6 +100,7 @@ export function mountCaptainIdleMap(root){
     if(!valid(lat,lng))return;
     position={lat,lng};
     if(!map)return;
+    recenter.hidden=false;
     map.move('captain',position);
     if(centered)map.follow(position);
     else{map.fit([position]);centered=true;}
@@ -110,6 +114,7 @@ export function mountCaptainIdleMap(root){
         map=null;
         googleActive=false;
         centered=false;
+        recenter.hidden=true;
         lastDemand=0;
       }
       if(map){requestAnimationFrame(()=>map?.resize?.());void loadDemand();}

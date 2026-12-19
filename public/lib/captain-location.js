@@ -1,10 +1,16 @@
 let consentKey=null;
 let consentGranted=false;
+let lastPosition=null;
+
+export function recentCaptainPosition(){
+  return lastPosition&&Date.now()-lastPosition.measuredAt<15000?lastPosition:null;
+}
 
 export function configureCaptainLocationConsent(accountId){
   const key=accountId?'moveroute-location-sharing-v1:'+accountId:null;
   if(consentKey===key)return;
   consentKey=key;
+  lastPosition=null;
   consentGranted=false;
   try{consentGranted=Boolean(key&&localStorage.getItem(key)==='accepted');}catch{}
 }
@@ -29,11 +35,15 @@ export function mountCaptainLocation(status){
   const options={enableHighAccuracy:true,timeout:12000,maximumAge:5000};
   const display=text=>{status.textContent=text;status.hidden=!text;};
   async function upload(lat,lng,accuracy,measuredAt,version){
-    if(!active||version!==generation||sending||Date.now()-lastSent<12000)return;
-    if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
+    if(!active||version!==generation||!Number.isFinite(lat)||!Number.isFinite(lng))return;
+    const capturedAt=Number.isFinite(measuredAt)?measuredAt:Date.now();
+    if(capturedAt>(lastPosition?.measuredAt||0)&&Date.now()-capturedAt<15000){
+      lastPosition={lat,lng,measuredAt:capturedAt};
+      if(!document.hidden)window.dispatchEvent(new CustomEvent('moveroute:captain-position',{detail:lastPosition}));
+    }
+    if(sending||Date.now()-lastSent<12000)return;
     sending=true;
     lastSent=Date.now();
-    window.dispatchEvent(new CustomEvent('moveroute:captain-position',{detail:{lat,lng}}));
     try{
       const response=await fetch('/api/parcel-presence',{
         method:'POST',headers:{'Content-Type':'application/json'},
@@ -99,6 +109,7 @@ export function mountCaptainLocation(status){
       start(version);
       return;
     }
+    lastPosition=null;
     if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null;}
     if(nativeWatch!==null){void geo.removeWatcher({id:nativeWatch}).catch(()=>{});nativeWatch=null;}
     display('');
