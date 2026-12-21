@@ -60,7 +60,7 @@ async function mapScenario(t,{local,initialPoint,leaflet=false}){
   const root={isConnected:true,querySelectorAll:()=>[host],addEventListener(type,fn){this[type]=fn;},removeEventListener(){}};
   documentMock.hidden=false;
   documentMock.querySelector=()=>leaflet?null:{content:'fake-key'};
-  const google={move(){},draw(){},stop(){},recenter(...args){calls.push(['recenter',...args]);},
+  const google={heading(a){calls.push(['angle',a]);},move(){},draw(){},stop(){},recenter(...args){calls.push(['recenter',...args]);},
     fit(...args){calls.push(['fit',...args]);},follow(...args){calls.push(['follow',...args]);},
     route:async()=>[pickup,drop],destroy(){}};
   let zoom=0;
@@ -75,7 +75,7 @@ async function mapScenario(t,{local,initialPoint,leaflet=false}){
     recent:()=>point,leaflet:L};
   let mounted;
   t.after(()=>mounted?.stop());
-  globals(t,{__mrUpdate:fake,window:windowMock,document:documentMock,requestAnimationFrame:()=>1,cancelAnimationFrame:()=>{},
+  globals(t,{__mrUpdate:fake,window:windowMock,document:documentMock,requestAnimationFrame:fn=>{fn(performance.now()+1000);return 1;},cancelAnimationFrame:()=>{},
     fetch:async url=>{
       const trip={pickup,drop,leg:'drop'};
       return Response.json(String(url).includes('road=1')?{trip,road:{target:drop,path:[pickup,drop],planned:!point}}:{point,trip});
@@ -102,17 +102,17 @@ test('Captain Google navigation follows at street zoom, not trip-wide zoom',asyn
   m.update(m.next);assert.deepEqual(m.calls.at(-1),['follow',m.next]);
   m.click();assert.deepEqual(m.calls.at(-1),['recenter',m.next,19]);
 });
-test('Customer map retains full-trip framing',async t=>{
+test('Customer follows Captain at the same navigation zoom',async t=>{
   const m=await mapScenario(t,{local:false,initialPoint:true});
-  assert.deepEqual(m.calls[0],['initial',m.pickup,16]);
-  assert.ok(m.calls.some(c=>c[0]==='fit'&&c[1].length===2));
-  m.click();assert.deepEqual(m.calls.at(-1),['recenter',m.pickup,16]);
+  assert.deepEqual(m.calls[0],['initial',m.pickup,19]);
+  assert.ok(!m.calls.some(c=>c[0]==='fit'));
+  m.click();assert.deepEqual(m.calls.at(-1),['recenter',m.pickup,19]);
 });
 test('Captain switches to street zoom when GPS first becomes available',async t=>{
   const m=await mapScenario(t,{local:true,initialPoint:false});
   assert.ok(m.calls.some(c=>c[0]==='fit'));
   m.update(m.next);
-  assert.deepEqual(m.calls.at(-1),['recenter',m.next,19]);
+  assert.deepEqual(m.calls.filter(c=>c[0]!=='angle').at(-1),['recenter',m.next,19]);
 });
 test('Leaflet road fallback starts and recenters Captain at street zoom',async t=>{
   const m=await mapScenario(t,{local:true,initialPoint:true,leaflet:true});
@@ -120,4 +120,22 @@ test('Leaflet road fallback starts and recenters Captain at street zoom',async t
   assert.ok(!m.calls.some(c=>c[0]==='fit'));
   m.update(m.next);assert.deepEqual(m.calls.at(-1),['follow',m.next]);
   m.click();assert.deepEqual(m.calls.at(-1),['view',m.next,19]);
+});
+
+test('Navigation uses the road before movement, ignores drift, then turns right and left',async t=>{
+  const m=await mapScenario(t,{local:true,initialPoint:true});
+  const angles=()=>m.calls.filter(c=>c[0]==='angle').map(c=>c[1]);
+  assert.ok(angles()[0]>35&&angles()[0]<50);
+  m.update({...m.pickup,lat:m.pickup.lat+.00001});
+  assert.equal(angles().length,1);
+  const east={...m.pickup,lng:m.pickup.lng+.0002};
+  m.update(east);
+  assert.ok(Math.abs(angles().at(-1)-90)<.01);
+  m.update({...east,lat:east.lat+.0002});
+  assert.ok(Math.abs(angles().at(-1))<.01);
+});
+test('Customer faces the same forward road at startup',async t=>{
+  const m=await mapScenario(t,{local:false,initialPoint:true});
+  const a=m.calls.find(c=>c[0]==='angle')?.[1];
+  assert.ok(a>35&&a<50);
 });

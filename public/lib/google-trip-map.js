@@ -35,10 +35,13 @@ function loadGoogleMaps(key){
   return googleMapsPromise;
 }
 
-export async function googleMap(canvas,key,center,zoom=15){
+export async function googleMap(canvas,key,center,zoom=15,navigation=false){
   const maps=await loadGoogleMaps(key);
   const {Map,OverlayView,Polyline,Circle}=await maps.importLibrary('maps');
-  const map=new Map(canvas,{center,zoom,disableDefaultUI:true,zoomControl:false,gestureHandling:'greedy',keyboardShortcuts:false});
+  const map=new Map(canvas,{center,zoom,...(navigation?{
+    renderingType:'VECTOR',tilt:0,headingInteractionEnabled:false,tiltInteractionEnabled:false,
+    styles:[{elementType:'labels',stylers:[{visibility:'off'}]}]
+  }:{}),disableDefaultUI:true,zoomControl:false,gestureHandling:'greedy',keyboardShortcuts:false});
   let demand=[],following=true;
   map.addListener('dragstart',()=>{following=false;});
   const line=new Polyline({map,strokeColor:'#2563eb',strokeOpacity:.95,strokeWeight:5});
@@ -50,8 +53,15 @@ export async function googleMap(canvas,key,center,zoom=15){
       this.element.style.backgroundColor=colors[kind];
       this.element.textContent={captain:'🏍',pickup:'P',drop:'D'}[kind];
       this.element.title={captain:'Captain location',pickup:'Pickup',drop:'Drop-off'}[kind];
+      if(navigation){
+        this.element.removeAttribute('title');
+        if(kind==='captain'){
+          this.element.style.backgroundColor='white';
+          this.element.innerHTML='<svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32"><path fill="#1566ee" d="M16 2 29 29 16 23 3 29Z"/></svg>';
+        }else this.element.textContent='';
+      }
       this.element.setAttribute('role','img');
-      this.element.setAttribute('aria-label',this.element.title);
+      this.element.setAttribute('aria-label',this.element.title||kind);
     }
     onAdd(){this.getPanes().overlayLayer.append(this.element);}
     onRemove(){this.element.remove();}
@@ -75,7 +85,9 @@ export async function googleMap(canvas,key,center,zoom=15){
   }
   return {
     drawDemand,
-    move(kind,point){if(point)pins[kind].move(point);else pins[kind].setMap(null);},
+    heading(angle){map.setHeading((angle%360+360)%360);},
+    get raster(){return navigation&&map.getRenderingType?.()==='RASTER';},
+    move(kind,point){if(navigation&&following&&kind==='captain'&&point)map.setCenter(point);if(point)pins[kind].move(point);else pins[kind].setMap(null);},
     fit(points){
       const bounds=new maps.LatLngBounds();
       for(const point of points)bounds.extend(point);
@@ -83,7 +95,7 @@ export async function googleMap(canvas,key,center,zoom=15){
       else map.fitBounds(bounds,44);
     },
     recenter(point,minimumZoom=16){following=true;map.setCenter(point);map.setZoom(Math.max(map.getZoom()||0,minimumZoom));},
-    follow(point){if(following)map.panTo(point);},
+    follow(point){if(following&&!navigation)map.panTo(point);},
     draw(path){line.setPath(path||[]);},
     async route(origin,destination,reportEstimate){
       const {Route}=await maps.importLibrary('routes');
