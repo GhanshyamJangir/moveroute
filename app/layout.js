@@ -2,7 +2,7 @@ import Script from "next/script";
 
 export const metadata = {
   title: "MoveRoute | Customer & Captain",
-  description: "Book rides, parcel delivery and moving services with MoveRoute.",
+  description: "Book a bike or auto ride with cash in Jaipur with MoveRoute.",
   applicationName: "MoveRoute",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "MoveRoute" },
   formatDetection: { telephone: false },
@@ -11,9 +11,10 @@ export const metadata = {
 export default function Layout({ children }) {
   return <html lang="en-IN">
     <head>
-      <meta name="theme-color" content="#142b43" />
+      <meta name="theme-color" content="#1463ff" />
       <link rel="stylesheet" href="/site.css" />
       <link rel="stylesheet" href="/ride-approved.css" />
+      <link rel="stylesheet" href="/bike.css" />
       {process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY && <meta name="moveroute-maps-embed-key" content={process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY} />}
       {process.env.NEXT_PUBLIC_GOOGLE_MAPS_JS_KEY && <meta name="moveroute-maps-js-key" content={process.env.NEXT_PUBLIC_GOOGLE_MAPS_JS_KEY} />}
       <link rel="icon" type="image/svg+xml" href="/icons/moveroute.svg" />

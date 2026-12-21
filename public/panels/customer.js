@@ -38,13 +38,12 @@ export async function renderCustomer(){
       '<div class="mr-profile-identity-copy"><h2>'+escape(user.name||'Customer')+'</h2><p class="profile-status">'+escape(user.phone||'Customer account')+'</p></div>'+
       '<section class="mr-profile-section"><h3>Saved places</h3><div id="customer-saved-places"></div></section>'+
       '<button type="button" class="button secondary" id="customer-trip-history">Trip history</button>'+
-      '<details class="mr-profile-section"><summary>Support</summary><div class="profile-actions"><button type="button" class="button secondary" data-customer-support="rides">Ride support</button><button type="button" class="button secondary" data-customer-support="parcel">Parcel support</button></div></details>'+
-      '<div class="profile-actions">'+action('New moving survey','/survey','secondary')+action('Get moving estimate','/estimate','secondary')+'</div>'+ 
+      '<details class="mr-profile-section"><summary>Support</summary><div class="profile-actions"><button type="button" class="button secondary" data-customer-support="rides">Ride support</button></div></details>'+
       '<p><a href="/privacy" data-app-open="privacy">Privacy policy</a> · <a href="/delete-account" data-app-open="delete-account">Delete account</a></p>'+
       '<button class="button secondary profile-signout" id="customer-logout" type="button">Sign out</button></section></div>'+
     '</div><nav class="customer-bottom-nav" aria-label="Customer navigation">'+
-      '<button type="button" data-customer-tab="rides" aria-current="page">'+icons.rides+'<span>Rides</span></button>'+
-      '<button type="button" data-customer-tab="parcel" aria-current="false">'+icons.parcel+'<span>Parcel</span></button>'+
+      '<button type="button" data-customer-tab="rides" aria-current="page">'+icons.rides+'<span>Home</span></button>'+
+      '<button type="button" data-customer-tab="history" aria-current="false">'+icons.parcel+'<span>My rides</span></button>'+
       '<button type="button" data-customer-tab="profile" aria-current="false">'+icons.profile+'<span>Profile</span></button>'+
     '</nav></section>');
 
@@ -114,6 +113,8 @@ export async function renderCustomer(){
   });
   function selectTab(selected){
     if(rideLocked&&selected!=='rides')return;
+    if(selected==='history'){document.querySelector('#customer-trip-history').click();return;}
+    if(selected==='rides')views.rides.querySelector('[data-ride-done]')?.click();
     for(const [name,element] of Object.entries(views))element.hidden=name!==selected;
     document.querySelectorAll('[data-customer-tab]').forEach(button=>button.setAttribute('aria-current',String(button.dataset.customerTab===selected?'page':'false')));
     document.querySelector('#customer-view-title').textContent=titles[selected];
@@ -127,6 +128,7 @@ export async function renderCustomer(){
   document.querySelector('#customer-trip-history').addEventListener('click',()=>{
     selectTab('rides');
     views.rides.dispatchEvent(new Event('moveroute:trip-history'));
+    panel.querySelectorAll('[data-customer-tab]').forEach(b=>b.setAttribute('aria-current',b.dataset.customerTab==='history'?'page':'false'));
   });
   const notifications=document.createElement('dialog');
   notifications.className='mr-notifications';

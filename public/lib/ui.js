@@ -21,7 +21,9 @@ const badge = status => '<span class="badge stage-'+Math.max(0,steps.indexOf(sta
 
 function renderShell(content) {
   if (isPanelPage) {
+    document.body.dataset.mrPanel=page.slice(1);
     app.innerHTML = '<header class="panel-bar"><div class="wrap panel-bar-inner">'+brand+'</div></header><main id="content" class="panel-body">'+content+'</main>';
+    app.querySelector('.brand')?.setAttribute('href',page);
     ensurePanelLoader();
     if (!globalThis.__moveRoutePanelSplashShown) {
       globalThis.__moveRoutePanelSplashShown = true;

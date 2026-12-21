@@ -89,7 +89,7 @@ export function mountAppExperience(role,profileRoot){
   }
   function drawHistory(){
     if(!history)return;
-    historyHost.querySelector('.experience-history-tabs').innerHTML=Object.keys(services).map(service=>`<button class="experience-history-tab ${service===currentService?'selected':''}" data-history-tab="${service}" type="button" aria-current="${service===currentService?'page':'false'}">${services[service]} <small>${history[service]?.length||0}</small></button>`).join('');
+    historyHost.querySelector('.experience-history-tabs').innerHTML=['rides'].map(service=>`<button class="experience-history-tab ${service===currentService?'selected':''}" data-history-tab="${service}" type="button" aria-current="${service===currentService?'page':'false'}">${services[service]} <small>${history[service]?.length||0}</small></button>`).join('');
     const items=history[currentService]||[];
     historyHost.querySelector('.experience-history-list').innerHTML=items.slice(0,visibleCount).map(item=>{
       const finished=currentService!=='moves'&&item.status===done[currentService]&&(currentService!=='rides'||item.rating_ready!==false);

@@ -18,7 +18,7 @@
     /* MR_STABLE_ROUTE_V2: one routing lookup per unchanged GPS + destination. */
     let seq=0,timer=null,routeKey='',inFlight=false,pendingKey='';
     const routeStorageKey='mrRouteEstimateV2';
-    const keyFor=()=>[pickup.value.trim().toLowerCase(),drop.value.trim().toLowerCase(),form.elements.namedItem('pickupLat')?.value,form.elements.namedItem('pickupLng')?.value,drop.dataset.placeLat,drop.dataset.placeLng].join('|');
+    const keyFor=()=>[form.elements.vehicleType?.value,pickup.value.trim().toLowerCase(),drop.value.trim().toLowerCase(),form.elements.namedItem('pickupLat')?.value,form.elements.namedItem('pickupLng')?.value,drop.dataset.placeLat,drop.dataset.placeLng].join('|');
     const readRoute=key=>{
       try{const info=JSON.parse(sessionStorage.getItem(routeStorageKey)||'null');return info?.key===key&&Date.now()-info.savedAt<30*60*1000?info.value:null;}catch{return null;}
     };
@@ -40,7 +40,7 @@
       if(cached){await useRoute(key,cached);return;}
       const mySeq=++seq;inFlight=true;pendingKey=key;distance.value='';display.textContent='Calculating route…';
       try{
-        const res=await fetch('/api/ride-road-estimate',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({pickupLat:lat,pickupLng:lng,destination:to,destinationLat:drop.dataset.placeLat,destinationLng:drop.dataset.placeLng})});
+        const res=await fetch('/api/ride-road-estimate',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({vehicleType:form.elements.vehicleType?.value,pickupLat:lat,pickupLng:lng,destination:to,destinationLat:drop.dataset.placeLat,destinationLng:drop.dataset.placeLng})});
         const value=await res.json();if(mySeq!==seq||!form.isConnected||key!==keyFor())return;
         if(!res.ok)throw Error(value.error||'Route unavailable');
         if(!Number.isFinite(value.distanceKm)||value.distanceKm<=0||!Number.isFinite(value.etaMinutes))throw Error('Route estimate unavailable');
@@ -68,6 +68,7 @@
       });
       field.addEventListener('change',schedule);
     }
+    form.querySelectorAll('[name=vehicleType]').forEach(input=>input.addEventListener('change',schedule));
     drop.addEventListener('blur',schedule);
     form.addEventListener('submit',e=>{
       if(!form.querySelector('.ride-vehicle-step').hidden&&Number(distance.value)>0&&keyFor()===routeKey&&drop.dataset.placeLat)return;

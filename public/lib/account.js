@@ -8,17 +8,10 @@ const photoFields=[
   ["aadhaarBack","Aadhaar back image"],
   ["vehicleRc","Vehicle RC image"],
   ["drivingLicense","Driving licence image"],
-  ["livePhoto","Live photo"]
+  ["livePhoto","Live photo"],["insurance","Vehicle insurance"]
 ];
-const vehicleTypes=[
-  ['bike','Bike'],
-  ['auto','Auto'],
-  ['cab','Cab (car / taxi)'],
-  ['tuktuk','Tuk Tuk / Loader'],
-  ['mini_truck','Mini truck'],
-  ['big_truck','Big truck']
-];
-const imagePicker=([name,label])=>`<div class="picker-image-field"><label for="picker-${name}">${label}</label><div class="picker-image-actions"><input id="picker-${name}" name="${name}" type="file" accept="image/jpeg,image/png,image/webp" required aria-label="Upload ${label}"><button type="button" class="button secondary take-photo" data-camera="${name}">Use camera</button></div><small class="picker-file-status" data-file-status="${name}">Max 1 MB</small></div>`;
+const vehicleTypes=[['bike','Bike'],['auto','Auto']];
+const imagePicker=([name,label])=>name==='livePhoto'?`<div class="picker-image-field"><strong>Live selfie</strong><input hidden name="livePhoto" type="file" accept="image/jpeg"><button type="button" class="button secondary take-photo" data-camera="livePhoto">Open camera</button><small data-file-status="livePhoto">Camera required</small></div>`:`<div class="picker-image-field"><label for="picker-${name}">${label}</label><div class="picker-image-actions"><input id="picker-${name}" name="${name}" type="file" accept="image/jpeg,image/png,image/webp" required aria-label="Upload ${label}"><button type="button" class="button secondary take-photo" data-camera="${name}">Use camera</button></div><small class="picker-file-status" data-file-status="${name}">Max 1 MB</small></div>`;
 const vehiclePicker=()=>`<label>Vehicle type<select name="vehicleType" required>${vehicleTypes.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label><fieldset class="vehicle-entry"><legend>Vehicle number</legend><div class="vehicle-parts"><input aria-label="State letters" name="vehicleState" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="RJ" required><input aria-label="District digits" name="vehicleDistrict" maxlength="2" minlength="2" pattern="[0-9]{2}" inputmode="numeric" placeholder="14" required><input aria-label="Series letters" name="vehicleSeries" maxlength="2" minlength="2" pattern="[A-Za-z]{2}" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="AB" required><input aria-label="Last four digits" name="vehicleDigits" maxlength="4" minlength="4" pattern="[0-9]{4}" inputmode="numeric" placeholder="1234" required></div><input type="hidden" name="vehicleNo"></fieldset>`;
 
 const mobileDigits=value=>value.trimStart().replace(/^\+91/,"").replace(/\D/g,"");
@@ -50,6 +43,7 @@ export function mountAuth(container,role,onSuccess) {
       button.addEventListener('click',()=>mountPasswordRecovery(container,role,()=>draw(false)));
     }
     // Password visibility toggle for login and registration (Customer/Captain).
+    form.insertAdjacentHTML('afterbegin','<div class="mr-word"><b>MoveRoute</b><span>'+roleLabel+' · Jaipur</span></div>');
     const passwordField=form.elements.password;
     if(passwordField && !passwordField.parentElement.querySelector('.password-eye-toggle')){
       const holder=passwordField.parentElement;
@@ -117,10 +111,11 @@ export function mountAuth(container,role,onSuccess) {
         upload.set("deviceId",await nativeDeviceToken()||"");
         for(const [field] of photoFields){
           const file=upload.get(field);
-          if(!(file instanceof File)||!file.size)throw new Error("All five required images must be provided.");
+          if(!(file instanceof File)||!file.size)throw new Error("All six required images must be provided.");
           if(file.size>1000000)throw new Error("Each image must be 1 MB or less.");
         }
-        const response=await fetch("/api/picker-register",{method:"POST",body:upload});
+        if(photoFields.reduce((n,[key])=>n+upload.get(key).size,0)>4200000)throw Error('Please reduce the combined image size to 4.2 MB.');
+        const response=await fetch("/api/picker-register" ,{method:"POST",body:upload});
         const result=await response.json().catch(()=>({}));
         if(!response.ok)throw new Error(result.error||"Registration failed.");
         await onSuccess(result.user);
@@ -185,7 +180,7 @@ function setupPhotoFields(container,form){
     const error=dialog.querySelector(".camera-error");
     error.textContent="";
     if(!navigator.mediaDevices?.getUserMedia){
-      error.textContent="Camera is unavailable in this browser. Use image upload instead.";
+      error.textContent="Camera unavailable. Check permissions and use HTTPS.";
       dialog.showModal();return;
     }
     dialog.showModal();
@@ -194,7 +189,7 @@ function setupPhotoFields(container,form){
       if(!dialog.open){close();return;}
       video.srcObject=stream;
       await video.play();
-    }catch(err){error.textContent="Camera access is unavailable. Allow camera permission (HTTPS required) or use image upload.";}
+    }catch(err){error.textContent="Camera access is unavailable. Allow camera permission (HTTPS required).";}
   }));
   dialog.querySelector(".snap-photo").addEventListener("click",async()=>{
     if(!stream||!video.videoWidth||!activeField)return;

@@ -15,7 +15,7 @@ const tripCurrency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR
 const paise=value=>tripCurrency.format(Number(value)/100);
 const rideMoney=value=>paise(Math.round(Number(value)*100));
 const clean=value=>escape(value??'');
-const labels={bike:'Bike',auto:'Auto / Tuk Tuk',cab:'Cab'};
+const labels={bike:'Bike',auto:'Auto',cab:'Cab'};
 const bookingLabels={bike:'Bike',auto:'Auto',cab:'Cab'};
 const showRideDate=date=>date?new Date(date).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'';
 const shortAddress=address=>String(address||'').split(',').map(part=>part.trim()).find(Boolean)||'';
@@ -95,7 +95,7 @@ function recentTrips(rides){
   }
   return [...trips.values()];
 }
-function customerForm(rides,savedPlaces){
+function customerForm(rides,savedPlaces,policy){
   const recent=recentTrips(rides);
   return `<section class="card ride-book-panel">
   <form id="ride-book-form" class="ride-form">
@@ -110,7 +110,7 @@ function customerForm(rides,savedPlaces){
      ${recent.length?`<div class="ride-recent"><h3>Recent rides</h3><ul>${recent.map(ride=>`<li><button type="button" data-ride-recent="${clean(ride.id)}">${clean(shortAddress(ride.pickup_address))} → ${clean(shortAddress(ride.drop_address))}</button></li>`).join('')}</ul></div>`:''}
    </section>
    <section class="ride-vehicle-step" aria-labelledby="ride-vehicle-title" hidden>
-   <div class="ride-vehicle-head"><button type="button" class="button secondary ride-vehicle-back">‹ Back</button><h2 id="ride-vehicle-title" tabindex="-1">Choose a vehicle</h2></div>
+   <div class="ride-vehicle-head"><button type="button" class="button secondary ride-vehicle-back">‹ Back</button><h2 id="ride-vehicle-title" tabindex="-1">Choose your ride</h2></div>
    <div class="ride-trip-preview">
      <div class="ride-selected-route"><strong data-ride-from></strong><strong data-ride-to></strong></div>
      <p class="ride-trip-time" data-ride-trip-time role="status"></p>
@@ -118,10 +118,10 @@ function customerForm(rides,savedPlaces){
    <label>Pickup landmark or gate <small>(optional)</small><input name="pickupLandmark" maxlength="120" placeholder="e.g. Gate 2, near the pharmacy"></label>
    <p class="ride-place-status" role="status"></p>
    <input type="hidden" name="pickupLat"><input type="hidden" name="pickupLng">
-   <label>Distance (km)<input name="distance" type="number" min="0.1" max="100" step="0.1" required placeholder="Enter approximate road km"></label>
-   <fieldset class="ride-vehicle-grid"><legend class="sr-only">Choose vehicle</legend>${Object.entries(vehicleArt).map(([type,icon],index)=>`<label><input type="radio" name="vehicleType" value="${type}" ${index===0?'checked':''}><svg aria-hidden="true" class="ride-vehicle-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icon}</svg><strong>${bookingLabels[type]}</strong><span data-ride-fare="${type}">—</span><span class="ride-choice-dot" aria-hidden="true"></span></label>`).join('')}</fieldset>
+   <label>Distance (km)<input name="distance" readonly type="number" min="0.1" max="100" step="0.1" required placeholder="Enter approximate road km"></label>
+   <fieldset class="ride-vehicle-grid"><legend class="sr-only">Choose vehicle</legend>${Object.entries(vehicleArt).filter(([k])=>k==="bike"||k==="auto").map(([type,icon],index)=>`<label><input type="radio" name="vehicleType" value="${type}" ${index===0?'checked':''}><svg aria-hidden="true" class="ride-vehicle-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icon}</svg><strong>${bookingLabels[type]}</strong><span data-ride-fare="${type}">—</span><span class="ride-choice-dot" aria-hidden="true"></span></label>`).join('')}</fieldset>
    <p class="ride-fare-preview" data-ride-price></p>
-   <small>Pickup waiting is free for 3 minutes. After that, each full minute costs ₹1.50 for Bike or ₹3 for Auto and Cab.</small>
+   <small>Cash only · Bike: ${policy.bike_free_minutes??3} min free, then ${paise(policy.bike_wait_paise??150)}/min · Auto: ${policy.auto_free_minutes??3} min free, then ${paise(policy.auto_wait_paise??300)}/min.</small>
    <details class="ride-schedule-choice"><summary>Schedule pickup</summary><div class="ride-pickup-time"><label>Pickup time<select name="pickupMode"><option value="now">Now</option><option value="later">Schedule</option></select></label><label class="ride-schedule-label" hidden>Scheduled pickup<input name="scheduledAt" type="datetime-local"></label></div></details>
    <a class="button secondary ride-preview-route" href="https://www.google.com/maps" target="_blank" rel="noopener">Check route in Google Maps</a>
    <label class="check"><input type="checkbox" name="consent" required> Confirm details</label>
@@ -206,8 +206,8 @@ function rideActions(r,role,options={}){
   if(role==='picker'&&r.status==='completed'&&!rideFullyPaid(r)&&!r.online_payment_pending)html+=`<form class="ride-action ride-payment-form" data-id="${id}" data-action="collect_payment">
     <div class="ride-payment-amount"><span>${prepaidRide(r)?'Collect additional fare only':'Collect fare'}</span><strong>${paise(rideCollectionPaise(r))}</strong></div>
     ${prepaidRide(r)?'<small>Original fare already paid · '+paise(Number(r.fare)*100)+'</small>':''}
-    <fieldset class="ride-pay-options"><legend class="sr-only">Payment method</legend><label><input type="radio" name="paymentMethod" value="cash" required> Cash</label><label><input type="radio" name="paymentMethod" value="upi" required> UPI</label></fieldset>
-    <button class="button primary" type="submit" disabled>Payment received</button><p class="ride-code-feedback" role="alert"></p>
+    <input type="hidden" name="paymentMethod" value="cash">
+    <button class="button primary" type="submit">Confirm cash received</button><p class="ride-code-feedback" role="alert"></p>
   </form>`;
   if(role!=='picker'&&r.status==='scheduled')html+=`<form class="ride-action" data-id="${id}" data-action="cancel"><button class="button secondary" type="submit">Cancel scheduled ride</button><p class="form-error" role="alert"></p></form>`;
   if(!options.hideCancellation&&role!=='picker'&&['searching','offered','accepted','arrived'].includes(r.status))html+=`<form class="ride-action" data-id="${id}" data-action="cancel">${cancellationFields(role)}<p class="muted">${r.cancellation_preview_fee?`Estimated cancellation fee: ${rupee(r.cancellation_preview_fee)} (provisional, no online charge). Admin can review valid reasons.`:'Cancellation is free at this stage.'}</p><button class="button secondary">Cancel ride</button></form>`;
@@ -254,13 +254,13 @@ function captainProfileCard(r,inPickup){
       ${joined?`<small>Joined ${clean(joined)} · ${completed} completed rides</small>`:''}
       ${badge?`<span class="ride-captain-badge">${badge}</span>`:`<small>${cancelled} Captain cancellations in 30 days</small>`}
     </div></div>
-    ${inPickup?`<div class="ride-otp-ticket"><small>Pickup OTP</small><strong>${clean(r.pickup_code||'')}</strong></div>`:''}</div>`;
+    ${inPickup?`<div class="ride-otp-ticket"><small>Pickup OTP</small><strong>${clean(r.pickup_code||'Locked')}</strong></div>`:''}</div>`;
 }
 function pickupWaiting(r,compact=false){
   if(!r.pickup_arrived_at)return '';
-  return `<div class="ride-wait-timer${compact?' ride-wait-clock-compact':''}" data-pickup-wait="${clean(r.pickup_arrived_at)}">
+  return `<div class="ride-wait-timer${compact?' ride-wait-clock-compact':''}" data-free="${r.bike_free_minutes??3}" data-pickup-wait="${clean(r.pickup_arrived_at)}">
     ${compact?'':'<span>Pickup waiting</span>'}<strong data-wait-value>—</strong>
-    ${compact?'':`<small>${paise(pickupWaitRatePaise(r.vehicle_type))}/min after 3 min (full minutes)</small>`}</div>`;
+    ${compact?'':`<small>${paise(r.bike_wait_paise??pickupWaitRatePaise(r.vehicle_type))}/min after ${r.bike_free_minutes??3} min (full minutes)</small>`}</div>`;
 }
 function rideCard(r,role){
   const attributes=`data-ride-card-id="${clean(r.id)}" data-ride-status="${clean(r.status)}"`;
@@ -293,7 +293,7 @@ function rideCard(r,role){
     <div class="ride-arrived-help">${rideSupport(r,role)}</div>
     <section class="ride-stage-sheet ride-pickup-sheet">
       <div class="ride-pickup-head"><strong>${paise(captainTripEarningsPaise(r))}</strong>${pickupWaiting(r,true)}</div>
-      <small class="ride-pickup-rate">${paise(pickupWaitRatePaise(r.vehicle_type))}/min after 3 min (full minutes)</small>
+      <small class="ride-pickup-rate">${paise(r.bike_wait_paise??pickupWaitRatePaise(r.vehicle_type))}/min after ${r.bike_free_minutes??3} min (full minutes)</small>
       <div class="ride-stage-actions">${rideActions(r,role,{hideCancellation:true})}</div>
     </section>
   </article>`;
@@ -341,9 +341,9 @@ function rideCard(r,role){
   </article>`;
 }
 function adminSettings(s){
-  const fields=[['bike_base','Bike base fare'],['bike_per_km','Bike extra km'],['bike_minimum','Bike minimum fare'],['auto_base','Auto base fare'],['auto_per_km','Auto extra km'],['auto_minimum','Auto minimum fare'],['cab_base','Cab base fare'],['cab_per_km','Cab extra km'],['cab_minimum','Cab minimum fare'],['included_km','Included kilometres'],['commission_pct','Platform commission % (max 20)'],['max_search_km','Captain search radius (km)'],['offer_seconds','Captain response timeout (seconds)'],['cancel_free_grace_seconds','Free cancellation after accept (seconds)'],['cancel_percent','Cancellation % (max 10)'],['cancel_fee_cap','Cancellation fee cap (max Rs 100)']];
+  const fields=[['bike_wait_paise','Bike waiting (paise/min)'],['bike_free_minutes','Bike free wait (minutes)'],['auto_wait_paise','Auto waiting (paise/min)'],['auto_free_minutes','Auto free wait (minutes)'],['bike_base','Bike base fare'],['bike_per_km','Bike extra km'],['bike_minimum','Bike minimum fare'],['auto_base','Auto base fare'],['auto_per_km','Auto extra km'],['auto_minimum','Auto minimum fare'],['cab_base','Cab base fare'],['cab_per_km','Cab extra km'],['cab_minimum','Cab minimum fare'],['included_km','Included kilometres'],['commission_pct','Platform commission % (max 20)'],['max_search_km','Captain search radius (km)'],['offer_seconds','Captain response timeout (seconds)'],['cancel_free_grace_seconds','Free cancellation after accept (seconds)'],['cancel_percent','Cancellation % (max 10)'],['cancel_fee_cap','Cancellation fee cap (max Rs 100)']];
   return `<section class="card"><h3>Ride pricing & auto-assignment</h3>
-    <form class="ride-settings-form ride-form">${fields.map(([name,label])=>`<label>${label}<input type="number" name="${name}" min="0" max="${name==='commission_pct'?20:name==='cancel_percent'?10:name==='cancel_fee_cap'?100:10000}" step="1" value="${s[name]}" required></label>`).join('')}
+    <form class="ride-settings-form ride-form">${fields.map(([name,label])=>/^cab_/.test(name)?`<input type="hidden" name="${name}" value="${s[name]}">`:`<label>${label}<input type="number" name="${name}" min="0" max="${name==='commission_pct'?20:name==='cancel_percent'?10:name==='cancel_fee_cap'?100:10000}" step="1" value="${s[name]}" required></label>`).join('')}
     <small>Cancellation fee is provisional, capped at ₹100; no automatic payment.</small>
     
     <button class="button primary">Save ride settings</button></form></section>`;
@@ -371,7 +371,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
   let adminPriceRefreshRequested=false;
   root.innerHTML='<section class="ride-workspace"><div class="section-title"><h2>Rides</h2><button class="button secondary ride-refresh" type="button">Refresh</button></div><div class="ride-message" role="status"></div><div class="ride-content"></div></section>';
   const view=root.querySelector('.ride-content'),notice=root.querySelector('.ride-message');
-  const ridePayment=role==='picker'?mountCaptainRidePayment(root,view):null;
+  const ridePayment=null;
   const idleMap=role==='picker'?mountCaptainIdleMap(root):null;
   const showCaptainPosition=({detail})=>idleMap?.location(detail.lat,detail.lng);
   if(idleMap)window.addEventListener('moveroute:captain-position',showCaptainPosition);
@@ -389,7 +389,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
   function paintWaiting(){
     const now=waitingClock?waitingClock.time+performance.now()-waitingClock.observed:Date.now();
     for(const timer of view.querySelectorAll('[data-pickup-wait]')){
-      const clock=pickupWaitClock(timer.dataset.pickupWait,now);
+      const clock=pickupWaitClock(timer.dataset.pickupWait,now,Number(timer.dataset.free));
       const value=timer.querySelector('[data-wait-value]');
       if(value.textContent!==clock.text)value.textContent=clock.text;
       timer.classList.toggle('is-overtime',clock.overtime);
@@ -637,7 +637,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
       else if(showHistory&&!active)html+=`<section class="ride-card ride-completion"><div class="ride-stage-head"><button type="button" class="ride-stage-back" data-ride-done aria-label="Back to rides">‹</button><h3>Past rides</h3></div>${tripHistory(rides)||'<p>No past rides yet.</p>'}</section>`;
       else if(data.enabled&&!active){
         if(data.legacyWalletBalancePaise>0)html+=`<p role="status">Previous wallet balance ${paise(data.legacyWalletBalancePaise)}. Contact MoveRoute support for help with this balance.</p>`;
-        html+=customerForm(rides,readSavedPlace);
+        html+=customerForm(rides,readSavedPlace,data.settings);
       }
 
     }
@@ -658,7 +658,7 @@ export function mountRides(root,role,{readSavedPlace=()=>'',openSavedPlaces=()=>
       }
     }
     if(role==='admin'){
-      html+=`<div class="parcel-admin-meta"><div class="card"><strong>${rides.length}</strong><small>Total ride bookings</small></div><div class="card"><strong>${count}</strong><small>Active requests</small></div><div class="card"><strong>${data.onlineCaptains}</strong><small>Captains online</small></div><div class="card"><strong>${rideMoney(rides.filter(r=>r.status==='completed').reduce((t,r)=>t+Number(r.commission),0))}</strong><small>Recorded commission</small></div></div>`;
+      html+=`<div class="parcel-admin-meta"><div class="card"><strong>${rides.length}</strong><small>Total ride bookings</small></div><div class="card"><strong>${count}</strong><small>Active requests</small></div><div class="card"><strong>${data.onlineCaptains??0}</strong><small>Captains online</small></div><div class="card"><strong>${rideMoney(rides.filter(r=>r.status==='completed').reduce((t,r)=>t+Number(r.commission),0))}</strong><small>Recorded commission</small></div></div>`;
       html+=`<button class="button secondary ride-report-csv" type="button">Download 90-day report</button>`;
       html+=`<nav class="ride-admin-tabs"><button type="button" class="button ${adminTab==='requests'?'primary':'secondary'}" data-ride-tab="requests">Ride Requests</button><button type="button" class="button ${adminTab==='pricing'?'primary':'secondary'}" data-ride-tab="pricing">Pricing & Dispatch</button></nav>`;
       if(adminTab==='pricing')html+=adminSettings(data.settings);

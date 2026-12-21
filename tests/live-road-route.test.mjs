@@ -1,3 +1,4 @@
+process.env.MR_ROUTING_ORIGIN='https://routing.invalid';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {remainingRoad} from '../public/lib/route-progress.js';
@@ -21,7 +22,7 @@ test('Fallback routes to the independently matched address and shares recent rou
     if(url.hostname==='photon.komoot.io')return Response.json({features:[{
       geometry:{coordinates:[75.82,26.92]},properties:{name:'Jaipur Hospital'}
     }]});
-    assert.equal(url.hostname,'router.project-osrm.org');
+    assert.equal(url.hostname,'routing.invalid');
     assert.match(url.pathname,/75\.81,26\.91;75\.82,26\.92$/);
     return Response.json({routes:[{geometry:{coordinates:[[75.81,26.91],[75.82,26.92]]}}]});
   });

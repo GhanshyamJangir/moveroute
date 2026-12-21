@@ -1,14 +1,15 @@
 export const freePickupSeconds=180;
 export const pickupWaitRatePaise=type=>type==='bike'?150:300;
-export function pickupWaitPaise(type,arrivedAt,now=Date.now()){
+export function pickupWaitPaise(type,arrivedAt,now=Date.now(),freeMinutes,rate){
   const arrived=Date.parse(arrivedAt);
   if(!Number.isFinite(arrived))return 0;
-  const paidMinutes=Math.floor(Math.max(0,now-arrived-freePickupSeconds*1000)/60000);
-  return pickupWaitRatePaise(type)*paidMinutes;
+  const paidMinutes=Math.floor(Math.max(0,now-arrived-(freeMinutes??3)*60000)/60000);
+  return (rate??pickupWaitRatePaise(type))*paidMinutes;
 }
 
 // The same server-arrival timestamp drives both participant countdowns.
-export function pickupWaitClock(arrivedAt,now=Date.now()){
+export function pickupWaitClock(arrivedAt,now=Date.now(),freeMinutes){
+  const freePickupSeconds=(freeMinutes??3)*60;
   const arrived=Date.parse(arrivedAt);
   if(!Number.isFinite(arrived)||!Number.isFinite(now))return {text:'—',overtime:false};
   const elapsed=Math.max(0,Math.floor((now-arrived)/1000));

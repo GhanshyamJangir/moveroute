@@ -37,11 +37,11 @@ function fixture({profile=true,pendingOnline=false,userId='captain',role='picker
   return {send,writes,queries,ride};
 }
 
-test('Cash and personal UPI only record manually confirmed direct collection and debit commission once',async t=>{
+test('Cash only record manually confirmed direct collection and debit commission once',async t=>{
   const firebase=process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   t.after(()=>{if(firebase!==undefined)process.env.FIREBASE_SERVICE_ACCOUNT_JSON=firebase;});
-  for(const method of ['cash','upi']){
+  for(const method of ['cash']){
     const f=fixture({profile:method==='upi'});
     const response=await f.send({paymentMethod:method,paymentReceived:true});
     assert.equal(response.status,200);
@@ -53,9 +53,10 @@ test('Cash and personal UPI only record manually confirmed direct collection and
   }
 });
 
-test('No collection without explicit receipt, saved UPI QR, valid method, authorization or when legacy checkout is pending',async()=>{
+test('No collection without explicit receipt, valid method, authorization or when legacy checkout is pending',async()=>{
   for(const [opts,payload,expected] of [
-    [{},{paymentMethod:'upi'},422],
+    [{},{paymentMethod:'cash'},422],
+    [{profile:true},{paymentMethod:'upi',paymentReceived:true},409],
     [{profile:false},{paymentMethod:'upi',paymentReceived:true},409],
     [{},{paymentMethod:'razorpay',paymentReceived:true},409],
     [{},{paymentMethod:'wallet',paymentReceived:true},409],
@@ -69,9 +70,9 @@ test('No collection without explicit receipt, saved UPI QR, valid method, author
   }
 });
 
-test('Personal UPI for outstanding prepaid ride adjustment does not debit commission twice',async()=>{
+test('Cash for outstanding prepaid ride adjustment does not debit commission twice',async()=>{
   const f=fixture({prepaid:true});
-  assert.equal((await f.send({paymentMethod:'upi',paymentReceived:true})).status,200);
-  assert.deepEqual(f.writes,[['adjustment',id,'upi']]);
-  assert.equal((await f.send({paymentMethod:'upi',paymentReceived:true})).status,409);
+  assert.equal((await f.send({paymentMethod:'cash',paymentReceived:true})).status,200);
+  assert.deepEqual(f.writes,[['adjustment',id,'cash']]);
+  assert.equal((await f.send({paymentMethod:'cash',paymentReceived:true})).status,409);
 });

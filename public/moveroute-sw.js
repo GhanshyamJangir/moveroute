@@ -1,5 +1,5 @@
 /* Safe static-only cache. Sensitive API requests, documents and pages are never cached. */
-const VERSION = 'mr-static-2026-12-v1';
+const VERSION = 'mr-static-bike-v2';
 const STATIC_ASSETS = new Set([
   '/icons/moveroute.svg',
   '/icons/moveroute-192.png',

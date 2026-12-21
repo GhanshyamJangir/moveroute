@@ -1,3 +1,4 @@
+import '/lib/bike-language.js';
 
 import {page,renderShell,heading} from "/lib/ui.js";
 import {renderHome,renderServices,renderEstimate,renderSurvey,renderTrack} from "/panels/website.js";
@@ -5,7 +6,7 @@ import {renderCustomer} from "/panels/customer.js";
 import {renderMain} from "/panels/main.js";
 import {renderPicker} from "/panels/picker.js";
 
-const renderers={"/":renderHome,"/services":renderServices,"/customer":renderCustomer,"/estimate":renderEstimate,"/survey":renderSurvey,"/track":renderTrack,"/main":renderMain,"/picker":renderPicker};
+const renderers={"/":()=>location.replace("/customer"),"/services":renderServices,"/customer":renderCustomer,"/estimate":renderEstimate,"/survey":renderSurvey,"/track":renderTrack,"/main":renderMain,"/picker":renderPicker};
 Promise.resolve().then(()=>renderers[page]?.()).catch(error=>{
   if(page==="/customer"){
     renderShell('<section class="wrap page panel-page"><div class="panel-title"><h1>My bookings</h1></div><p class="form-error" role="alert"></p><button class="button secondary" type="button">Try again</button></section>');

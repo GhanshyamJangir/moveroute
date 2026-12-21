@@ -1,0 +1,55 @@
+body[data-mr-panel]{--blue:#1463ff;--primary:#1463ff;--navy:#11284a;--ink:#102344;--muted:#596e8e;background:#f2f7ff;color:#102344;font-family:Inter,"Segoe UI","Noto Sans Devanagari",sans-serif}
+body[data-mr-panel] #app :is(.button.primary,.ride-book-button,.snap-photo){background:#1463ff!important;color:#fff!important;border-color:#1463ff!important;border-radius:14px;min-height:46px;box-shadow:0 4px 10px #1463ff19;font-weight:700}
+body[data-mr-panel] #app button:disabled{opacity:.58;cursor:not-allowed}
+body[data-mr-panel] #app .button.secondary{background:#f4f8ff;color:#144aa8;border:1px solid #cddff8;border-radius:12px}
+body[data-mr-panel] #app :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea){border:1px solid #cddcf1;border-radius:12px;background:white;color:#122949;min-width:0;max-width:100%;padding:12px;font:inherit;font-size:16px}
+body[data-mr-panel] #app :focus-visible{outline:3px solid #75a7ff;outline-offset:2px}
+body[data-mr-panel] #app :is(.card,.ride-card,.mr-report section){background:white;border:1px solid #dfe9fa;border-radius:20px;box-shadow:0 6px 22px #184fa209}
+body[data-mr-panel] #app .panel-auth-page{background:radial-gradient(ellipse at 50% 90%,#cfebff,transparent 65%),linear-gradient(145deg,#f5fbff,#eaf2ff);padding:24px 14px 44px;width:100%;max-width:none;min-height:85svh}
+body[data-mr-panel] #app .rapid-auth{max-width:450px;margin:auto;padding:clamp(18px,4vw,32px)!important;border-radius:24px!important;box-shadow:0 18px 55px #13468716}
+.mr-word{display:grid;gap:4px;position:relative;text-align:left;padding:12px 0 18px 62px}
+.mr-word:before{content:"";position:absolute;top:12px;left:0;width:50px;height:50px;background:linear-gradient(135deg,#288aff,#064be8);border-radius:16px;box-shadow:0 6px 16px #1852bf30}
+.mr-word:after{content:"";position:absolute;top:24px;left:9px;width:32px;height:26px;background:white;clip-path:polygon(0 100%,16% 0,35% 0,51% 44%,83% 0,100% 0,84% 100%,64% 100%,73% 46%,45% 84%,29% 46%,20% 100%)}
+.mr-word b{font-size:26px;letter-spacing:-1px;color:#102447;line-height:1.1}
+.mr-word span{font-size:13px;color:#44618b;font-weight:600}
+body[data-mr-panel] #app .mr-sms{display:grid;gap:10px}
+body[data-mr-panel] #app .ride-vehicle-grid{grid-template-columns:minmax(0,1fr)!important}
+body[data-mr-panel] #app .ride-vehicle-grid label{display:flex!important;align-items:center;gap:12px;padding:14px;background:white;border:2px solid #dce7fb;border-radius:16px}
+body[data-mr-panel] #app .ride-vehicle-grid label:has(:checked){border-color:#1463ff;background:#eef6ff}
+body[data-mr-panel] #app .ride-vehicle-grid label:has(:checked) .ride-choice-dot{border-color:#1463ff}
+body[data-mr-panel] #app [data-ride-fare]{margin-left:auto;color:#1147ac;font-size:21px}
+body[data-mr-panel] #app .ride-otp-ticket{background:#e7f8ef;color:#086040;border-radius:16px;padding:13px}
+body[data-mr-panel] #app .ride-otp-ticket strong{color:#07653c;font-size:28px;letter-spacing:3px}
+body[data-mr-panel] #app :is(.customer-bottom-nav,.captain-bottom-nav):not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))!important;background:#fff!important;border-top:1px solid #dbe7f8;box-shadow:0 -5px 26px #173c740b}
+body[data-mr-panel] #app :is(.customer-bottom-nav,.captain-bottom-nav) button[aria-current=page]{color:#105bff!important;background:#ecf4ff!important;border-radius:13px}
+body[data-mr-panel] #app [hidden]{display:none!important}
+body[data-mr-panel] #app .captain-earnings-strip{background:#0f3270!important;color:white!important;border-radius:16px;padding:16px}
+body[data-mr-panel] #app .captain-earnings-strip *{color:inherit!important}
+#app .mr-report{padding:16px 2px 110px;display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#app .mr-report h2,#app .mr-report h3{margin:0 0 10px;letter-spacing:-.03em}
+.mr-report section{padding:18px;min-width:0}
+.mr-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.mr-stats article{padding:16px 12px;border-radius:18px;background:white;border:1px solid #dce9fb;display:grid;gap:8px;overflow-wrap:anywhere}
+.mr-stats article:first-child{background:#1463ff;color:white}
+.mr-stats strong{font-size:clamp(19px,2vw,26px);letter-spacing:-.04em}
+.mr-stats article:nth-child(4){color:#04784b;background:#e7fbf1}
+.mr-scroll{overflow:auto;max-height:55vh}
+.mr-scroll table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+.mr-scroll :is(td,th){text-align:left;padding:13px 10px;border-bottom:1px solid #e1ebfa}
+.mr-scroll th{background:#eef5ff;position:sticky;top:0}
+.mr-filters,[data-receive]{display:flex;align-items:end;flex-wrap:wrap;gap:10px}
+[data-receive] label{display:grid;gap:6px;min-width:0;flex:1 1 190px}
+[data-receive] [role=alert]{flex-basis:100%;color:#a12035}
+body[data-mr-panel=main] #app #staff-nav{background:#0b2450;padding:10px;border-radius:16px;gap:6px;display:flex;flex-wrap:wrap}
+#app #staff-nav button{background:transparent;color:white;border:0;padding:14px;border-radius:10px;font-weight:600}
+#app #staff-nav button[data-section="9"]{order:-1}
+#app #staff-nav button[aria-current=page]{background:#1463ff;color:white}
+#staff-payouts{min-width:0;max-width:100%}
+.mr-lang{color:#114eb8;background:#eef5ff;border:0;padding:10px 14px;border-radius:12px;font-weight:650}
+@media(min-width:1050px){
+body[data-mr-panel=main] #app .panel-page:not(.panel-auth-page){max-width:1680px;width:100%;padding:26px 32px 40px 252px;position:relative}
+body[data-mr-panel=main] #app #staff-nav{position:absolute;top:24px;left:20px;width:214px;min-height:72vh;flex-direction:column;align-content:stretch}
+#app #staff-nav button{text-align:left}
+#app #staff-nav:before{content:"MoveRoute";padding:20px 12px 28px;color:white;font-weight:800;font-size:22px}
+}
+@media(max-width:600px){.mr-report section{padding:13px}.mr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mr-filters input{flex:1 1 130px}.mr-filters button{flex:auto}#app #staff-nav button{font-size:13px;padding:9px}}

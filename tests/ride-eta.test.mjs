@@ -1,3 +1,4 @@
+process.env.MR_ROUTING_ORIGIN='https://routing.invalid';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import pg from 'pg';

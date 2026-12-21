@@ -188,14 +188,15 @@ export async function POST(request){
     if(lat===null||lng===null||destination.length<5)return Response.json({error:'Choose a pickup and destination address.'},{status:400});
     const selectedLat=number(body.destinationLat,-90,90),selectedLng=number(body.destinationLng,-180,180);
     if(!inJaipur(lat,lng)||!inJaipur(selectedLat,selectedLng))return Response.json({error:'Select both locations inside the Jaipur service area.'},{status:422});
+    const vehicle=body.vehicleType==='auto'?'auto':'bike';
     const selected={lat:selectedLat,lng:selectedLng,label:destination};
-    const key=JSON.stringify([lat,lng,selected?.lat,selected?.lng,destination.toLowerCase()]);
+    const key=JSON.stringify([vehicle,lat,lng,selected?.lat,selected?.lng,destination.toLowerCase()]);
     const now=Date.now();
     if(cache.has(key)&&now-cache.get(key).time<10*60*1000)return Response.json(cache.get(key).value);
     if(!await withinLimit(getDb(),request,'road-route',16,user.id))return Response.json({error:'Too many route requests. Try again shortly.'},{status:429});
     // Public best-effort routing endpoints for low-volume testing; no paid API key.
     // Not appropriate for unlimited production use; replace with a contracted provider.
-    const value=await roadRoute(lat,lng,selected);
+    const value=await roadRoute(lat,lng,selected,vehicle);
     if(!value)return Response.json({error:'Road route not found. Check destination.'},{status:422});
     if(value.distanceKm>100)return Response.json({error:'Route exceeds 100 km ride limit.'},{status:422});
     if(cache.size>300)cache.clear();cache.set(key,{time:now,value});

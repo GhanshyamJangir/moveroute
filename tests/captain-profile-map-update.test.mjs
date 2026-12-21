@@ -23,7 +23,7 @@ function globals(t,values){
 }
 const drain=()=>new Promise(resolve=>setImmediate(resolve));
 
-test('Captain Profile hides cashout but preserves dues, wallet history, passes and cash FAQ',async t=>{
+test('Captain profile offers the cash FAQ without financial products',async t=>{
   const calls=[];
   const fake={
     api:async path=>{
@@ -43,10 +43,10 @@ test('Captain Profile hides cashout but preserves dues, wallet history, passes a
   });
   const host={addEventListener(){},querySelectorAll(){return [];},innerHTML:'',textContent:''};
   await mountCaptainProfile(host).refresh();
-  assert.deepEqual(calls,['/api/captain-profile','/api/captain-wallet']);
+  assert.deepEqual(calls,['/api/captain-profile']);
   assert.equal(host.textContent,'');
   assert.doesNotMatch(host.innerHTML,/data-app-(?:page|open)="cashout"|Withdraw to bank|Add bank account/);
-  for(const expected of ['Pay dues','Ride Pass','Parcel Pass','Ride platform fee','You are offline','Cash or UPI'])assert.ok(host.innerHTML.includes(expected),expected);
+  assert.doesNotMatch(host.innerHTML,/Ride Pass|Parcel Pass|Cash or UPI|Wallet/);assert.match(host.innerHTML,/How do I collect cash/);
 });
 
 async function mapScenario(t,{local,initialPoint,leaflet=false}){

@@ -1,3 +1,5 @@
+import {monitor} from '/lib/bike-live.js';
+import {showCash} from '/lib/bike-finance.js';
 import {captainTripEarningsPaise,rideFullyPaid} from '/lib/ride-trip-fare.js';
 import {captainDuesMessage} from '/lib/captain-dues.js';
 import {mountAdminPayouts} from '/lib/captain-payouts.js';
@@ -52,7 +54,7 @@ export function renderStaff(role) {
   const admin=role==="admin";
   renderShell('<section class="wrap page panel-page'+(admin?'':' captain-app mr-redesign')+'">'+
     '<div class="panel-title'+(admin?'':' app-header')+'" id="staff-title" hidden>'+(admin?'<h1>Dashboard</h1><button class="button secondary" id="staff-logout" type="button">Sign out</button>':'<div class="captain-status-head mr-app-heading"><h1 class="captain-heading"><img class="mr-header-logo" src="/moveroute-logo.png" alt="MoveRoute Captain"></h1><button type="button" class="captain-online-toggle" id="captain-online-toggle" role="switch" aria-label="Accept ride requests" aria-checked="false"><span class="captain-online-label">Offline</span><span class="captain-online-dot" aria-hidden="true"></span></button><button type="button" class="mr-header-button captain-notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg></button></div>')+'</div>'+
-    (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>'<button type="button" data-section="'+i+'" aria-current="'+(i===0?'page':'false')+'">'+s.name+'</button>').join("")+'</nav>':'')+
+    (admin?'<nav class="panel-nav" id="staff-nav" aria-label="Admin sections" hidden>'+sections.map((s,i)=>![5,6,7,8,9].includes(i)?'':'<button type="button" data-section="'+i+'" aria-current="'+(i===9?'page':'false')+'">'+({5:'Captain KYC',6:'Live & support',7:'Rides & fare',8:'Accounts',9:'Dashboard & cash'}[i])+'</button>').join("")+'</nav>':'')+
     (admin?'':'<section class="captain-earnings-strip" id="captain-earnings-strip" hidden aria-label="Captain earnings"><div><small>Today’s earnings</small><strong id="captain-earnings-total">—</strong></div></section>')+
     '<p class="form-error" id="panel-notice" role="alert"></p>'+
     (admin?'':'<section id="captain-photo-renewal" class="captain-photo-renewal" hidden><div><strong>Captain verification</strong><p>Take a new photo every 24 hours to go online.</p></div><button type="button" class="button primary">Renew live photo</button></section>')+
@@ -60,7 +62,7 @@ export function renderStaff(role) {
     (admin?'':'<section class="card captain-profile" id="captain-profile" hidden><div class="mr-profile-identity"><div class="profile-avatar" id="captain-initial" aria-hidden="true"></div><div><h2 id="captain-name">Captain</h2><p id="captain-profile-phone"></p></div></div><section class="mr-profile-section"><h3>Vehicle details</h3><p id="captain-profile-vehicle"></p></section>'+pageButton('verification','Captain verification')+appPage('verification','Captain verification','<button class="button primary" type="button" id="profile-photo-renewal">Renew live photo</button>')+'<div id="captain-profile-menu"></div><p data-captain-legal><a href="/privacy" data-app-open="privacy">Privacy policy</a> · <a href="/delete-account" data-app-open="delete-account">Delete account</a></p><button class="button secondary" id="staff-logout" type="button">Sign out</button></section>')+
     (admin?'':'<nav class="captain-bottom-nav" id="captain-nav" aria-label="Captain navigation" hidden>'+
       '<button type="button" data-captain-tab="rides" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="2.4"/><circle cx="18.5" cy="17.5" r="2.4"/><path d="M8 17.5h5l2.4-6H9.5L7.5 8H4"/><path d="M15.5 11.5l3 2.4v1.1"/></svg><span>Rides</span></button>'+
-      '<button type="button" data-captain-tab="parcels" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg><span>Parcel</span></button>'+
+      '<button type="button" data-captain-tab="earnings" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg><span>Earnings</span></button>'+
       '<button type="button" data-captain-tab="moving" hidden aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h12v10H2zM14 10h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Moves</span></button>'+
       '<button type="button" data-captain-tab="profile" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.7"/><path d="M4.5 20c.2-3.8 3.2-6 7.5-6s7.3 2.2 7.5 6"/></svg><span>Profile</span></button></nav>')+'</section>');
   const content=document.querySelector("#staff-content");
@@ -99,7 +101,7 @@ export function renderStaff(role) {
   const accountsRoot=document.querySelector('#staff-accounts');
   const accountsPanel=admin?mountAdminAccounts(accountsRoot):null;
   const payoutsRoot=document.querySelector('#staff-payouts');
-  const payoutsPanel=admin?mountAdminPayouts(payoutsRoot):null;
+  const payoutsPanel=null;
   const hidePayouts=()=>{payoutsRoot.hidden=true;payoutsPanel?.clear();};
   const captainProfile=profileRoot?mountCaptainProfile(profileRoot.querySelector('#captain-profile-menu')):null;
   const earningsStrip=document.querySelector('#captain-earnings-strip');
@@ -148,17 +150,16 @@ export function renderStaff(role) {
   if(duesNotice){
     duesNotice.className='captain-photo-renewal';
     duesNotice.hidden=true;
-    duesNotice.innerHTML='<div><strong>Platform dues</strong><p data-dues-message></p></div><button type="button" class="button primary">Pay dues</button>';
+    duesNotice.innerHTML='<div><strong>Platform dues</strong><p data-dues-message></p></div><button type="button" class="button primary">View dues</button>';
     photoRenewal.before(duesNotice);
     duesDialog.className='mr-notifications captain-dues-dialog';
     duesDialog.setAttribute('aria-labelledby','captain-dues-title');
-    duesDialog.innerHTML='<h2 id="captain-dues-title">Platform dues</h2><p data-dues-message></p><div class="ride-action-row"><form method="dialog"><button class="button secondary">Close</button></form><button type="button" class="button primary" data-dues-pay>Pay dues</button></div>';
+    duesDialog.innerHTML='<h2 id="captain-dues-title">Platform dues</h2><p data-dues-message></p><div class="ride-action-row"><form method="dialog"><button class="button secondary">Close</button></form><button type="button" class="button primary" data-dues-pay>View dues</button></div>';
     panel.append(duesDialog);
     for(const button of [duesNotice.querySelector('button'),duesDialog.querySelector('[data-dues-pay]')]){
       button.addEventListener('click',async()=>{
         duesDialog.close();
-        await selectCaptainTab('profile');
-        pages.show('wallet',duesNotice.querySelector('button'));
+        selectCaptainTab('earnings');
       });
     }
   }
@@ -296,7 +297,7 @@ export function renderStaff(role) {
       else if(pages.back()||offerLocked)event.preventDefault();
     });
   }
-  const viewParcel=()=>{hidePayouts();accountsRoot.hidden=true;content.hidden=true;parcelRoot.hidden=false;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;if(!parcelMounted){parcelMounted=true;mountParcelPanel(parcelRoot,role);}};
+  const viewParcel=()=>{if(admin){hidePayouts();content.hidden=ridesRoot.hidden=accountsRoot.hidden=true;parcelRoot.hidden=false;monitor(parcelRoot);return;}hidePayouts();accountsRoot.hidden=true;content.hidden=true;parcelRoot.hidden=false;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;if(!parcelMounted){parcelMounted=true;mountParcelPanel(parcelRoot,role);}};
   const viewRides=()=>{hidePayouts();accountsRoot.hidden=true;content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=false;if(profileRoot)profileRoot.hidden=true;if(!ridesMounted){ridesMounted=true;mountRides(ridesRoot,role,admin?undefined:{onRideFocus:focusOffer});}};
   const viewMoving=()=>{hidePayouts();accountsRoot.hidden=true;content.hidden=false;parcelRoot.hidden=true;ridesRoot.hidden=true;if(profileRoot)profileRoot.hidden=true;};
   const viewAccounts=()=>{
@@ -305,7 +306,7 @@ export function renderStaff(role) {
     void accountsPanel?.refresh();
   };
   function viewProfile(){
-    const loading=captainProfile?.refresh();
+    hidePayouts();const loading=captainProfile?.refresh();
     content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=true;
     if(profileRoot)profileRoot.hidden=false;
     upiProfile?.refresh();
@@ -321,7 +322,7 @@ export function renderStaff(role) {
     if(!earningsStrip.hidden)void refreshCaptainEarnings();
     captainNav.querySelectorAll('[data-captain-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.captainTab===tab?'page':'false'));
     if(tab==='profile')return viewProfile();
-    else if(tab==='parcels')viewParcel();
+    else if(tab==='earnings')viewPayouts();
     else if(tab==='rides')viewRides();
     else viewMoving();
   }
@@ -330,10 +331,10 @@ export function renderStaff(role) {
     if(button)selectCaptainTab(button.dataset.captainTab);
   });
   let movesTab="ongoing";
-  let jobs=[],pickers=[],section=0, search="", statusFilter="", selectedId="";
+  let jobs=[],pickers=[],section=9, search="", statusFilter="", selectedId="";
   const viewPayouts=()=>{
     content.hidden=true;parcelRoot.hidden=true;ridesRoot.hidden=true;accountsRoot.hidden=true;payoutsRoot.hidden=false;
-    void payoutsPanel?.refresh();
+    if(profileRoot)profileRoot.hidden=true;showCash(payoutsRoot,admin);
   };
   const matching=job=>sections[section].filter(job) &&
     (!statusFilter || job.status===statusFilter) && ([job.customer,job.phone,job.pickup,job.destination,job.id].join(" ").toLowerCase().includes(search));
@@ -341,9 +342,10 @@ export function renderStaff(role) {
     const visible=jobs.filter(matching).filter(j=>admin||(movesTab==='completed'?j.status===steps[6]:movesTab==='upcoming'?steps.indexOf(j.status)<4:steps.indexOf(j.status)>=4&&j.status!==steps[6]));
     const list=document.querySelector("#job-list");
     if(admin && sections[section].name==="Pickers"){
-      list.innerHTML=pickers.length?'<div class="table-wrap panel-table"><table role="table" aria-label="Registered pickers"><thead role="rowgroup"><tr role="row"><th scope="col">Picker</th><th scope="col">Service city</th><th scope="col">Vehicle / Aadhaar</th><th scope="col">Documents</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody role="rowgroup">'+
-        pickers.map(p=>'<tr role="row"><td role="cell" class="row-heading"><strong>'+escape(p.name)+'</strong><small>'+escape(p.email)+'</small><small>'+escape(p.phone)+'</small></td><td role="cell" data-label="City">'+escape(p.city)+'</td><td role="cell" data-label="Details">'+escape(p.vehicle_no||"—")+'<small>Aadhaar: '+escape(p.aadhaar_no||"Not provided")+'</small></td><td role="cell" data-label="Documents">'+(p.documents_complete?['aadhaarFront','aadhaarBack','vehicleRc','drivingLicense','livePhoto'].map((kind,i)=>'<a class="picker-doc-link" target="_blank" rel="noopener" href="/api/picker-document?id='+encodeURIComponent(p.id)+'&kind='+kind+'">'+['Aadhaar front','Aadhaar back','Vehicle RC','Driving licence','Live photo'][i]+'</a>').join(''):'<span>Documents missing</span>')+'</td><td role="cell" data-label="Status">'+escape(p.status)+'</td><td role="cell" class="row-action">'+
-        (p.status==="pending"&&p.documents_complete?'<form class="approve-picker" data-id="'+escape(p.id)+'"><button class="button primary" type="submit">Approve picker</button></form>':'<span class="desktop-only">—</span>')+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">No pickers registered.</div>';
+      const matches=pickers.filter(p=>[p.name,p.phone,p.vehicle_type,p.vehicle_no,p.city,p.status].join(' ').toLowerCase().includes(search.toLowerCase()));
+      list.innerHTML=matches.length?'<div class="table-wrap panel-table"><table role="table" aria-label="Registered captains"><thead role="rowgroup"><tr role="row"><th scope="col">Captain</th><th scope="col">Service city</th><th scope="col">Vehicle / Aadhaar</th><th scope="col">Documents</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody role="rowgroup">'+
+        matches.map(p=>'<tr role="row"><td role="cell" class="row-heading"><strong>'+escape(p.name)+'</strong><small>'+escape(p.email)+'</small><small>'+escape(p.phone)+'</small></td><td role="cell" data-label="City">'+escape(p.city)+'</td><td role="cell" data-label="Details">'+escape(p.vehicle_type||'')+' · '+escape(p.vehicle_no||"—")+'<small>Aadhaar: '+escape(p.aadhaar_no||"Not provided")+'</small></td><td role="cell" data-label="Documents">'+(p.documents_complete?['aadhaarFront','aadhaarBack','vehicleRc','drivingLicense','livePhoto',...(p.insured?['insurance']:[])].map((kind,i)=>'<a class="picker-doc-link" target="_blank" rel="noopener" href="/api/picker-document?id='+encodeURIComponent(p.id)+'&kind='+kind+'">'+['Aadhaar front','Aadhaar back','Vehicle RC','Driving licence','Live photo','Insurance'][i]+'</a>').join(''):'<span>Documents missing</span>')+'</td><td role="cell" data-label="Status">'+escape(p.status)+'</td><td role="cell" class="row-action">'+
+        (p.status==="pending"&&p.documents_complete&&p.insured&&['bike','auto'].includes(p.vehicle_type)?'<form class="approve-picker" data-id="'+escape(p.id)+'"><button class="button primary" type="submit">Approve captain</button></form>':'<span class="desktop-only">—</span>')+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">No captains registered.</div>';
       return;
     }
     if(!visible.length) {
@@ -352,7 +354,7 @@ export function renderStaff(role) {
     }
     if (admin) {
       const selected=visible.find(j=>j.id===selectedId);
-      list.innerHTML='<div class="table-wrap panel-table"><table role="table" aria-label="Moves"><thead role="rowgroup"><tr role="row"><th scope="col">Customer</th><th scope="col">Route</th><th scope="col">Move date</th><th scope="col">Status</th><th scope="col">Picker</th><th scope="col">Action</th></tr></thead><tbody role="rowgroup">'+
+      list.innerHTML='<div class="table-wrap panel-table"><table role="table" aria-label="Moves"><thead role="rowgroup"><tr role="row"><th scope="col">Customer</th><th scope="col">Route</th><th scope="col">Move date</th><th scope="col">Status</th><th scope="col">Captain</th><th scope="col">Action</th></tr></thead><tbody role="rowgroup">'+
         visible.map(j=>'<tr role="row"><td role="cell" class="row-heading"><strong>'+escape(j.customer)+'</strong><small>'+escape(j.phone)+'</small></td><td role="cell" class="row-route">'+escape(j.pickup)+' to '+escape(j.destination)+'</td><td role="cell" data-label="Move date">'+showDate(j.move_date)+'</td><td role="cell" data-label="Status">'+badge(j.status)+'</td><td role="cell" data-label="Picker">'+escape(j.picker_name||"Unassigned")+'</td><td role="cell" class="row-action"><button type="button" data-view="'+escape(j.id)+'" class="button secondary" aria-label="Manage move for '+escape(j.customer)+'">Manage</button></td></tr>').join("")+
         '</tbody></table></div>'+(selected?'<article class="card job-detail" id="job-detail"><div class="section-title"><h2>'+escape(selected.customer)+'</h2>'+badge(selected.status)+'</div>'+jobSummary(selected,true)+jobActions(selected,true,pickers)+'</article>':'');
     } else {
@@ -360,6 +362,14 @@ export function renderStaff(role) {
     }
   }
   function showJobs() {
+    if(admin){
+      content.innerHTML='<div class="mr-filters"><label>Search captains<input id="job-search" type="search" placeholder="Name, phone, vehicle or status"></label><button id="refresh-jobs" class="button secondary">Refresh</button></div><div id="job-list"></div>';
+      const searchBox=content.querySelector('#job-search');searchBox.value=search;
+      searchBox.oninput=()=>{search=searchBox.value;rows()};
+      content.querySelector('#refresh-jobs').onclick=()=>refresh().catch(e=>notice.textContent=e.message);
+      if(section===5)rows();
+      return;
+    }
     const metrics=[
       ["Total enquiries",jobs.length],
       ["Survey scheduled",jobs.filter(j=>j.status===steps[1]).length],
@@ -384,7 +394,7 @@ export function renderStaff(role) {
     showDuesPolicy(null);
     clearTimeout(photoTimer);
     if(photoRenewal)photoRenewal.hidden=true;
-    title.hidden=true;
+    hidePayouts();accountsRoot.hidden=true;ridesRoot.hidden=true;title.hidden=true;
     if(earningsStrip)earningsStrip.hidden=true;
     if(nav)nav.hidden=true;
     if(captainNav)captainNav.hidden=true;
@@ -419,6 +429,19 @@ export function renderStaff(role) {
       content.querySelector('button').addEventListener('click',()=>refresh().catch(error=>{notice.textContent=error.message;}));
       return;
     }
+    if(!admin&&user.needsInsurance){
+      const target=user.status==='pending'?content:profileRoot;
+      target.querySelector('[data-insurance]')?.remove();
+      const upload=document.createElement('form');upload.dataset.insurance='';upload.className='card';
+      upload.innerHTML='<label>Vehicle insurance · JPG or PNG under 1 MB<input required type="file" name="insurance" accept="image/jpeg,image/png"></label><p>Submitting will pause new rides until approval.</p><button class="button primary">Submit for review</button><p role="alert"></p>';
+      upload.onsubmit=async e=>{
+        e.preventDefault();e.submitter.disabled=true;
+        try{const res=await fetch('/api/add-insurance',{method:'POST',body:new FormData(upload)});if(!res.ok)throw Error((await res.json()).error);location.reload()}
+        catch(error){upload.querySelector('[role=alert]').textContent=error.message;e.submitter.disabled=false}
+      };
+      target.prepend(upload);
+      if(user.status==='pending'){captainNav.hidden=true;content.hidden=false;content.replaceChildren(upload);return;}
+    }
     if(user.status==="pending"){
       if(nav)nav.hidden=true;
       content.innerHTML='<article class="card entry-card compact-pending"><h2>Approval pending</h2><p>Your account is under review.</p><p><a href="/privacy">Privacy policy</a> · <a href="/delete-account">Delete account</a></p><button type="button" class="button secondary">Check approval</button></article>';
@@ -432,10 +455,10 @@ export function renderStaff(role) {
       document.querySelector('#captain-initial').textContent=(user.name||'C').trim().charAt(0).toUpperCase();
       document.querySelector('#captain-profile-phone').textContent=user.phone||'';
       captainActive=user.status==='active';await syncOnline();checkPhoto();
-      if(!experienceMounted){experienceMounted=true;mountAppExperience('picker',profileRoot);upiProfile=mountCaptainUpiProfile(profileRoot);
+      if(!experienceMounted){experienceMounted=true;mountAppExperience('picker',profileRoot);
         profileRoot.append(profileRoot.querySelector('[data-captain-legal]'));}}
     if(nav)nav.hidden=false;
-    if(movesButton)movesButton.hidden=!data.canMove;
+    if(movesButton)movesButton.hidden=true;
     if(captainNav)captainNav.hidden=false;
     showJobs();
     if(admin&&section===6)viewParcel();
@@ -451,6 +474,7 @@ export function renderStaff(role) {
   // the entire Captain page and forces the Rides tab again.
   let movesFingerprint='';
   const silentMovesPoll=async()=>{
+    if(admin&&section!==5)return;
     if(document.hidden||!content.isConnected||content.hidden||!document.querySelector('#job-list'))return;
     if(content.querySelector(".captain-move-detail[open]")||(content.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,button')))return;
     try{
@@ -486,7 +510,7 @@ export function renderStaff(role) {
     section=Number(button.dataset.section);
     if(section===6)viewParcel();else if(section===7)viewRides();else if(section===8)viewAccounts();else if(section===9)viewPayouts();else viewMoving();
     document.querySelectorAll("#staff-nav button").forEach(b=>b.setAttribute("aria-current",b===button?"page":"false"));
-    if(document.querySelector("#job-list"))rows();
+    if(section===5&&document.querySelector("#job-list"))rows();
   });
   content.addEventListener("click",e=>{
     const movesButton=e.target.closest('[data-moves-tab]');

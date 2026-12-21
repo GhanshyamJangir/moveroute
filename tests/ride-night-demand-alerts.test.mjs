@@ -1,3 +1,4 @@
+process.env.MR_ROUTING_ORIGIN='https://routing.invalid';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -36,6 +37,7 @@ test('Night split is precise to paise, daily pass keeps the platform night share
   assert.deepEqual(entries,[['captain',ride.id,'ride_commission',-3750]]);
 });
 test('Scheduled booking locks the 35% night fare and rejects a stale displayed quote',async t=>{
+  t.mock.method(globalThis,'fetch',async()=>Response.json({routes:[{distance:2000,duration:430}]}));
   const env={};for(const k of ['RIDE_BOOKING_ENABLED','RIDE_TEST_PHONE_ALLOWLIST','PARCEL_CODE_SECRET','FIREBASE_SERVICE_ACCOUNT_JSON'])env[k]=process.env[k];
   Object.assign(process.env,{RIDE_BOOKING_ENABLED:'true',RIDE_TEST_PHONE_ALLOWLIST:'',PARCEL_CODE_SECRET:'night-test-secret-'.repeat(3)});
   delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -50,16 +52,20 @@ test('Scheduled booking locks the 35% night fare and rejects a stale displayed q
     if(sql.includes('SELECT * FROM ride_settings'))return {rows:[settings]};
     throw Error('Unexpected query '+sql);
   }};
-  const send=quotedFare=>handleRideRequest(new Request('https://moveroute.test/api/ride-book',{
+  const send=(quotedFare,vehicleType='bike')=>handleRideRequest(new Request('https://moveroute.test/api/ride-book',{
     method:'POST',headers:{origin:'https://moveroute.test','content-type':'application/json',cookie:'moveroute_session='+'a'.repeat(64)},
-    body:JSON.stringify({vehicleType:'bike',pickup:'Pickup address',drop:'Destination address',pickupLat:26.91,pickupLng:75.81,destinationLat:26.94,destinationLng:75.84,distance:2,consent:true,scheduledAt,quotedFare})
+    body:JSON.stringify({vehicleType,pickup:'Pickup address',drop:'Destination address',pickupLat:26.91,pickupLng:75.81,destinationLat:26.94,destinationLng:75.84,distance:2,consent:true,scheduledAt,quotedFare})
   }),'ride-book',db);
   assert.equal((await send(100)).status,409);
   assert.equal(inserted,undefined);
   const response=await send(135);
   assert.equal(response.status,201);
   assert.equal((await response.json()).fare,135);
-  assert.equal(inserted[10],135);assert.equal(inserted[11],37.5);assert.equal(inserted[16],3500);
+  assert.equal(inserted[10],135);assert.equal(inserted[11],27);assert.equal(inserted[16],3500);
+ Object.assign(settings,{auto_base:120,auto_per_km:20,auto_minimum:120,auto_wait_paise:300,auto_free_minutes:3});
+ assert.equal((await send(162,'auto')).status,201);
+ assert.equal(inserted[2],'auto');assert.equal(inserted[10],162);assert.equal(inserted[17],300);
+ assert.equal((await send(162,'cab')).status,422);
 });
 test('Demand circles are limited to full 3km extent, never show sparse cells or farther hotspots',()=>{
   const center={lat:26.91,lng:75.81};
