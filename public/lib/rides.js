@@ -305,7 +305,7 @@ function rideCard(r,role){
       ${hasRoute?liveCaptainMap(clean(r.id),captain):''}
       <section class="ride-stage-sheet">
         <div class="ride-stage-head"><h3>${clean(heading)}</h3>${hasRoute||awaitingMatch?`<strong>${paise(captain?captainTripEarningsPaise(r):totalRidePaise(r))}</strong>`:''}</div>
-        ${customer&&awaitingMatch?findingVisual(r.status==='offered'?'Waiting for Captain…':'Searching nearby…'):''}
+        ${customer&&awaitingMatch?findingVisual('Searching nearby…'):''}
         ${customer&&hasRoute?`<div class="ride-live-eta" data-ride-eta="${clean(r.id)}" role="status">${r.status==='arrived'?'Meet your Captain at pickup':'Getting your ETA…'}</div>`:''}
         ${customer&&hasRoute?captainProfileCard(r,inPickup):''}
         ${captain&&hasRoute?`<small>Estimated earnings · ${prepaidRide(r)?'Customer has prepaid '+paise(Number(r.fare)*100):'Customer pays at drop'}</small>`:''}

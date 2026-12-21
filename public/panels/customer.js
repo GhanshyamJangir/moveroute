@@ -29,7 +29,7 @@ export async function renderCustomer(){
 
 
   renderShell('<section class="wrap page panel-page customer-app mr-redesign"><div class="app-shell">'+
-    '<header class="app-header mr-app-heading"><img class="mr-header-logo" src="/moveroute-logo.png" alt="MoveRoute"><button class="mr-header-button" type="button" id="customer-notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg></button></header><h1 class="sr-only" id="customer-view-title">Book a ride</h1>'+
+    '<header class="app-header mr-app-heading"><div class="mr-bike-brand"><b>MoveRoute</b><small>Bike &amp; Auto · Jaipur</small></div><button class="mr-header-button" type="button" id="customer-notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg></button></header><h1 class="sr-only" id="customer-view-title">Book a ride</h1>'+
     '<p class="form-error" id="customer-notice" role="alert"></p>'+
     '<div id="customer-rides" class="app-section"></div>'+
     '<div id="customer-parcels" class="app-section" hidden></div>'+

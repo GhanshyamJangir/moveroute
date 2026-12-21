@@ -53,3 +53,8 @@ body[data-mr-panel=main] #app #staff-nav{position:absolute;top:24px;left:20px;wi
 #app #staff-nav:before{content:"MoveRoute";padding:20px 12px 28px;color:white;font-weight:800;font-size:22px}
 }
 @media(max-width:600px){.mr-report section{padding:13px}.mr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mr-filters input{flex:1 1 130px}.mr-filters button{flex:auto}#app #staff-nav button{font-size:13px;padding:9px}}
+
+#app .customer-app .mr-bike-brand{display:flex;flex-direction:column;justify-content:center;line-height:1.2;text-align:left;padding:4px 0;min-width:0}
+#app .customer-app .mr-bike-brand b{color:#1156e8;font-size:22px;letter-spacing:-.8px;font-weight:850}
+#app .customer-app .mr-bike-brand small{color:#364969;font-size:12px;font-weight:600;white-space:nowrap}
+#app .customer-app .mr-app-heading{min-height:60px!important;display:flex;align-items:center;justify-content:space-between;background:#fff!important}
