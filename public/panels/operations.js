@@ -259,10 +259,17 @@ export function renderStaff(role) {
     const online=!captainOnline;
     if(online&&duesPolicy?.locked){await syncOnline({force:true});return;}
     if(online&&!confirmCaptainLocationSharing())return;
-    if(online)window.dispatchEvent(new Event('moveroute:captain-online-tap'));
     onlineToggle.disabled=true;
     try{
-      if(online)await requireCaptainPhoto();
+      if(online){
+        if(window.Capacitor?.isNativePlatform?.()){
+          const detail={ready:Promise.resolve(true)};
+          window.dispatchEvent(new CustomEvent('moveroute:captain-alert-preflight',{detail}));
+          if(!await detail.ready)return;
+        }
+        window.dispatchEvent(new Event('moveroute:captain-online-tap'));
+        await requireCaptainPhoto();
+      }
       await api('/api/parcel-presence',{action:'online',online});
       paintOnline(online);
       checkPhoto();

@@ -13,7 +13,7 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.WindowManager;
 
-// Opt-in popup over other apps. Never attempts to bypass a secure lock screen.
+// Popup defaults on; Android permission and explicit opt-out still apply. Never bypass the secure lock screen.
 final class CaptainOfferPopup {
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     private static CaptainOfferPanel panel;
@@ -23,9 +23,9 @@ final class CaptainOfferPopup {
     private static boolean ticking;
     private CaptainOfferPopup(){}
     static SharedPreferences preferences(Context c){return c.getSharedPreferences("ride_popup_settings",Context.MODE_PRIVATE);}
-    static boolean overlayAllowed(Context c){return preferences(c).getBoolean("overlay",false)&&Settings.canDrawOverlays(c);}
+    static boolean overlayAllowed(Context c){return preferences(c).getBoolean("overlay",true)&&Settings.canDrawOverlays(c);}
     static boolean fullScreenAllowed(Context c){
-        if(!preferences(c).getBoolean("lockscreen",false))return false;
+        if(!preferences(c).getBoolean("lockscreen",true))return false;
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         return Build.VERSION.SDK_INT<34||(manager!=null&&manager.canUseFullScreenIntent());
     }

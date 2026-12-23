@@ -51,7 +51,7 @@ test('Native offer is unavailable after expiry, acceptance, offline or lost assi
   }
 });
 
-test('Native popup is opt-in, uses existing authenticated action endpoint and secure lock screen, and retains notification fallback',()=>{
+test('Native popup defaults on with OS permission, uses the authenticated action endpoint and secure lock screen, and retains notification fallback',()=>{
   const base='native/captain/android/app/src/main/';
   const java=base+'java/in/moveroute/captain/';
   const manifest=readFileSync(base+'AndroidManifest.xml','utf8'),
@@ -64,11 +64,11 @@ test('Native popup is opt-in, uses existing authenticated action endpoint and se
   assert.match(manifest,/CaptainOfferActivity"[\s\S]*?android:exported="false"/);
   assert.match(manifest,/android.permission.SYSTEM_ALERT_WINDOW/);
   assert.match(manifest,/android.permission.USE_FULL_SCREEN_INTENT/);
-  assert.match(popup,/getBoolean\("overlay",false\)&&Settings.canDrawOverlays/);
+  assert.match(popup,/getBoolean\("overlay",true\)&&Settings.canDrawOverlays/);
   assert.match(popup,/TYPE_APPLICATION_OVERLAY/);
   assert.match(popup,/!locked\(app\)/);
   assert.match(popup,/canUseFullScreenIntent/);
-  assert.match(popup,/getBoolean\("lockscreen",false\)/);
+  assert.match(popup,/getBoolean\("lockscreen",true\)/);
   assert.match(activity,/setShowWhenLocked\(true\)/);
   assert.match(activity,/requestDismissKeyguard/);
   assert.match(panel,/button\("Swipe to accept"/);

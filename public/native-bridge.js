@@ -8,6 +8,7 @@
   const app=plugin('App');
   const captainNative=role==='picker'&&window.Capacitor.isPluginAvailable?.('MoveRouteCaptain')?plugin('MoveRouteCaptain'):null;
   let token=null,binding=null,registering=false,screen=null,statusText='',permissionPending=false;
+  let captainAlertSetup=null,captainAlertSetupPromise=null,alertSetupSupported=false;
   const captainPromptKey='moveRoute.captainNotificationPermissionRequested';
   let captainPrompted=false;
   function hasPrompted(){
@@ -90,6 +91,41 @@
       }
     }
   }
+  // New Captain APKs advertise the setup interface through trackingStatus.
+  // Older APKs retain the exact previous three-button workflow.
+  async function requestRideNotifications(){
+    if(push?.checkPermissions&&push?.requestPermissions){
+      const status=await push.checkPermissions();
+      if(['prompt','prompt-with-rationale'].includes(status?.receive)){
+        rememberPrompt();
+        const answer=await push.requestPermissions();
+        if(answer?.receive==='granted')void register();
+        return {opened:false};
+      }
+    }
+    return captainNative.openRideAlertPermission({step:'notifications'});
+  }
+  function getCaptainAlertSetup(){
+    if(!captainNative)return Promise.resolve(null);
+    if(!captainAlertSetupPromise)captainAlertSetupPromise=Promise.resolve()
+      .then(()=>captainNative.trackingStatus())
+      .then(async initialState=>{
+        if(initialState?.alertSetupVersion!==1)return null;
+        alertSetupSupported=true;
+        const {createCaptainAlertSetup}=await import('/lib/captain-alert-setup.js');
+        captainAlertSetup=createCaptainAlertSetup({
+          native:captainNative,initialState,requestNotifications:requestRideNotifications,
+          readServer:()=>fetch('/api/native-device',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null),
+          retryBackground:()=>window.dispatchEvent(new Event('moveroute:retry-background'))
+        });
+        return captainAlertSetup;
+      }).catch(()=>{captainAlertSetupPromise=null;return null;});
+    return captainAlertSetupPromise;
+  }
+  function panelReady(){
+    mount();void register();
+    if(role==='picker')void getCaptainAlertSetup().then(setup=>setup?.activate());
+  }
   async function checkBackgroundAlerts(){
     if(!captainNative)return;
     window.dispatchEvent(new Event('moveroute:retry-background'));
@@ -112,7 +148,7 @@
   function mount(){
     const target=document.querySelector(role==='picker'?'#captain-profile':'#customer-profile .customer-profile-card');
     if(!target)return;
-    if(target.querySelector('#native-app-tools')){screen=target.querySelector('#native-status');message(statusText);return;}
+    if(target.querySelector('#native-app-tools')){screen=target.querySelector('#native-status');message(statusText);captainAlertSetup?.mount();return;}
     const box=document.createElement('div');box.id='native-app-tools';box.className='native-app-tools';
     box.innerHTML=(role==='customer'?'<div class="native-app-tools-row"><button class="button secondary" type="button" id="native-enable-alerts">Enable ride alerts</button></div>':captainNative?'<div class="native-app-tools-row"><button class="button secondary" type="button" id="native-alert-settings">Ride alert settings</button><button class="button secondary" type="button" id="native-popup-settings">Ride popup settings</button><button class="button secondary" type="button" id="native-alert-check">Check background alerts</button></div>':'')+
       '<p role="status" id="native-status" class="native-app-status"></p>'+(captainNative?'<p role="status" id="native-alert-diagnostics" class="native-app-status"></p>':'');
@@ -122,12 +158,27 @@
     box.querySelector('#native-alert-settings')?.addEventListener('click',()=>void captainNative.openAlertSettings().catch(()=>{}));
     box.querySelector('#native-popup-settings')?.addEventListener('click',()=>void Promise.resolve().then(()=>captainNative.openPopupSettings()).catch(()=>message('Install the latest Captain APK for ride popups.')));
     box.querySelector('#native-alert-check')?.addEventListener('click',()=>void checkBackgroundAlerts().catch(()=>{const d=document.getElementById('native-alert-diagnostics');if(d)d.textContent='Could not check background alerts.';}));
+    captainAlertSetup?.mount();
   }
   // Bind before the native layer delivers a tap that started the app.
   if(push?.addListener)void bindPush().catch(()=>{});
-  if(role==='picker')window.addEventListener('moveroute:captain-online-tap',()=>void register(true));
-  window.addEventListener('moveroute:panel-ready',()=>{mount();void register();});
-  if(document.querySelector('#captain-nav:not([hidden]),#customer-view-title')){mount();void register();}
+  if(role==='picker')window.addEventListener('moveroute:captain-alert-preflight',event=>{
+    if(!captainNative)return;
+    event.detail.ready=getCaptainAlertSetup().then(async setup=>{
+      if(setup){setup.activate();return setup.beforeOnline();}
+      if(!alertSetupSupported)return true;
+      try{return (await captainNative.trackingStatus()).alertsAllowed===true;}catch{return false;}
+    });
+  });
+  if(role==='picker')window.addEventListener('moveroute:captain-online-tap',()=>{
+    if(!captainNative){void register(true);return;}
+    void getCaptainAlertSetup().then(setup=>{
+      if(setup){void register();void setup.refresh({readPush:true});}
+      else void register(true);
+    });
+  });
+  window.addEventListener('moveroute:panel-ready',panelReady);
+  if(document.querySelector('#captain-nav:not([hidden]),#customer-view-title'))panelReady();
   app?.addListener?.('backButton',({canGoBack})=>{
     if(!document.dispatchEvent(new Event('moveroute:native-back',{cancelable:true})))return;
     const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
@@ -141,12 +192,14 @@
   });
   // Refresh the profile status when opened.
   document.addEventListener('click',event=>{
-    if(event.target.closest('[data-customer-tab="profile"],[data-captain-tab="profile"]'))queueMicrotask(mount);
+    if(event.target.closest('[data-customer-tab="profile"],[data-captain-tab="profile"]'))queueMicrotask(()=>{mount();void captainAlertSetup?.refresh({readPush:true});});
   },true);
   if(app?.addListener)app.addListener('appStateChange',({isActive})=>{
+    if(role==='picker')captainAlertSetup?.appState(isActive);
     if(!isActive)return;
     if(role==='picker'){
       void register();
+      if(document.querySelector('#captain-nav:not([hidden])'))void getCaptainAlertSetup().then(setup=>setup?.activate());
       window.dispatchEvent(new Event('moveroute:ride-offer'));
     }else if(token)void send('/api/native-device',{token,action:'register'}).catch(()=>{});
   });

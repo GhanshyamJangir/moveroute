@@ -1,6 +1,12 @@
 package in.moveroute.captain;
 
 import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.widget.Toast;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.MediaPlayer;
@@ -61,7 +67,13 @@ public class MoveRouteCaptain extends Plugin {
 
     @PluginMethod
     public void trackingStatus(PluginCall call){
+        CaptainAlerts.createChannels(getContext());
         JSObject result=new JSObject();
+        result.put("alertSetupVersion",1);
+        result.put("alertSetupSeen",CaptainOfferPopup.preferences(getContext()).getBoolean("alertSetupSeenV1",false));
+        result.put("overlayAllowed",CaptainOfferPopup.overlayAllowed(getContext()));
+        result.put("lockscreenAllowed",CaptainOfferPopup.fullScreenAllowed(getContext()));
+        result.put("buzzerReady",buzzerReady());
         result.put("running",CaptainTrackingService.running);
         result.put("state",CaptainTrackingService.state);
         result.put("lastLocationSync",CaptainTrackingService.lastLocationSync);
@@ -70,6 +82,98 @@ public class MoveRouteCaptain extends Plugin {
         result.put("locationAllowed",ContextCompat.checkSelfPermission(getContext(),Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
             ||ContextCompat.checkSelfPermission(getContext(),Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED);
         call.resolve(result);
+    }
+
+    private boolean buzzerReady(){
+        AudioManager audio=getContext().getSystemService(AudioManager.class);
+        if(audio==null||audio.getStreamVolume(AudioManager.STREAM_ALARM)<=0)return false;
+        if(Build.VERSION.SDK_INT>=26){
+            NotificationManager manager=getContext().getSystemService(NotificationManager.class);
+            NotificationChannel channel=manager==null?null:manager.getNotificationChannel(CaptainAlerts.OFFERS);
+            return channel!=null&&channel.getImportance()>=NotificationManager.IMPORTANCE_HIGH
+                &&channel.getSound()!=null&&channel.shouldVibrate();
+        }
+        return true;
+    }
+
+    @PluginMethod
+    public void markRideAlertSetupSeen(PluginCall call){
+        CaptainOfferPopup.preferences(getContext()).edit().putBoolean("alertSetupSeenV1",true).apply();
+        call.resolve();
+    }
+
+    // First-run setup opens each required Android screen once, in the foreground.
+    // Never grant a system permission or alter the device's volume/DND policy.
+    @PluginMethod
+    public void openRideAlertPermission(PluginCall call){
+        String step=call.getString("step","");
+        getActivity().runOnUiThread(()->{
+            try{
+                Context c=getContext();
+                Uri app=Uri.parse("package:"+c.getPackageName());
+                Intent intent=null;
+                switch(step){
+                    case "notifications":
+                        if(Build.VERSION.SDK_INT>=26){
+                            intent=new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                            intent.putExtra(Settings.EXTRA_APP_PACKAGE,c.getPackageName());
+                        }else intent=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,app);
+                        break;
+                    case "sound":
+                        AudioManager audio=c.getSystemService(AudioManager.class);
+                        if(audio!=null&&audio.getStreamVolume(AudioManager.STREAM_ALARM)<=0){
+                            intent=new Intent(Settings.ACTION_SOUND_SETTINGS);
+                        }else if(Build.VERSION.SDK_INT>=26){
+                            intent=new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS);
+                            intent.putExtra(Settings.EXTRA_APP_PACKAGE,c.getPackageName());
+                            intent.putExtra(Settings.EXTRA_CHANNEL_ID,CaptainAlerts.OFFERS);
+                        }else intent=new Intent(Settings.ACTION_SOUND_SETTINGS);
+                        break;
+                    case "overlay":
+                        CaptainOfferPopup.preferences(c).edit().putBoolean("overlay",true).apply();
+                        if(!Settings.canDrawOverlays(c))intent=new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,app);
+                        break;
+                    case "lockscreen":
+                        CaptainOfferPopup.preferences(c).edit().putBoolean("lockscreen",true).apply();
+                        if(Build.VERSION.SDK_INT>=34&&!CaptainOfferPopup.fullScreenAllowed(c))
+                            intent=new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,app);
+                        break;
+                    default:
+                        call.reject("Unknown ride alert setting.");return;
+                }
+                if(intent!=null){
+                    String explanation;
+                    switch(step){
+                        case "notifications": explanation="Allow ride notifications to go Online.";break;
+                        case "sound": explanation="Enable ride alert sound and vibration.";break;
+                        case "overlay": explanation="Allow display over apps for incoming ride popups.";break;
+                        default: explanation="Allow full-screen alerts for lock-screen ride popups.";break;
+                    }
+                    Toast.makeText(c,explanation,Toast.LENGTH_LONG).show();
+                    getActivity().startActivity(intent);
+                }
+                JSObject result=new JSObject();
+                result.put("opened",intent!=null);
+                call.resolve(result);
+            }catch(Exception error){call.reject("Open Android settings to review this permission.");}
+        });
+    }
+
+    @PluginMethod
+    public void showRideAlertWarning(PluginCall call){
+        String step=call.getString("step","");
+        String label;
+        switch(step){
+            case "notifications": label="Ride notifications";break;
+            case "sound": label="Ride buzzer or vibration";break;
+            case "overlay": label="Popup over other apps";break;
+            case "lockscreen": label="Lock screen popup";break;
+            default: call.reject("Unknown ride alert setting.");return;
+        }
+        getActivity().runOnUiThread(()->{
+            Toast.makeText(getContext(),label+" needs attention. Check MoveRoute Captain in Android settings.",Toast.LENGTH_LONG).show();
+            call.resolve();
+        });
     }
 
     @PluginMethod
