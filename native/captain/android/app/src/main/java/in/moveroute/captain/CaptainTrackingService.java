@@ -42,6 +42,8 @@ public class CaptainTrackingService extends Service implements LocationListener 
     static volatile String state="Not running";
     private String alertedRide,popupAlertedRide;
     private long localOfferUntil;
+    // Only the upload worker reads/writes this value. GPS callbacks update latest.
+    private long lastUploadedMeasuredAt;
     private static final Pattern RIDE_ID=Pattern.compile("^RD-[A-F0-9]{16}$");
     private LocationManager locations;
     private ScheduledExecutorService worker;
@@ -123,7 +125,8 @@ public class CaptainTrackingService extends Service implements LocationListener 
         if(point==null)return;
         long now=System.currentTimeMillis(),measured=point.getTime();
         // Never extend availability from a stale GPS fix.
-        if(measured<now-30000||measured>now+5000)return;
+        if(measured<now-30000||measured>now+5000){state="Waiting for fresh GPS";return;}
+        if(measured<=lastUploadedMeasuredAt)return;
         HttpsURLConnection connection=null;
         try{
             JSONObject body=new JSONObject();
@@ -143,7 +146,7 @@ public class CaptainTrackingService extends Service implements LocationListener 
             try(java.io.OutputStream out=connection.getOutputStream()){out.write(bytes);}
             int status=connection.getResponseCode();
             if(status==401||status==403||status==409){state="Offline or session expired";stopSelf();}
-            else if(status>=200&&status<300){lastLocationSync=System.currentTimeMillis();state="Online location synced";}
+            else if(status>=200&&status<300){lastUploadedMeasuredAt=measured;lastLocationSync=System.currentTimeMillis();state="Online location synced";}
             else state="Location sync returned HTTP "+status;
         }catch(Exception ignored){
             state="Waiting for network";

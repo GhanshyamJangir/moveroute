@@ -33,27 +33,29 @@ export function mountCaptainLocation(status){
     ?capacitor.Plugins?.BackgroundGeolocation||capacitor.registerPlugin?.('BackgroundGeolocation'):null;
   const native=capacitor?.isNativePlatform?.()&&capacitor.isPluginAvailable?.('MoveRouteCaptain')
     ?capacitor.Plugins?.MoveRouteCaptain||capacitor.registerPlugin?.('MoveRouteCaptain'):null;
-  let active=false,generation=0,watch=null,nativeWatch=null,requested=false,lastSent=0,sending=false,backgroundStarting=false;
+  let active=false,generation=0,watch=null,nativeWatch=null,requested=false,lastSent=0,lastSentCapture=0,sending=false,backgroundStarting=false;
   const options={enableHighAccuracy:true,timeout:12000,maximumAge:5000};
   const display=text=>{status.textContent=text;status.hidden=!text;};
   async function upload(lat,lng,accuracy,measuredAt,version){
     if(!active||version!==generation||!Number.isFinite(lat)||!Number.isFinite(lng))return;
-    const capturedAt=Number.isFinite(measuredAt)?measuredAt:Date.now();
-    if(accuracy>65||Date.now()-capturedAt>20000||capturedAt>Date.now()+5000)return;
+    // A cached fix without a capture timestamp is not a new position.
+    if(!Number.isFinite(measuredAt))return;
+    const capturedAt=measuredAt;
+    if((accuracy!=null&&(!Number.isFinite(accuracy)||accuracy<0||accuracy>65))||Date.now()-capturedAt>20000||capturedAt>Date.now()+5000)return;
     if(capturedAt>(lastPosition?.measuredAt||0)&&Date.now()-capturedAt<15000){
       lastPosition={lat,lng,measuredAt:capturedAt};
       if(!document.hidden)window.dispatchEvent(new CustomEvent('moveroute:captain-position',{detail:lastPosition}));
     }
-    if(sending||Date.now()-lastSent<5000)return;
+    if(sending||capturedAt<=lastSentCapture||Date.now()-lastSent<5000)return;
     sending=true;
     lastSent=Date.now();
     try{
       const response=await fetch('/api/parcel-presence',{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action:'location',lat,lng,accuracy,measuredAt}),signal:AbortSignal.timeout(10000)
+        body:JSON.stringify({action:'location',lat,lng,accuracy,measuredAt:capturedAt}),signal:AbortSignal.timeout(10000)
       });
       if(!response.ok)throw new Error('Location upload failed');
-      if(version===generation)display('');
+      if(version===generation){lastSentCapture=capturedAt;display('');}
     }catch{
       if(version===generation)display('Location will sync when the connection returns.');
     }finally{if(version===generation)sending=false;}
@@ -131,6 +133,7 @@ export function mountCaptainLocation(status){
     const version=++generation;
     requested=false;
     lastSent=0;
+    lastSentCapture=0;
     sending=false;
     if(online){
       display('Getting your live location…');

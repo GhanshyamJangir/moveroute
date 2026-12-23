@@ -680,7 +680,7 @@ export function mountRides(root,role,{userId='',readSavedPlace=()=>'',openSavedP
       syncTripOverlays();
       paintWaiting();
       showOfferSheet();
-      if(role==='customer')showLiveEta();
+      if(role==='customer'){showLiveEta();searchingTools(view,rides.find(r=>['searching','offered'].includes(r.status)));}
       if(role==='picker')showCaptainPickupDistances();
       return;
     }

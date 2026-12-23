@@ -41,12 +41,19 @@ export function bookingTools(form){
   form.querySelector('.ride-vehicle-back').addEventListener('click',()=>requestAnimationFrame(sync));
   sync();
 }
+const searchCounts=new WeakMap();
 export function searchingTools(view,ride){
   const el=view.querySelector('[data-nearby-count]');
   if(!el||!ride)return;
+  const key=[ride.id,ride.pickup_lat,ride.pickup_lng,ride.vehicle_type].join(':');
+  const previous=searchCounts.get(el);
+  if(previous?.key===key&&(previous.pending||Date.now()-previous.time<12000))return;
+  const record={key,pending:true,time:Date.now()};
+  searchCounts.set(el,record);
   pulse({mode:'nearby',lat:ride.pickup_lat,lng:ride.pickup_lng}).then(({vehicles})=>{
+    if(searchCounts.get(el)!==record||!el.isConnected)return;
     const n=vehicles.find(v=>v.kind===ride.vehicle_type)?.count||0;
-    el.textContent=n?n+' available within 5 km':'Checking availability…';
+    el.textContent=n+' available within 5 km';
     if(n){
       const row=document.createElement('span');row.className='mr-nearby';row.setAttribute('aria-hidden','true');
       for(let i=0;i<Math.min(n,5);i++){
@@ -56,7 +63,7 @@ export function searchingTools(view,ride){
       }
       el.prepend(row);
     }
-  }).catch(()=>{el.textContent='Searching nearby…';});
+  }).catch(()=>{if(searchCounts.get(el)===record&&el.isConnected)el.textContent='Checking availability…';}).finally(()=>{record.pending=false;});
 }
 export function enhanceActions(view){
   const labels={accept:'Accept ride',arrive:'Arrive',start:'Start ride',finish:'Complete ride'};
