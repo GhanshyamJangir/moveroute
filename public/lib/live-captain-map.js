@@ -6,7 +6,45 @@ import {googleMap,googleDenied,recenterButton} from '/lib/google-trip-map.js';
 
 const captainNavigationZoom=19;
 
-async function gpsMap(canvas,center,zoom=16){
+// All artwork faces north at zero bearing. Only whitelisted types enter the DOM.
+function vehicleType(type){
+  if(type==='tuktuk'||type==='auto')return 'auto';
+  return ['bike','cab','mini_truck'].includes(type)?type:'unknown';
+}
+function vehicleIcon(type){
+  const kind=vehicleType(type);
+  const art={
+    bike:`<rect x="21" y="1" width="6" height="62" rx="3" fill="#171e25"/>
+      <path d="M18 19Q14 6 24 6T30 19L33 36 30 56Q24 62 18 56L15 36Z" fill="#252d37" stroke="#101822" stroke-width="2"/>
+      <path d="M18 16Q24 12 30 16L31 30H17Z" fill="#ffb000"/>
+      <rect x="20" y="7" width="8" height="4" rx="2" fill="#fff5ce"/>
+      <path d="M5 15L24 19 43 15M11 15L8 9M37 15L40 9" stroke="#171e25" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M15 28L10 43M33 28L38 43" stroke="#222934" stroke-width="7" stroke-linecap="round"/>
+      <path d="M17 27L9 29 6 17M31 27L39 29 42 17" fill="none" stroke="#ffa900" stroke-width="6" stroke-linejoin="round"/>
+      <rect x="13" y="22" width="22" height="19" rx="7" fill="#ffc51b" stroke="#9a5702"/>
+      <circle cx="24" cy="23" r="10" fill="#151c26"/><path d="M16 20Q24 13 32 20L31 23Q24 20 17 23Z" fill="#8495a3"/>
+      <path d="M18 28Q24 34 30 28" stroke="#455565" stroke-width="2" fill="none"/>
+      <rect x="18" y="43" width="12" height="10" rx="5" fill="#414854"/><rect x="20" y="54" width="8" height="4" rx="2" fill="#ff3930"/>`,
+    auto:`<rect x="20" y="1" width="8" height="15" rx="4" fill="#17212b"/>
+      <path d="M2 15L11 21M46 15L37 21" stroke="#1d2831" stroke-width="4" stroke-linecap="round"/>
+      <path d="M6 22Q7 5 24 5T42 22V55Q41 61 24 61T6 55Z" fill="#ffbd08" stroke="#263440" stroke-width="2"/>
+      <path d="M9 23Q10 13 24 13T39 23L36 28H12Z" fill="#213543"/>
+      <path d="M13 20Q21 14 32 18L23 23H12Z" fill="#7395a3"/>
+      <rect x="4" y="26" width="40" height="33" rx="7" fill="#008454" stroke="#162a28" stroke-width="2"/>
+      <rect x="8" y="27" width="32" height="26" rx="5" fill="#20272b"/>
+      <path d="M11 47V34Q11 30 15 30H34" stroke="#515b60" stroke-width="2" fill="none"/>
+      <path d="M9 56H16M32 56H39" stroke="#ff4936" stroke-width="4"/><rect x="20" y="54" width="8" height="4" fill="#ffd930"/>`,
+    cab:'<rect x="7" y="4" width="34" height="56" rx="11" fill="white" stroke="#28323b" stroke-width="3"/><path d="M10 16H38L34 26H14ZM14 45H34L38 51H10Z" fill="#28323b"/>',
+    mini_truck:'<rect x="6" y="4" width="36" height="55" rx="6" fill="#334555"/><rect x="9" y="8" width="30" height="9" rx="3" fill="#a6d8fa"/><rect x="7" y="24" width="34" height="34" fill="#ddd"/>',
+    unknown:'<circle cx="24" cy="32" r="12" fill="#15384e" stroke="white" stroke-width="4"/>'
+  };
+  return `<svg data-vehicle="${kind}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 64" width="40" height="44" style="display:block;transform-origin:center;filter:drop-shadow(0 1px 1px white) drop-shadow(1px 2px 2px #15223466)">${art[kind]}</svg>`;
+}
+function navigationFor(host){
+  return {art:vehicleIcon(host.dataset.vehicle),rotateMap:host.hasAttribute('data-local-captain')};
+}
+
+async function gpsMap(canvas,center,zoom,navigation){
   const L=await loadLeaflet();
   // Rotate the street layer inside a clipped viewport. Attribution stays upright.
   const surface=canvas.ownerDocument?.createElement('div');
@@ -33,17 +71,21 @@ async function gpsMap(canvas,center,zoom=16){
   }).addTo(map);
   let marker,stop;
   const line=L.polyline([],{color:'#2563eb',weight:5,opacity:.95}).addTo(map);
-  const icon=L.divIcon({className:'live-captain-map-pin',html:'<div style="background:white;border-radius:50%;display:grid;place-items:center;width:36px;height:36px"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32"><path fill="#1566ee" d="M16 2 29 29 16 23 3 29Z"/></svg></div>',iconSize:[40,40],iconAnchor:[20,20]});
+  const icon=L.divIcon({className:'mr-trip-vehicle',html:navigation.art,iconSize:[40,44],iconAnchor:[20,22]});
+  let bearing=0;
+  function turn(angle){
+    bearing=angle;
+    if(surface&&navigation.rotateMap)surface.style.transform='translate(-50%,-50%) rotate('+(-angle)+'deg)';
+    const svg=marker?.getElement?.()?.firstElementChild;
+    if(svg)svg.style.transform='rotate('+angle+'deg)';
+  }
   return {
-    heading(angle){
-      if(surface)surface.style.transform='translate(-50%,-50%) rotate('+(-angle)+'deg)';
-      if(marker?.getElement?.())marker.getElement().firstElementChild.style.transform='rotate('+angle+'deg)';
-    },
+    heading:turn,
     move(kind,point){
       if(kind!=='captain')return;
       if(!point){marker?.remove();marker=null;}
       else if(marker){marker.setLatLng(point);if(following&&surface)map.panTo(point,{animate:false});}
-      else marker=L.marker(point,{icon,alt:'Captain location'}).addTo(map);
+      else {marker=L.marker(point,{icon,alt:'Captain location'}).addTo(map);turn(bearing);}
     },
     fit(points){if(points.length>1)map.fitBounds(points,{padding:[44,44],maxZoom:17});else if(points.length)map.setView(points[0],17);},
     recenter(point,minimumZoom=16){following=true;map.setView(point,Math.max(map.getZoom(),minimumZoom),{animate:false});},
@@ -57,8 +99,8 @@ async function gpsMap(canvas,center,zoom=16){
   };
 }
 
-export function liveCaptainMap(id,captain=false){
-  return `<section class="live-captain-map" data-live-captain="${id}" ${captain?'data-local-captain':''} aria-label="${captain?'Ride navigation map':'Live Captain location'}"><div class="ride-map-frame"><div data-live-map-canvas hidden></div>${recenterButton.replace(' title="Recenter"','')}</div><div class="live-trip-legend" data-live-map-legend hidden><span><b>P</b> Pickup</span><span><b>D</b> Drop-off</span></div><p data-live-map-status role="status">${captain?'Loading your route…':'Connecting to Captain’s live location…'}</p></section>`;
+export function liveCaptainMap(id,captain=false,type){
+  return `<section class="live-captain-map" data-live-captain="${id}" data-vehicle="${vehicleType(type)}" ${captain?'data-local-captain':''} aria-label="${captain?'Ride navigation map':'Live Captain location'}"><div class="ride-map-frame"><div data-live-map-canvas hidden></div>${recenterButton.replace(' title="Recenter"','')}</div><div class="live-trip-legend" data-live-map-legend hidden><span><b>P</b> Pickup</span><span><b>D</b> Drop-off</span></div><p data-live-map-status role="status">${captain?'Loading your route…':'Connecting to Captain’s live location…'}</p></section>`;
 }
 
 const changed=(a,b)=>a?.lat!==b?.lat||a?.lng!==b?.lng;
@@ -103,8 +145,9 @@ function moveCaptain(state,point){
   }
   if(!changed(state.position,point))return;
   const from=state.position,start=performance.now();
+  const duration=state.local?750:2200;
   function animate(now){
-    const fraction=Math.min(1,(now-start)/750);
+    const fraction=Math.min(1,(now-start)/duration);
     state.position={lat:from.lat+(point.lat-from.lat)*fraction,lng:from.lng+(point.lng-from.lng)*fraction};
     state.map.move('captain',state.position);
     if(fraction<1)state.animation=requestAnimationFrame(animate);
@@ -191,7 +234,7 @@ export function mountLiveCaptainMaps(root){
             const canvas=host.querySelector('[data-live-map-canvas]');
             canvas.hidden=false;
             const captainPoint=state.point;
-            const map=await gpsMap(canvas,captainPoint||road.path[0],captainPoint?captainNavigationZoom:16);
+            const map=await gpsMap(canvas,captainPoint||road.path[0],captainPoint?captainNavigationZoom:16,navigationFor(host));
             if(controller.signal.aborted||state.disposed||state.fallbackLeg!==roadKey){map.destroy();return;}
             state.map=map;
             map.move('captain',state.point);
@@ -260,8 +303,8 @@ export function mountLiveCaptainMaps(root){
       if(!state.map&&!state.roadRequest&&center){
         canvas.hidden=false;
         const zoom=point?captainNavigationZoom:16;
-        if(key&&!googleDenied&&!state.useRoadFallback)state.map=await googleMap(canvas,key,center,zoom,true).catch(()=>null);
-        if(!state.map)state.map=await gpsMap(canvas,center,zoom);
+        if(key&&!googleDenied&&!state.useRoadFallback)state.map=await googleMap(canvas,key,center,zoom,navigationFor(host)).catch(()=>null);
+        if(!state.map)state.map=await gpsMap(canvas,center,zoom,navigationFor(host));
         if(state.disposed||!host.isConnected){state.map?.destroy();return;}
         state.fitKey=null;
         canvas.hidden=!state.map;
@@ -325,7 +368,7 @@ export function mountLiveCaptainMaps(root){
       mounted.delete(host);
     }
     for(const host of root.querySelectorAll('[data-live-captain]')){
-      if(!mounted.has(host))mounted.set(host,{});
+      if(!mounted.has(host))mounted.set(host,{local:host.hasAttribute('data-local-captain')});
       void update(host,mounted.get(host));
     }
   }

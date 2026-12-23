@@ -56,8 +56,8 @@ export async function googleMap(canvas,key,center,zoom=15,navigation=false){
       if(navigation){
         this.element.removeAttribute('title');
         if(kind==='captain'){
-          this.element.style.backgroundColor='white';
-          this.element.innerHTML='<svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32"><path fill="#1566ee" d="M16 2 29 29 16 23 3 29Z"/></svg>';
+          this.element.style.cssText='position:absolute;display:block;width:40px;height:44px;transform:translate(-50%,-50%);background:transparent;border:0;box-shadow:none;z-index:5';
+          this.element.innerHTML=navigation.art;
         }else this.element.textContent='';
       }
       this.element.setAttribute('role','img');
@@ -85,8 +85,11 @@ export async function googleMap(canvas,key,center,zoom=15,navigation=false){
   }
   return {
     drawDemand,
-    heading(angle){map.setHeading((angle%360+360)%360);},
-    get raster(){return navigation&&map.getRenderingType?.()==='RASTER';},
+    heading(angle){
+      if(navigation.rotateMap)map.setHeading((angle%360+360)%360);
+      else if(navigation)pins.captain.element.firstElementChild.style.transform='rotate('+angle+'deg)';
+    },
+    get raster(){return navigation.rotateMap&&map.getRenderingType?.()==='RASTER';},
     move(kind,point){if(navigation&&following&&kind==='captain'&&point)map.setCenter(point);if(point)pins[kind].move(point);else pins[kind].setMap(null);},
     fit(points){
       const bounds=new maps.LatLngBounds();

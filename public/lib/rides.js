@@ -289,7 +289,7 @@ function rideCard(r,role){
   const captain=role==='picker';
   const participant=customer||captain;
   if(captain&&r.status==='arrived')return `<article class="ride-card ride-stage-card ride-map-stage ride-pickup-stage" ${attributes}>
-    ${liveCaptainMap(clean(r.id),true)}
+    ${liveCaptainMap(clean(r.id),true,r.vehicle_type)}
     <div class="ride-arrived-help">${rideSupport(r,role)}</div>
     <section class="ride-stage-sheet ride-pickup-sheet">
       <div class="ride-pickup-head"><strong>${paise(captainTripEarningsPaise(r))}</strong>${pickupWaiting(r,true)}</div>
@@ -302,7 +302,7 @@ function rideCard(r,role){
     const awaitingMatch=['searching','offered'].includes(r.status);
     const heading=awaitingMatch?'Finding your Captain':rideStage(r,role);
     return `<article class="ride-card ride-stage-card ${hasRoute?'ride-map-stage':''}" ${attributes}>
-      ${hasRoute?liveCaptainMap(clean(r.id),captain):''}
+      ${hasRoute?liveCaptainMap(clean(r.id),captain,r.vehicle_type):''}
       <section class="ride-stage-sheet">
         <div class="ride-stage-head"><h3>${clean(heading)}</h3>${hasRoute||awaitingMatch?`<strong>${paise(captain?captainTripEarningsPaise(r):totalRidePaise(r))}</strong>`:''}</div>
         ${customer&&awaitingMatch?findingVisual(r.status==='offered'?'Waiting for Captain…':'Searching nearby…'):''}

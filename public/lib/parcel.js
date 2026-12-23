@@ -106,7 +106,7 @@ function parcelCard(p,role,data){
     <p>Vehicle: ${clean(vehicleLabels[p.vehicle_type]||p.vehicle_type||'Bike')}</p>
     ${role==='admin'?`<p>Customer: ${clean(p.customer_name)} · ${clean(p.customer_phone)}</p>`:''}
     <p>Captain: ${clean(p.captain_name||'Finding a Captain')}</p>
-    ${role==='customer'&&['accepted','picked_up','in_transit'].includes(p.status)?liveCaptainMap(clean(p.id)):''}
+    ${role==='customer'&&['accepted','picked_up','in_transit'].includes(p.status)?liveCaptainMap(clean(p.id),false,p.vehicle_type):''}
     ${gps&&role!=='customer'?`<p><a href="${geoLink(p.captain_lat,p.captain_lng)}" target="_blank" rel="noopener">View latest captain location on map</a> <small>Updated ${new Date(p.location_updated_at).toLocaleTimeString('en-IN')}</small></p>`:''}
     ${role==='customer'?codes(p):''}
     ${p.status==='delivered'?`<button type="button" class="button secondary parcel-print-receipt" data-id="${clean(p.id)}">Print delivery record</button>`:''}
