@@ -404,51 +404,110 @@ export function mountRides(root,role,{userId='',readSavedPlace=()=>'',openSavedP
       timer.setAttribute('aria-label',clock.overtime?'Paid waiting elapsed':'Free waiting remaining');
     }
   }
-  // Only the Captain's pickup OTP may reposition the viewport or hide the fixed nav.
-  let otpFrame=0,otpDelay=0,otpBlurDelay=0;
+  // Keep the original pickup form in a small fixed panel at the visible top
+  // while typing. Android WebViews can overlay the IME without resizing the
+  // layout viewport, so scrolling to the old position is not sufficient.
+  let otpFrame=0,otpDelay=0,otpBlurDelay=0,otpKeyboardClose=0,otpPointer=null;
+  let otpInput=null,otpScroll=0,otpInitialHeight=0,otpSawKeyboard=false;
   const otpApp=role==='picker'?root.closest('.captain-app'):null;
+  const otpSelector='.ride-pickup-stage .ride-otp-field';
+  const otpHeight=()=>Math.max(0,window.visualViewport?.height||window.innerHeight||document.documentElement.clientHeight);
+  const otpEditing=()=>Boolean(otpInput?.isConnected&&otpApp?.classList.contains('mr-otp-editing'));
+  function clearOtpViewport(restoreScroll=false){
+    const old=otpInput;
+    cancelAnimationFrame(otpFrame);clearTimeout(otpDelay);clearTimeout(otpBlurDelay);clearTimeout(otpKeyboardClose);
+    otpInput=null;otpPointer=null;otpSawKeyboard=false;otpInitialHeight=0;
+    otpApp?.classList.remove('mr-otp-editing');
+    otpApp?.style.removeProperty('--mr-otp-vv-top');
+    otpApp?.style.removeProperty('--mr-otp-vv-height');
+    if(restoreScroll&&old?.isConnected&&!root.hidden)window.scrollTo({top:otpScroll,behavior:'instant'});
+  }
   function adjustOtpViewport(){
     cancelAnimationFrame(otpFrame);
     otpFrame=requestAnimationFrame(()=>{
-      const input=document.activeElement;
-      if(!otpApp||!root.contains(input)||!input.matches('.ride-pickup-stage .ride-otp-field'))return;
-      const viewport=window.visualViewport;
-      const top=viewport?.offsetTop||0,bottom=top+(viewport?.height||window.innerHeight);
-      otpApp.style.setProperty('--mr-otp-keyboard-space',Math.max(0,window.innerHeight-bottom)+'px');
-      const form=input.form,rect=form.getBoundingClientRect();
-      if(rect.top<top+8||rect.bottom>bottom-8){
-        form.scrollIntoView({block:'center',behavior:'instant'});
-        const after=form.getBoundingClientRect();
-        if(after.bottom>bottom-8)window.scrollBy({top:after.bottom-bottom+8,behavior:'instant'});
+      if(!otpEditing())return;
+      const vv=window.visualViewport;
+      const height=otpHeight();
+      const top=Math.max(0,Number(vv?.offsetTop)||0);
+      otpApp.style.setProperty('--mr-otp-vv-top',top+'px');
+      if(height>0)otpApp.style.setProperty('--mr-otp-vv-height',height+'px');
+      // On devices that report the IME geometry, dismiss the temporary
+      // panel when the keyboard closes. The fixed top is also safe without
+      // a reported resize: the OTP is no longer below the map.
+      if(otpInitialHeight-height>100)otpSawKeyboard=true;
+      clearTimeout(otpKeyboardClose);
+      if(otpSawKeyboard&&height>=otpInitialHeight-40&&otpPointer===null&&!actionPending){
+        // IME animations and wrong-code refocus can briefly report full height.
+        // Wait until the resized viewport is stable before restoring the map.
+        otpKeyboardClose=setTimeout(()=>{
+          if(otpEditing()&&otpHeight()>=otpInitialHeight-40&&otpPointer===null&&!actionPending){
+            otpInput.blur();
+            clearOtpViewport(true);
+          }
+        },250);
+      }
+      // On an unusually short visible viewport, keep the input in view
+      // within the dock, never scroll the whole map or move the focused node.
+      const sheet=otpInput.closest('.ride-pickup-sheet');
+      const rect=otpInput.getBoundingClientRect(),bounds=sheet?.getBoundingClientRect();
+      if(sheet&&bounds){
+        if(rect.bottom>bounds.bottom-8)sheet.scrollTop+=rect.bottom-bounds.bottom+8;
+        else if(rect.top<bounds.top+8)sheet.scrollTop-=bounds.top+8-rect.top;
       }
     });
   }
   function onOtpFocus(event){
-    if(!otpApp||!event.target.matches('.ride-pickup-stage .ride-otp-field'))return;
-    clearTimeout(otpBlurDelay);
-    otpApp.classList.add('mr-otp-editing');
+    if(!otpApp||!event.target.matches(otpSelector))return;
+    clearTimeout(otpBlurDelay);clearTimeout(otpKeyboardClose);
+    if(!otpEditing()){
+      otpInput=event.target;otpScroll=window.scrollY;otpInitialHeight=otpHeight();otpSawKeyboard=false;
+      otpApp.classList.add('mr-otp-editing');
+    }else{
+      // Refocus after an invalid OTP must not be mistaken for IME dismissal.
+      otpInitialHeight=Math.max(otpInitialHeight,otpHeight());otpSawKeyboard=false;
+    }
     adjustOtpViewport();
     clearTimeout(otpDelay);
-    otpDelay=setTimeout(adjustOtpViewport,320);
+    otpDelay=setTimeout(adjustOtpViewport,350);
   }
-  function clearOtpViewport(){
-    cancelAnimationFrame(otpFrame);clearTimeout(otpDelay);clearTimeout(otpBlurDelay);
-    otpApp?.classList.remove('mr-otp-editing');
-    otpApp?.style.removeProperty('--mr-otp-keyboard-space');
-  }
-  function onOtpBlur(event){
-    if(!event.target.matches('.ride-pickup-stage .ride-otp-field'))return;
-    // A tap on Verify first blurs the field. Do not move the button before its click.
+  function scheduleOtpClose(){
     clearTimeout(otpBlurDelay);
     otpBlurDelay=setTimeout(()=>{
-      if(!document.activeElement?.matches('.ride-pickup-stage .ride-otp-field'))clearOtpViewport();
-    },250);
+      if(!otpEditing())return;
+      // A swipe or submit can blur the field before the gesture completes.
+      if(otpPointer!==null||actionPending){scheduleOtpClose();return;}
+      if(document.activeElement!==otpInput)clearOtpViewport(true);
+    },350);
+  }
+  function onOtpBlur(event){
+    if(event.target===otpInput)scheduleOtpClose();
+  }
+  function onOtpPointerDown(event){
+    if(!otpEditing())return;
+    if(event.target.closest('.ride-pickup-sheet')===otpInput.closest('.ride-pickup-sheet')){
+      if(event.target.closest('form.ride-action[data-action="start"] button'))otpPointer=event.pointerId;
+      return;
+    }
+    // A tap outside also closes the entry panel on WebViews which do not
+    // expose a keyboard-close resize event.
+    otpInput.blur();
+    clearOtpViewport(true);
+  }
+  function onOtpPointerEnd(event){
+    if(event.pointerId!==otpPointer)return;
+    otpPointer=null;
+    scheduleOtpClose();
+    if(otpEditing())adjustOtpViewport();
   }
   if(otpApp){
     root.addEventListener('focusin',onOtpFocus);
     root.addEventListener('focusout',onOtpBlur);
+    document.addEventListener('pointerdown',onOtpPointerDown,true);
+    window.addEventListener('pointerup',onOtpPointerEnd,true);
+    window.addEventListener('pointercancel',onOtpPointerEnd,true);
     window.addEventListener('resize',adjustOtpViewport);
     window.visualViewport?.addEventListener('resize',adjustOtpViewport);
+    window.visualViewport?.addEventListener('scroll',adjustOtpViewport);
   }
   const waitTimer=role==='admin'?null:setInterval(paintWaiting,1000);
   let confirmationPollBusy=false;
@@ -611,7 +670,7 @@ export function mountRides(root,role,{userId='',readSavedPlace=()=>'',openSavedP
       customerDraft.dropCoordinates={...previous.elements.drop.dataset};
       if(previous.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select'))return;
     }
-    if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
+    if(otpEditing()||((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea')))return;
     const incoming=await api('/api/ride-list');
     if(notice.dataset.network==='1'){notice.textContent='';delete notice.dataset.network;}
     const focus=rideNavigationFocus(role,incoming.rides||[]);
@@ -619,7 +678,7 @@ export function mountRides(root,role,{userId='',readSavedPlace=()=>'',openSavedP
     if(role==='customer')tripDialogs?.sync(focus);
     if(root.hidden&&!focus)return;
     if(role==='customer'&&bookingPending)return;
-    if((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea'))return;
+    if(otpEditing()||((role==='picker'||role==='customer')&&view.contains(document.activeElement)&&document.activeElement?.matches('.ride-action input, .ride-action select, .ride-action textarea')))return;
     const walletChanged=incoming.legacyWalletBalancePaise!==data?.legacyWalletBalancePaise;
     data=incoming;
     if(Number.isFinite(incoming.serverNow))waitingClock={time:incoming.serverNow,observed:performance.now()};
@@ -864,7 +923,7 @@ export function mountRides(root,role,{userId='',readSavedPlace=()=>'',openSavedP
     catch(error){notice.dataset.network='1';notice.textContent=error.message+' · Retrying…';}
     finally{busy=false;}
   };
-  const stop=()=>{ridePayment?.destroy();clearOtpViewport();root.removeEventListener('focusin',onOtpFocus);root.removeEventListener('focusout',onOtpBlur);root.removeEventListener('moveroute:route-eta',showLiveEta);window.removeEventListener('resize',adjustOtpViewport);window.visualViewport?.removeEventListener('resize',adjustOtpViewport);clearInterval(waitTimer);clearInterval(confirmationPoll);tripDialogs?.destroy();clearInterval(offerTimer);if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;etaRequest?.controller?.abort();for(const state of pickupDistances.values())state.controller?.abort();window.removeEventListener('moveroute:captain-position',showCaptainPosition);liveMap?.stop();buzzer?.close();idleMap?.destroy();};
+  const stop=()=>{ridePayment?.destroy();clearOtpViewport();root.removeEventListener('focusin',onOtpFocus);root.removeEventListener('focusout',onOtpBlur);document.removeEventListener('pointerdown',onOtpPointerDown,true);window.removeEventListener('pointerup',onOtpPointerEnd,true);window.removeEventListener('pointercancel',onOtpPointerEnd,true);root.removeEventListener('moveroute:route-eta',showLiveEta);window.removeEventListener('resize',adjustOtpViewport);window.visualViewport?.removeEventListener('resize',adjustOtpViewport);window.visualViewport?.removeEventListener('scroll',adjustOtpViewport);clearInterval(waitTimer);clearInterval(confirmationPoll);tripDialogs?.destroy();clearInterval(offerTimer);if(pollTimer!==null)clearInterval(pollTimer);pollTimer=null;etaRequest?.controller?.abort();for(const state of pickupDistances.values())state.controller?.abort();window.removeEventListener('moveroute:captain-position',showCaptainPosition);liveMap?.stop();buzzer?.close();idleMap?.destroy();};
   const resume=()=>{if(!document.hidden){if(etaRequest)etaRequest.startedAt=0;void poll();}};
   if(role==='customer'||role==='picker'){
     document.addEventListener('visibilitychange',resume);
@@ -885,6 +944,11 @@ export function mountRides(root,role,{userId='',readSavedPlace=()=>'',openSavedP
   });
   document.addEventListener('moveroute:native-back',event=>{
     if(!root.isConnected||root.hidden||event.defaultPrevented)return;
+    if(otpEditing()){
+      event.stopImmediatePropagation();event.preventDefault();
+      if(!actionPending){otpInput.blur();clearOtpViewport(true);}
+      return;
+    }
     const dialog=view.querySelector('dialog[open]');
     const back=view.querySelector('.ride-vehicle-step:not([hidden]) .ride-vehicle-back,[data-ride-done]');
     if(dialog||back){
