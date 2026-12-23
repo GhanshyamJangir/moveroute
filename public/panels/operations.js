@@ -266,7 +266,7 @@ export function renderStaff(role) {
       await api('/api/parcel-presence',{action:'online',online});
       paintOnline(online);
       checkPhoto();
-      notice.textContent=online?'Online':'Offline';
+      notice.textContent=''; // The switch already shows the current online state.
       if(!online)window.dispatchEvent(new Event('moveroute:captain-offline'));
     }catch(error){notice.textContent=error.message;checkPhoto();await syncOnline({force:true});}
     finally{onlineToggle.disabled=false;}

@@ -686,7 +686,10 @@ export function mountRides(root,role,{userId='',readSavedPlace=()=>'',openSavedP
     }
     lastRenderedHTML=html;
     const previousMaps=new Map([...view.querySelectorAll('[data-live-captain]')].map(map=>[map.dataset.liveCaptain,map]));
-    const previousStage=view.querySelector('[data-ride-card-id]')?.dataset.rideStatus;
+    const previousCard=view.querySelector('[data-ride-card-id]');
+    const previousStage=previousCard?.dataset.rideStatus;
+    const previousRideId=previousCard?.dataset.rideCardId;
+    const previousScroll=window.scrollY;
     view.innerHTML=html;
     if(role==='picker')enhanceActions(view);
     if(role==='customer')searchingTools(view,rides.find(r=>['searching','offered'].includes(r.status)));
@@ -700,7 +703,7 @@ export function mountRides(root,role,{userId='',readSavedPlace=()=>'',openSavedP
     paintWaiting();
     showOfferSheet();
     const stage=view.querySelector('.ride-stage-card');
-    if(stage&&stage.dataset.rideStatus!==previousStage)stage.scrollIntoView({block:'start'});
+
 
     if(role==='customer')showLiveEta();
     if(role==='picker')showCaptainPickupDistances();
@@ -711,6 +714,14 @@ export function mountRides(root,role,{userId='',readSavedPlace=()=>'',openSavedP
         if(feedback)feedback.textContent=message;
         else activeForm.insertAdjacentHTML('beforeend',`<p role="alert" class="ride-code-feedback">${clean(message)}</p>`);
       }
+    }
+    if(role!=='admin'&&!root.hidden){
+      // Only a real stage/ride transition may reset the page; a live refresh
+      // that updates the same ride must not pull the operator away from the controls.
+      const currentCard=view.querySelector('[data-ride-card-id]');
+      const sameRide=currentCard&&currentCard.dataset.rideCardId===previousRideId&&currentCard.dataset.rideStatus===previousStage;
+      if(sameRide)window.scrollTo({top:previousScroll,behavior:'instant'});
+      else if(stage||previousCard)window.scrollTo({top:0,behavior:'instant'});
     }
     const form=view.querySelector('#ride-book-form');
     if(form){
