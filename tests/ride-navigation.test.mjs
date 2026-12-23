@@ -29,7 +29,7 @@ test('Background tab status checks are scoped to the signed-in participant',asyn
     const db={query:async(sql,args)=>{
       if(sql.startsWith('SELECT a.id'))return {rows:[{id:'signed-in',role,status:'active'}]};
       assert.deepEqual(args,['signed-in']);
-      assert.match(sql,role==='picker'?/captain_id=\$1[\s\S]*offer_expires_at>now\(\)/:/customer_id=\$1.*in_progress/);
+      assert.match(sql,role==='picker'?/o\.captain_id=\$1 AND o\.decision='offered'[\s\S]*o\.expires_at>now\(\)/:/customer_id=\$1.*in_progress/);
       return {rows:[{id:'ride',status:role==='picker'?'offered':'searching'}]};
     }};
     const response=await handleRideRequest(request,'ride-focus',db);

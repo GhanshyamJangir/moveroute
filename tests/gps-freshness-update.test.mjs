@@ -87,28 +87,24 @@ test('Both GPS clients deduplicate successful captures without changing offer po
   assert.match(android,/scheduleWithFixedDelay\(this::pollOffer,0,6,TimeUnit.SECONDS\)/);
 });
 
-test('Searching availability shows real zero, refreshes, and ignores responses for previous rides',async()=>{
+test('Searching count uses server offer totals, not a second request or stale nearby count',async()=>{
+  const {searchProgress}=await import('../public/lib/ride-search-visual.js');
   const source=readFileSync(new URL('../public/lib/trip-tools.js',import.meta.url),'utf8');
-  const body=source.slice(source.indexOf('const searchCounts='),source.indexOf('export function enhanceActions')).replace('export function','function');
-  let now=1000;
-  const calls=[];
-  const pulse=params=>new Promise(resolve=>calls.push({params,resolve}));
-  const search=Function('pulse','Date','document',body+';return searchingTools;')(
-    pulse,{now:()=>now},{createElement:()=>({setAttribute(){},append(){}})});
-  const el={isConnected:true,textContent:'',prepend(){}};
+  const body=source.slice(source.indexOf('export function searchingTools'),source.indexOf('export function enhanceActions')).replace('export function','function');
+  const mapUpdates=[];
+  const search=Function('updateRideSearchMap','searchProgress',body+';return searchingTools;')(
+    (view,ride)=>mapUpdates.push(ride?.id),searchProgress);
+  const label={textContent:''};
+  const attrs={},styles={};
+  const el={querySelector:()=>label,setAttribute:(k,v)=>attrs[k]=v,style:{setProperty:(k,v)=>styles[k]=v}};
   const view={querySelector:()=>el};
-  const ride={id:'ride1',pickup_lat:26.91,pickup_lng:75.8,vehicle_type:'bike'};
-  const settled=()=>new Promise(resolve=>setImmediate(resolve));
-  search(view,ride);search(view,ride);
-  assert.equal(calls.length,1);
-  calls[0].resolve({vehicles:[]});await settled();
-  assert.equal(el.textContent,'0 available within 5 km');
-  now+=12001;search(view,ride);
-  assert.equal(calls.length,2);
-  const next={...ride,id:'ride2',vehicle_type:'auto'};
-  search(view,next);assert.equal(calls.length,3);
-  calls[2].resolve({vehicles:[{kind:'auto',count:2}]});await settled();
-  assert.equal(el.textContent,'2 available within 5 km');
-  calls[1].resolve({vehicles:[]});await settled();
-  assert.equal(el.textContent,'2 available within 5 km');
+  search(view,{id:'ride1',search_requested:0,search_unanswered:0});
+  assert.equal(label.textContent,'0 / 0');
+  search(view,{id:'ride1',search_requested:25,search_unanswered:5});
+  assert.equal(label.textContent,'5 / 25');
+  assert.equal(styles['--search-progress'],'20%');
+  search(view,{id:'ride2',search_requested:2,search_unanswered:1});
+  assert.equal(label.textContent,'1 / 2');
+  assert.deepEqual(mapUpdates,['ride1','ride1','ride2']);
+  assert.equal(attrs['aria-valuenow'],'1');
 });

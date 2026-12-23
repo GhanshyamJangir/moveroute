@@ -77,14 +77,6 @@ function makeRideBuzzer(){
   return {arm,ring,stop,close,isArmed:()=>Boolean(native)||armed};
 }
 
-function findingVisual(label='Finding your Captain…',subtitle=''){
-  return `<div class="ride-finding" role="status" aria-live="polite">
-    <div class="ride-finding-radar" aria-hidden="true"><span class="ride-radar-ring ride-radar-one"></span><span class="ride-radar-ring ride-radar-two"></span><span class="ride-radar-dot"></span></div>
-    <div class="ride-finding-copy"><strong>${clean(label)}</strong>${subtitle?`<span>${clean(subtitle)}</span>`:''}<span class="ride-finding-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
-  </div>`;
-}
-
-
 function recentTrips(rides){
   const trips=new Map();
   for(const ride of rides){
@@ -306,11 +298,12 @@ function rideCard(r,role){
     const hasRoute=inPickup||traveling;
     const awaitingMatch=['searching','offered'].includes(r.status);
     const heading=awaitingMatch?'Finding your Captain':rideStage(r,role);
-    return `<article class="ride-card ride-stage-card ${hasRoute?'ride-map-stage':''}" ${attributes}>
-      ${hasRoute?liveCaptainMap(clean(r.id),captain,r.vehicle_type):''}
+    return `<article class="ride-card ride-stage-card ${hasRoute?'ride-map-stage':customer&&awaitingMatch?'ride-search-stage':''}" ${attributes}>
+      ${hasRoute?liveCaptainMap(clean(r.id),captain,r.vehicle_type):customer&&awaitingMatch?
+        `<div class="ride-search-map" data-ride-search-map="${clean(r.id)}"><div data-search-map-canvas aria-label="Pickup search area"></div><span data-search-radius></span></div>`:''}
       <section class="ride-stage-sheet">
         <div class="ride-stage-head"><h3>${clean(heading)}</h3>${hasRoute||awaitingMatch?`<strong>${paise(captain?captainTripEarningsPaise(r):totalRidePaise(r))}</strong>`:''}</div>
-        ${customer&&awaitingMatch?findingVisual('Searching nearby…')+'<small data-nearby-count></small>':''}
+        ${customer&&awaitingMatch?'<div class="ride-search-progress" data-search-progress role="progressbar" aria-label="Captain requests without acceptance" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span data-search-progress-count>0 / 0</span></div>':''}
         ${customer&&hasRoute?`<div class="ride-live-eta" data-ride-eta="${clean(r.id)}" role="status">${r.status==='arrived'?'Meet your Captain at pickup':'Getting your ETA…'}</div>`:''}
         ${customer&&hasRoute?captainProfileCard(r,inPickup):''}
         ${captain&&hasRoute?`<small>Estimated earnings · ${prepaidRide(r)?'Customer has prepaid '+paise(Number(r.fare)*100):'Customer pays at drop'}</small>`:''}
@@ -346,7 +339,7 @@ function rideCard(r,role){
   </article>`;
 }
 function adminSettings(s){
-  const fields=[['bike_base','Bike base fare'],['bike_per_km','Bike extra km'],['bike_minimum','Bike minimum fare'],['auto_base','Auto base fare'],['auto_per_km','Auto extra km'],['auto_minimum','Auto minimum fare'],['cab_base','Cab base fare'],['cab_per_km','Cab extra km'],['cab_minimum','Cab minimum fare'],['included_km','Included kilometres'],['commission_pct','Platform commission % (max 20)'],['max_search_km','Captain search radius (km)'],['offer_seconds','Captain response timeout (seconds)'],['cancel_free_grace_seconds','Free cancellation after accept (seconds)'],['cancel_percent','Cancellation % (max 10)'],['cancel_fee_cap','Cancellation fee cap (max Rs 100)']];
+  const fields=[['bike_base','Bike base fare'],['bike_per_km','Bike extra km'],['bike_minimum','Bike minimum fare'],['auto_base','Auto base fare'],['auto_per_km','Auto extra km'],['auto_minimum','Auto minimum fare'],['cab_base','Cab base fare'],['cab_per_km','Cab extra km'],['cab_minimum','Cab minimum fare'],['included_km','Included kilometres'],['commission_pct','Platform commission % (max 20)'],['max_search_km','Parcel search radius (km)'],['offer_seconds','Captain response timeout (seconds)'],['cancel_free_grace_seconds','Free cancellation after accept (seconds)'],['cancel_percent','Cancellation % (max 10)'],['cancel_fee_cap','Cancellation fee cap (max Rs 100)']];
   return `<section class="card"><h3>Ride pricing & auto-assignment</h3>
     <form class="ride-settings-form ride-form">${fields.map(([name,label])=>`<label>${label}<input type="number" name="${name}" min="0" max="${name==='commission_pct'?20:name==='cancel_percent'?10:name==='cancel_fee_cap'?100:10000}" step="1" value="${s[name]}" required></label>`).join('')}
     <small>Cancellation fee is provisional, capped at ₹100; no automatic payment.</small>
@@ -744,6 +737,7 @@ export function mountRides(root,role,{userId='',readSavedPlace=()=>'',openSavedP
       return;
     }
     lastRenderedHTML=html;
+    const previousSearchMap=view.querySelector('[data-ride-search-map]');
     const previousMaps=new Map([...view.querySelectorAll('[data-live-captain]')].map(map=>[map.dataset.liveCaptain,map]));
     const previousCard=view.querySelector('[data-ride-card-id]');
     const previousStage=previousCard?.dataset.rideStatus;
@@ -751,6 +745,8 @@ export function mountRides(root,role,{userId='',readSavedPlace=()=>'',openSavedP
     const previousScroll=window.scrollY;
     view.innerHTML=html;
     if(role==='picker')enhanceActions(view);
+    const nextSearchMap=view.querySelector('[data-ride-search-map]');
+    if(nextSearchMap&&previousSearchMap?.dataset.rideSearchMap===nextSearchMap.dataset.rideSearchMap)nextSearchMap.replaceWith(previousSearchMap);
     if(role==='customer')searchingTools(view,rides.find(r=>['searching','offered'].includes(r.status)));
     ridePayment?.sync();
     for(const map of view.querySelectorAll('[data-live-captain]')){

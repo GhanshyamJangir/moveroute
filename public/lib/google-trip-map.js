@@ -37,7 +37,7 @@ function loadGoogleMaps(key){
 
 export async function googleMap(canvas,key,center,zoom=15,navigation=false){
   const maps=await loadGoogleMaps(key);
-  const {Map,OverlayView,Polyline,Circle}=await maps.importLibrary('maps');
+  const {Map,OverlayView,Polyline,Circle,Polygon}=await maps.importLibrary('maps');
   const map=new Map(canvas,{center,zoom,...(navigation?{
     renderingType:'VECTOR',tilt:0,headingInteractionEnabled:false,tiltInteractionEnabled:false,
     styles:[{elementType:'labels',stylers:[{visibility:'off'}]}]
@@ -85,6 +85,11 @@ export async function googleMap(canvas,key,center,zoom=15,navigation=false){
   }
   return {
     drawDemand,
+    drawSearchCells(cells){
+      for(const zone of demand)zone.setMap(null);
+      demand=cells.map(paths=>new Polygon({map,paths,strokeColor:'#3679c8',strokeWeight:1.25,
+        fillColor:'#438de4',fillOpacity:.20,clickable:false}));
+    },
     zoom(level){if(following&&map.getZoom()!==level)map.setZoom(level);},
     heading(angle){
       if(navigation.rotateMap)map.setHeading((angle%360+360)%360);

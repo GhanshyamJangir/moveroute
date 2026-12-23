@@ -20,6 +20,9 @@ async function nearby(db,p){
     AND captain_dues_allowed(captain_dues_blocked_at,captain_dues_due_at)
     AND a.aadhaar_front IS NOT NULL AND a.aadhaar_back IS NOT NULL AND a.vehicle_rc IS NOT NULL AND a.driving_license IS NOT NULL AND a.live_photo IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM rides r WHERE r.captain_id=a.id AND status IN ('offered','accepted','arrived','in_progress'))
+    AND NOT EXISTS (SELECT 1 FROM ride_offers o JOIN rides r ON r.id=o.ride_id
+      WHERE o.captain_id=a.id AND o.decision='offered' AND o.expires_at>now() AND r.archived_at IS NULL
+      AND r.status IN ('searching','offered'))
     AND NOT EXISTS (SELECT 1 FROM parcels t WHERE t.captain_id=a.id AND status IN ('assigned','accepted','picked_up','in_transit'))
   ) SELECT kind,count(*)::int count,greatest(2,ceil(min(km)*4))::int minutes FROM pool
     WHERE km<=5 AND kind IN ('bike','auto','cab') GROUP BY kind`,[Number(lat),Number(lng)]);
@@ -43,7 +46,7 @@ async function report(db){
     SELECT o.captain_id,count(*)::int offers,count(*) FILTER(WHERE EXISTS(
       SELECT 1 FROM ride_events e WHERE e.ride_id=o.ride_id AND e.actor_id=o.captain_id AND e.status='accepted'))::int accepted,
       count(*) FILTER(WHERE EXISTS(SELECT 1 FROM ride_events e WHERE e.ride_id=o.ride_id AND e.actor_id=o.captain_id AND e.status='searching' AND e.note<>'Captain declined this ride.'))::int cancelled
-    FROM ride_offers o WHERE o.offered_at>now()-interval '30 days' GROUP BY o.captain_id)
+    FROM ride_offers o WHERE o.offered_at>now()-interval '30 days' AND o.decision<>'withdrawn' GROUP BY o.captain_id)
     SELECT a.name,a.vehicle_no,o.offers,o.accepted,o.cancelled,
       (SELECT count(*) FROM rides r WHERE r.captain_id=a.id AND r.status='completed' AND r.created_at>now()-interval '30 days') completed,
       (SELECT round(avg(rating),1) FROM ride_reviews v WHERE v.captain_id=a.id) rating

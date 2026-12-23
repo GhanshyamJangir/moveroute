@@ -1,3 +1,5 @@
+import {updateRideSearchMap} from '/lib/ride-search-map.js';
+import {searchProgress} from '/lib/ride-search-visual.js';
 import {mountJaipurBookingMap} from '/lib/jaipur-booking-map.js';
 import {loadLeaflet} from '/lib/captain-idle-map.js';
 import {inJaipur} from '/lib/jaipur-zone.js';
@@ -41,29 +43,16 @@ export function bookingTools(form){
   form.querySelector('.ride-vehicle-back').addEventListener('click',()=>requestAnimationFrame(sync));
   sync();
 }
-const searchCounts=new WeakMap();
 export function searchingTools(view,ride){
-  const el=view.querySelector('[data-nearby-count]');
+  updateRideSearchMap(view,ride);
+  const el=view.querySelector('[data-search-progress]');
   if(!el||!ride)return;
-  const key=[ride.id,ride.pickup_lat,ride.pickup_lng,ride.vehicle_type].join(':');
-  const previous=searchCounts.get(el);
-  if(previous?.key===key&&(previous.pending||Date.now()-previous.time<12000))return;
-  const record={key,pending:true,time:Date.now()};
-  searchCounts.set(el,record);
-  pulse({mode:'nearby',lat:ride.pickup_lat,lng:ride.pickup_lng}).then(({vehicles})=>{
-    if(searchCounts.get(el)!==record||!el.isConnected)return;
-    const n=vehicles.find(v=>v.kind===ride.vehicle_type)?.count||0;
-    el.textContent=n+' available within 5 km';
-    if(n){
-      const row=document.createElement('span');row.className='mr-nearby';row.setAttribute('aria-hidden','true');
-      for(let i=0;i<Math.min(n,5);i++){
-        const vehicle=document.createElement('span');
-        vehicle.textContent=ride.vehicle_type==='bike'?'🏍️':ride.vehicle_type==='auto'?'🛺':'🚕';
-        row.append(vehicle);
-      }
-      el.prepend(row);
-    }
-  }).catch(()=>{if(searchCounts.get(el)===record&&el.isConnected)el.textContent='Checking availability…';}).finally(()=>{record.pending=false;});
+  const {total,unanswered,percent}=searchProgress(ride);
+  el.querySelector('[data-search-progress-count]').textContent=unanswered+' / '+total;
+  el.style.setProperty('--search-progress',percent+'%');
+  el.setAttribute('aria-valuemax',String(total||1));
+  el.setAttribute('aria-valuenow',String(unanswered));
+  el.setAttribute('aria-valuetext',unanswered+' of '+total+' Captains declined or did not respond');
 }
 export function enhanceActions(view){
   const labels={accept:'Accept ride',arrive:'Arrive',start:'Start ride',finish:'Complete ride'};

@@ -547,3 +547,15 @@ html.mr-ride-mix .captain-app.mr-otp-editing .ride-pickup-sheet .ride-action[dat
 html.mr-ride-mix .captain-app.mr-otp-editing .ride-pickup-stage>.live-captain-map{
   pointer-events:none
 }
+
+/* Customer-only expanding honeycomb dispatch map and combined response counter. */
+html.mr-ride-mix .customer-app .ride-card.ride-search-stage{padding:0!important;overflow:hidden;min-width:0}
+.ride-search-map{position:relative;width:100%;height:clamp(180px,32vh,320px);min-width:0;background:#e8f0f5;border-radius:14px 14px 0 0;overflow:hidden}
+.ride-search-map [data-search-map-canvas]{height:100%;width:100%}
+.ride-search-map [data-search-radius]{position:absolute;top:10px;left:10px;z-index:500;border-radius:8px;background:#fff;color:#163e65;padding:6px 10px;font-size:12px;font-weight:750;box-shadow:0 1px 6px #172d4933;pointer-events:none}
+.ride-search-map-unavailable{display:grid;place-items:center;color:#3f5e77;font-size:13px}
+.ride-search-stage .ride-stage-sheet{padding:12px;gap:12px;min-width:0}
+.ride-search-progress{position:relative;display:flex;align-items:center;justify-content:center;height:22px;width:100%;border-radius:999px;overflow:hidden;background:#d9e9fa;isolation:isolate;--search-progress:0%}
+.ride-search-progress::before{content:'';position:absolute;inset:0 auto 0 0;width:var(--search-progress);background:repeating-linear-gradient(120deg,#1766b9 0 8px,#277acb 8px 15px);transition:width .35s ease;z-index:-1}
+.ride-search-progress span{font-size:12px;font-weight:800;color:#102f57;background:rgba(255,255,255,.94);padding:1px 9px;border-radius:20px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.ride-search-progress::before{transition:none}}

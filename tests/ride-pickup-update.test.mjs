@@ -64,7 +64,7 @@ test('Completed customer rides derive duration from the first start and completi
   const id='RD-1234567890ABCDEF';
   const db={query:async(sql,args)=>{
     if(sql.startsWith('SELECT a.id'))return {rows:[{id:'customer',role:'customer',status:'active',phone:'9999999999'}]};
-    if(sql.includes('SELECT r.*,c.name')){
+    if(sql.includes('SELECT r.*,')&&sql.includes('c.name customer_name')){
       assert.match(sql,/r\.customer_id=\$1/);assert.deepEqual(args,['customer']);
       assert.match(sql,/MIN\(e\.created_at\) FILTER \(WHERE e\.status='completed'\)/);
       assert.match(sql,/MIN\(e\.created_at\) FILTER \(WHERE e\.status='in_progress'\)/);
@@ -82,7 +82,7 @@ test('Completed customer rides derive duration from the first start and completi
   const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',createHash('sha256').update(secret).digest(),iv);
   const encrypted=Buffer.concat([iv,cipher.update('123456'),cipher.final(),cipher.getAuthTag()]).toString('base64');
   const query=db.query;
-  db.query=async(...args)=>{const result=await query(...args);if(args[0].includes('SELECT r.*,c.name'))result.rows[0].pickup_code_encrypted=encrypted;return result;};
+  db.query=async(...args)=>{const result=await query(...args);if(args[0].includes('SELECT r.*,')&&args[0].includes('c.name customer_name'))result.rows[0].pickup_code_encrypted=encrypted;return result;};
   try{
     const response=await handleRideRequest(new Request('https://moveroute.test/api/ride-list',{headers:{cookie:'moveroute_session='+'a'.repeat(64)}}),'ride-list',db);
     assert.equal(response.status,200);

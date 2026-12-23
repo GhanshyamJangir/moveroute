@@ -15,9 +15,9 @@ function fixture({role='picker',status='offered',expired=false,detail=true,onlin
   return {queries,query:async(sql,args)=>{
     if(sql.startsWith('SELECT a.id'))return {rows:[{id:captain,role,status:'active'}]};
     queries.push(sql);
-    if(sql.includes('FROM rides r JOIN accounts a ON a.id=r.captain_id')){
+    if(sql.includes('FROM rides r JOIN ride_offers o ON o.ride_id=r.id JOIN accounts a ON a.id=o.captain_id')){
       assert.deepEqual(args,[id,captain]);
-      assert.match(sql,/r\.captain_id=\$2[\s\S]*r\.status='offered' AND r\.offer_expires_at>now\(\) AND a\.captain_online=true/);
+      assert.match(sql,/o\.captain_id=\$2[\s\S]*r\.status='offered' AND o\.decision='offered' AND o\.expires_at>now\(\) AND a\.captain_online=true/);
       assert.doesNotMatch(sql,/customer_phone|customer_name|pickup_code/);
       return {rows:detail&&online?[details]:[]};
     }

@@ -71,7 +71,7 @@ test('Captain pickup leg uses current GPS and only serves the Captain assigned t
   t.mock.method(pg.Pool.prototype,'query',async(sql,values)=>{
     if(sql.startsWith('SELECT a.id'))return {rows:[user]};
     if(sql.includes('FROM rides r JOIN accounts a')){
-      assert.match(sql,/r\.offer_expires_at>now\(\)/);
+      assert.match(sql,/o\.captain_id=\$2[\s\S]*o\.decision='offered' AND o\.expires_at>now\(\)/);
       assert.deepEqual(values,['RD-PICKUP',user.id]);
       return {rows:user.id==='captain'&&!expired?[ride]:[]};
     }

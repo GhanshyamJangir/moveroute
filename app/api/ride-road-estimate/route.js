@@ -60,8 +60,10 @@ async function suggestPlaces(query,lat,lng){
 }
 async function captainRoute(db,user,rideId,request){
   if(user?.role!=='picker')return Response.json({error:'Captain login required.'},{status:401});
-  const {rows:[ride]}=await db.query(`SELECT pickup_lat,pickup_lng,drop_lat,drop_lng,drop_address FROM rides
-    WHERE id=$1 AND captain_id=$2 AND status IN ('offered','accepted','arrived','in_progress')`,[rideId,user.id]);
+  const {rows:[ride]}=await db.query(`SELECT r.pickup_lat,r.pickup_lng,r.drop_lat,r.drop_lng,r.drop_address FROM rides r
+    WHERE r.id=$1 AND r.archived_at IS NULL AND ((r.captain_id=$2 AND r.status IN ('accepted','arrived','in_progress')) OR
+      (r.status='offered' AND EXISTS(SELECT 1 FROM ride_offers o WHERE o.ride_id=r.id AND o.captain_id=$2
+        AND o.decision='offered' AND o.expires_at>now())))`,[rideId,user.id]);
   const lat=number(ride?.pickup_lat,-90,90),lng=number(ride?.pickup_lng,-180,180);
   if(lat===null||lng===null)return Response.json({error:'Assigned ride route unavailable.'},{status:404});
   const dropLat=number(ride.drop_lat,-90,90),dropLng=number(ride.drop_lng,-180,180);
@@ -89,9 +91,10 @@ function recentCaptainPoint(ride,now){
 async function captainPickupDistance(db,user,rideId,request){
   if(user?.role!=='picker')return Response.json({error:'Captain login required.'},{status:401});
   const {rows:[ride]}=await db.query(`SELECT r.pickup_lat,r.pickup_lng,a.captain_lat,a.captain_lng,a.captain_location_at
-    FROM rides r JOIN accounts a ON a.id=r.captain_id
-    WHERE r.id=$1 AND r.captain_id=$2
-      AND (r.status='accepted' OR (r.status='offered' AND r.offer_expires_at>now()))`,[rideId,user.id]);
+    FROM rides r JOIN accounts a ON a.id=$2
+    WHERE r.id=$1 AND r.archived_at IS NULL AND ((r.captain_id=$2 AND r.status='accepted') OR
+      (r.status='offered' AND EXISTS(SELECT 1 FROM ride_offers o WHERE o.ride_id=r.id AND o.captain_id=$2
+        AND o.decision='offered' AND o.expires_at>now())))`,[rideId,user.id]);
   if(!ride)return Response.json({error:'Ride offer unavailable.'},{status:404});
   const now=Date.now(),origin=recentCaptainPoint(ride,now);
   if(!origin)return liveEtaResponse({distanceKm:null,reason:'location_pending'});
