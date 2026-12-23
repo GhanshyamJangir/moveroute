@@ -85,7 +85,7 @@ public class CaptainTrackingService extends Service implements LocationListener 
                 if(provider.equals(LocationManager.GPS_PROVIDER)&&!fine)continue;
                 try{
                     if(!locations.getAllProviders().contains(provider))continue;
-                    locations.requestLocationUpdates(provider,10000L,0f,this,Looper.getMainLooper());
+                    locations.requestLocationUpdates(provider,4000L,0f,this,Looper.getMainLooper());
                     subscribed=true;
                     Location initial=locations.getLastKnownLocation(provider);
                     if(initial!=null)onLocationChanged(initial);
@@ -95,7 +95,7 @@ public class CaptainTrackingService extends Service implements LocationListener 
             worker=Executors.newScheduledThreadPool(2);
             running=true;
             state="Waiting for fresh GPS";
-            worker.scheduleWithFixedDelay(this::upload,0,15,TimeUnit.SECONDS);
+            worker.scheduleWithFixedDelay(this::upload,0,6,TimeUnit.SECONDS);
             worker.scheduleWithFixedDelay(this::pollOffer,0,6,TimeUnit.SECONDS);
         }catch(Exception error){state="Android could not start background tracking";stopSelf();}
         return START_NOT_STICKY;
@@ -103,7 +103,7 @@ public class CaptainTrackingService extends Service implements LocationListener 
 
     @Override
     public void onLocationChanged(Location location){
-        if(location==null)return;
+        if(location==null||(location.hasAccuracy()&&location.getAccuracy()>65f))return;
         Location previous=latest;
         if(previous==null||location.getTime()>=previous.getTime()){
             // Prefer a recent precise fix over a much less accurate network fix.

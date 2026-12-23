@@ -16,7 +16,7 @@
     const display=form.querySelector('[data-ride-trip-time]');
     display.textContent='Choose pickup and drop';
     /* MR_STABLE_ROUTE_V2: one routing lookup per unchanged GPS + destination. */
-    let seq=0,timer=null,routeKey='',inFlight=false,pendingKey='';
+    let attempts=0,seq=0,timer=null,routeKey='',inFlight=false,pendingKey='';
     const routeStorageKey='mrRouteEstimateV2';
     const keyFor=()=>[pickup.value.trim().toLowerCase(),drop.value.trim().toLowerCase(),form.elements.namedItem('pickupLat')?.value,form.elements.namedItem('pickupLng')?.value,drop.dataset.placeLat,drop.dataset.placeLng].join('|');
     const readRoute=key=>{
@@ -40,18 +40,22 @@
       if(cached){await useRoute(key,cached);return;}
       const mySeq=++seq;inFlight=true;pendingKey=key;distance.value='';display.textContent='Calculating route…';
       try{
-        const res=await fetch('/api/ride-road-estimate',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({pickupLat:lat,pickupLng:lng,destination:to,destinationLat:drop.dataset.placeLat,destinationLng:drop.dataset.placeLng})});
+        const res=await fetch('/api/ride-road-estimate',{method:'POST',signal:AbortSignal.timeout(11000),headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({pickupLat:lat,pickupLng:lng,destination:to,destinationLat:drop.dataset.placeLat,destinationLng:drop.dataset.placeLng})});
         const value=await res.json();if(mySeq!==seq||!form.isConnected||key!==keyFor())return;
         if(!res.ok)throw Error(value.error||'Route unavailable');
         if(!Number.isFinite(value.distanceKm)||value.distanceKm<=0||!Number.isFinite(value.etaMinutes))throw Error('Route estimate unavailable');
-        saveRoute(key,value);await useRoute(key,value);
-      }catch(err){if(mySeq===seq&&form.isConnected&&key===keyFor()){distance.value='';display.textContent=err.message||'Route unavailable';}}
+        attempts=0;saveRoute(key,value);await useRoute(key,value);
+      }catch(err){if(mySeq===seq&&form.isConnected&&key===keyFor()){distance.value='';
+        if(attempts<2&&(err.name==='TimeoutError'||err.name==='TypeError')){
+          display.textContent='Reconnecting to route…';
+          clearTimeout(timer);timer=setTimeout(()=>{if(form.isConnected&&key===keyFor())void update();},1200*(++attempts));
+        }else display.textContent=err.message||'Route unavailable';}}
       finally{if(mySeq===seq){inFlight=false;pendingKey='';}}
     };
     const schedule=()=>{
       clearTimeout(timer);
       const key=keyFor();if(key===routeKey&&Number(distance.value)>0)return;
-      if(key!==routeKey){
+      if(key!==routeKey){attempts=0;
         distance.value='';
         routeKey='';
         display.textContent=pickup.value.trim()&&drop.value.trim()&&form.elements.pickupLat.value

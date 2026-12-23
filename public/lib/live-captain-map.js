@@ -80,6 +80,7 @@ async function gpsMap(canvas,center,zoom,navigation){
     if(svg)svg.style.transform='rotate('+angle+'deg)';
   }
   return {
+    zoom(level){if(following&&map.getZoom()!==level)map.setZoom?.(level,{animate:false});},
     heading:turn,
     move(kind,point){
       if(kind!=='captain')return;
@@ -100,7 +101,7 @@ async function gpsMap(canvas,center,zoom,navigation){
 }
 
 export function liveCaptainMap(id,captain=false,type){
-  return `<section class="live-captain-map" data-live-captain="${id}" data-vehicle="${vehicleType(type)}" ${captain?'data-local-captain':''} aria-label="${captain?'Ride navigation map':'Live Captain location'}"><div class="ride-map-frame"><div data-live-map-canvas hidden></div>${recenterButton.replace(' title="Recenter"','')}</div><div class="live-trip-legend" data-live-map-legend hidden><span><b>P</b> Pickup</span><span><b>D</b> Drop-off</span></div><p data-live-map-status role="status">${captain?'Loading your route…':'Connecting to Captain’s live location…'}</p></section>`;
+  return `<section class="live-captain-map" data-live-captain="${id}" data-vehicle="${vehicleType(type)}" ${captain?'data-local-captain':''} aria-label="${captain?'Ride navigation map':'Live Captain location'}"><div class="ride-map-frame"><div data-live-map-canvas hidden></div>${recenterButton.replace(' title="Recenter"','')}</div><div class="live-trip-legend" data-live-map-legend hidden><span><b>P</b> Pickup</span><span><b>D</b> Drop-off</span></div><p role="alert" data-route-warning hidden></p><p data-live-map-status role="status">${captain?'Loading your route…':'Connecting to Captain’s live location…'}</p></section>`;
 }
 
 const changed=(a,b)=>a?.lat!==b?.lat||a?.lng!==b?.lng;
@@ -134,9 +135,49 @@ function orient(state,point,road){
   }
   state.turn=requestAnimationFrame(rotate);
 }
+const distance=(a,b)=>111195*Math.hypot(a.lat-b.lat,(a.lng-b.lng)*Math.cos(a.lat*Math.PI/180));
+function guidedPoint(state,point){
+  if(!point||!state.path?.length)return point;
+  const foot=remainingRoad(state.path,point,state.progress).path[0];
+  return foot&&distance(point,foot)<22?foot:point;
+}
+function monitor(host,state,point){
+  if(!point){state.sample=null;return;}
+  const time=point.measuredAt||Date.parse(point.updatedAt)||Date.now();
+  const prev=state.sample;
+  if(prev&&time<=prev.time)return;
+  const speed=prev?distance(point,prev.point)/Math.max(1,(time-prev.time)/1000):0;
+  state.sample={point,time};
+  const road=state.path?.length?remainingRoad(state.path,point,state.progress).path:null;
+  if(!road?.length)return;
+  const gap=distance(point,road[0]);
+  const warning=host.querySelector('[data-route-warning]');
+  if(gap>65){
+    state.strikes=(state.strikes||0)+1;
+    if(state.strikes>=2){
+      if(warning){warning.hidden=false;warning.textContent='Off the suggested route · Checking a new route';}
+      if(Date.now()-(state.redirectAt||0)>14000){
+        state.redirectAt=Date.now();
+        if(state.route&&!state.route.pending)state.route.time=0;
+        state.roadRequestedAt=0;
+        state.lastUpdate=0;
+      }
+    }
+  }else{
+    state.strikes=0;
+    if(warning)warning.hidden=true;
+  }
+  const ahead=road.find(p=>distance(p,road[0])>30);
+  const angle=ahead?Math.atan2((ahead.lng-point.lng)*.892,ahead.lat-point.lat)*180/Math.PI:0;
+  const turn=ahead&&state.angle!=null&&Math.abs(((angle-state.angle)%360+540)%360-180)>28;
+  const level=turn||distance(point,road.at(-1))<90?19:speed>12?17:speed>5?18:19;
+  if(level!==state.zoom&&Date.now()-(state.zoomAt||0)>4500){state.map.zoom?.(level);state.zoom=level;state.zoomAt=Date.now();}
+}
 function moveCaptain(state,point){
+
   if(!point){cancelAnimationFrame(state.turn);state.anchor=null;state.moving=false;state.angle=null;state.map.heading?.(0);}
   else orient(state,point);
+  point=guidedPoint(state,point);
   cancelAnimationFrame(state.animation);
   if(!point||!state.position){
     state.position=point;
@@ -200,6 +241,7 @@ function updateRoute(host,state,trip,point){
 
 function paintStatus(host,state,point){
   const status=host.querySelector('[data-live-map-status]');
+  status.hidden=!!point;
   const location=host.hasAttribute('data-local-captain')?(point?'Your location':'Waiting for your location…'):point?'Captain location':'Connecting to Captain’s live location…';
   status.textContent=location+(!point&&state.path&&state.fallbackLeg?.startsWith('planned:')?' · Planned trip route':
     point&&(!state.path&&(state.route?.failed||state.roadUnavailable))?' · Road route unavailable':'');
@@ -263,15 +305,28 @@ export function mountLiveCaptainMaps(root){
       });
   }
 
-  async function update(host,state){
-    if(state.busy||Date.now()-state.lastUpdate<8000||!host.isConnected||host.getClientRects().length===0||document.hidden)return;
+  function listen(host,state){
+    if(state.local||!window.EventSource||!host.dataset.liveCaptain.startsWith('RD-')||state.stream||document.hidden)return;
+    const stream=new window.EventSource('/api/trip-pulse?mode=stream&map=1&id='+encodeURIComponent(host.dataset.liveCaptain));
+    state.stream=stream;
+    stream.onmessage=event=>{
+      if(state.disposed||!host.isConnected||document.hidden||!host.getClientRects().length){stream.close();state.stream=null;return;}
+      const payload=JSON.parse(event.data);
+      if(!payload.trip){stream.close();state.stream=null;}
+      void update(host,state,payload);
+    };
+    stream.onerror=()=>{if(stream.readyState===2)state.stream=null;};
+  }
+  async function update(host,state,pushed){
+    if(state.stream&&(document.hidden||!host.getClientRects().length)){state.stream.close();state.stream=null;}
+    if(state.busy||(!pushed&&Date.now()-state.lastUpdate<5000)||!host.isConnected||host.getClientRects().length===0||document.hidden)return;
     state.busy=true;
     state.lastUpdate=Date.now();
     const canvas=host.querySelector('[data-live-map-canvas]');
     const status=host.querySelector('[data-live-map-status]');
     try{
       const query=new URLSearchParams({id:host.dataset.liveCaptain,map:'1'});
-      const response=await fetch('/api/live-trip-position?'+query,{cache:'no-store',signal:AbortSignal.timeout(6500)});
+      const response=pushed?{ok:true,json:async()=>pushed}:await fetch('/api/live-trip-position?'+query,{cache:'no-store',signal:AbortSignal.timeout(6500)});
       if(!response.ok)throw Error('Location unavailable');
       const {point:sharedPoint,trip}=await response.json();
       if(!host.isConnected||state.disposed)return;
@@ -285,6 +340,7 @@ export function mountLiveCaptainMaps(root){
         status.textContent='Live tracking is unavailable for this trip.';
         return;
       }
+      listen(host,state);
       const local=host.hasAttribute('data-local-captain');
       const point=(local&&recentCaptainPosition())||sharedPoint;
       if(!point)delete host.dataset.routeEta;
@@ -312,7 +368,10 @@ export function mountLiveCaptainMaps(root){
       }
       canvas.hidden=!state.map;
       state.point=(local&&recentCaptainPosition())||point;
-      if(state.map)moveCaptain(state,state.point);
+      if(state.map){
+        if(state.leg!==trip.leg){state.leg=trip.leg;state.strikes=0;state.progress=0;state.path=null;state.sample=null;state.anchor=null;state.moving=false;}
+        monitor(host,state,state.point);moveCaptain(state,state.point);
+      }
       const target=trip[trip.leg];
       const fitKey=state.point?'captain-follow':[trip.leg,target?.lat,target?.lng,Boolean(state.point)].join(':');
       state.cameraPoints=(state.point?[state.point,target]:[trip.pickup,target]).filter(Boolean);
@@ -345,7 +404,7 @@ export function mountLiveCaptainMaps(root){
       paintStatus(host,state,state.point);
     }catch{
       if(state.disposed||!host.isConnected)return;
-      status.textContent='Live location temporarily unavailable.';
+      status.hidden=false;status.textContent='Live location temporarily unavailable.';
       delete host.dataset.routeEta;
       if(!host.hasAttribute('data-local-captain')||!recentCaptainPosition()){
         state.point=null;
@@ -354,7 +413,7 @@ export function mountLiveCaptainMaps(root){
     }finally{state.busy=false;}
   }
   function dispose(state){
-    state.disposed=true;cancelAnimationFrame(state.turn);
+    state.stream?.close();state.disposed=true;cancelAnimationFrame(state.turn);
     state.roadRequest?.abort();
     state.route=null;
     cancelAnimationFrame(state.animation);
@@ -387,7 +446,7 @@ export function mountLiveCaptainMaps(root){
       if(!changed(state.point,point))continue;
       state.point=point;
       state.lastFollow=point;
-      moveCaptain(state,point);
+      monitor(host,state,point);moveCaptain(state,point);
       if(state.fitKey!=='captain-follow'){
         state.fitKey='captain-follow';
         frameCamera(state,true);
@@ -398,15 +457,15 @@ export function mountLiveCaptainMaps(root){
   }
   root.addEventListener('click',recenter);
   window.addEventListener('moveroute:captain-position',followLocal);
-  const timer=setInterval(refresh,8000);
+  const timer=setInterval(refresh,3000);
   function resume(){
-    if(document.hidden)return;
+    if(document.hidden){for(const state of mounted.values()){state.stream?.close();state.stream=null;}return;}
     for(const state of mounted.values())state.lastUpdate=0;
     refresh();
   }
   window.addEventListener('online',resume);
   document.addEventListener('visibilitychange',resume);
   function stop(){clearInterval(timer);root.removeEventListener('click',recenter);window.removeEventListener('moveroute:captain-position',followLocal);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume);for(const state of mounted.values())dispose(state);mounted.clear();}
-  window.addEventListener('pagehide',stop,{once:true});
+  window.addEventListener('pagehide',event=>{if(!event.persisted)stop();});
   return {refresh,stop};
 }

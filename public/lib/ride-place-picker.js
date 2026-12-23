@@ -124,7 +124,7 @@ export function mountRidePlaces(form){
       }catch(error){
         if(!controller.signal.aborted&&dialog.open)status.textContent=error.message;
       }
-    },full?0:180);
+    },full?0:115);
   }
   function open(name,value=''){
     field=name;

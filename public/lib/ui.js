@@ -77,7 +77,7 @@ function playBrandAnimation(duration=2400){
 
 async function api(url,body) {
   const run = async () => {
-    const res = await fetch(url,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const res = await fetch(url,body===undefined?(url==='/api/ride-list'&&AbortSignal.timeout?{signal:AbortSignal.timeout(12000)}:{}):{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const result = await res.json().catch(()=>({}));
     if (!res.ok) throw new Error(result.error || "Something went wrong. Please try again.");
     return result;

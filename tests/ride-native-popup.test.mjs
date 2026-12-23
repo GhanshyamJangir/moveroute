@@ -71,7 +71,9 @@ test('Native popup is opt-in, uses existing authenticated action endpoint and se
   assert.match(popup,/getBoolean\("lockscreen",false\)/);
   assert.match(activity,/setShowWhenLocked\(true\)/);
   assert.match(activity,/requestDismissKeyguard/);
-  assert.match(panel,/button\("Accept"/);
+  assert.match(panel,/button\("Swipe to accept"/);
+  assert.match(panel,/progress>=\.55f.*performClick/);
+  assert.match(panel,/accept\.setOnClickListener.*response\.choose\("accept"\)/);
   assert.match(panel,/button\("Decline"/);
   // Same assigned pickup, landmark and drop-off appear on both presentations.
   assert.match(panel,/from\.setText\(offer\.pickup\+\(offer\.landmark\.isEmpty\(\)\?"":"\\n"\+offer\.landmark\)\);/);

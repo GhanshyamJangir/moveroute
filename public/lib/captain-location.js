@@ -39,11 +39,12 @@ export function mountCaptainLocation(status){
   async function upload(lat,lng,accuracy,measuredAt,version){
     if(!active||version!==generation||!Number.isFinite(lat)||!Number.isFinite(lng))return;
     const capturedAt=Number.isFinite(measuredAt)?measuredAt:Date.now();
+    if(accuracy>65||Date.now()-capturedAt>20000||capturedAt>Date.now()+5000)return;
     if(capturedAt>(lastPosition?.measuredAt||0)&&Date.now()-capturedAt<15000){
       lastPosition={lat,lng,measuredAt:capturedAt};
       if(!document.hidden)window.dispatchEvent(new CustomEvent('moveroute:captain-position',{detail:lastPosition}));
     }
-    if(sending||Date.now()-lastSent<12000)return;
+    if(sending||Date.now()-lastSent<5000)return;
     sending=true;
     lastSent=Date.now();
     try{
@@ -59,7 +60,7 @@ export function mountCaptainLocation(status){
   }
   function requestPosition(){
     const gps=navigator.geolocation;
-    if(!active||document.hidden||requested||!gps||Date.now()-lastSent<12000)return;
+    if(!active||document.hidden||requested||!gps||Date.now()-lastSent<5000)return;
     const version=generation;
     requested=true;
     gps.getCurrentPosition(({coords,timestamp})=>{

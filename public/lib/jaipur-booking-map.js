@@ -13,7 +13,7 @@ export function mountJaipurBookingMap(host,form){
     const pickup=[form.elements.pickupLat.value,form.elements.pickupLng.value];
     const drop=[form.elements.drop.dataset.placeLat,form.elements.drop.dataset.placeLng];
     const points=[];
-    if(route.length>1)L.polyline(route,{color:'#ba750b',weight:4}).addTo(layer);
+    if(route.length>1)L.polyline(route,{color:'#227bf2',weight:4}).addTo(layer);
     for(const [point,color] of [[pickup,'#147d61'],[drop,'#bf7610']]){
       if(!inJaipur(...point))continue;
       const coordinates=point.map(Number);
@@ -32,7 +32,7 @@ export function mountJaipurBookingMap(host,form){
   loadLeaflet().then(leaflet=>{
     if(!host.isConnected)return;
     L=leaflet;
-    map=L.map(canvas,{maxBounds:JAIPUR_BOUNDS,maxBoundsViscosity:1,minZoom:10,scrollWheelZoom:false}).fitBounds(JAIPUR_BOUNDS);
+    map=L.map(canvas,{maxBounds:JAIPUR_BOUNDS,maxBoundsViscosity:1,zoomControl:false,minZoom:10,scrollWheelZoom:false}).fitBounds(JAIPUR_BOUNDS);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(map);
     layer=L.layerGroup().addTo(map);
     map.on('click',event=>{
@@ -44,6 +44,8 @@ export function mountJaipurBookingMap(host,form){
       for(const button of buttons)button.setAttribute('aria-pressed','false');
       status.textContent='';
     });
+    const observer=new ResizeObserver(()=>{if(host.isConnected)map.invalidateSize();else observer.disconnect();});
+    observer.observe(canvas);
     draw();
   }).catch(()=>{status.textContent='Map unavailable. Search for a Jaipur address.';});
   return points=>{route=Array.isArray(points)?points:[];draw();};

@@ -118,7 +118,7 @@ export async function renderCustomer(){
     document.querySelectorAll('[data-customer-tab]').forEach(button=>button.setAttribute('aria-current',String(button.dataset.customerTab===selected?'page':'false')));
     document.querySelector('#customer-view-title').textContent=titles[selected];
     if(selected==='profile')renderSavedPlaces();
-    if(selected==='rides'&&!rideMounted){rideMounted=true;mountRides(views.rides,'customer',{readSavedPlace,onRideFocus:focusRide,openSavedPlaces:()=>{selectTab('profile');saved.querySelector('button')?.focus();}});}
+    if(selected==='rides'&&!rideMounted){rideMounted=true;mountRides(views.rides,'customer',{userId:user.id,readSavedPlace,onRideFocus:focusRide,openSavedPlaces:()=>{selectTab('profile');saved.querySelector('button')?.focus();}});}
     if(selected==='parcel'&&!parcelMounted){parcelMounted=true;mountParcelPanel(views.parcel,'customer');}
     window.scrollTo({top:0,behavior:'instant'});
   }

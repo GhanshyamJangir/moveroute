@@ -331,3 +331,101 @@ html .captain-app.mr-otp-editing .captain-bottom-nav{display:none!important}
 .ride-direct-upi-dialog .ride-upi-close{display:grid;place-items:center;min-width:40px;min-height:40px;top:3px;right:5px;padding:0}
 .captain-app .ride-payment-form .ride-pay-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .captain-app .ride-payment-form .ride-code-feedback:empty{display:none}
+
+/* MoveRoute · map and ride surfaces */
+@keyframes mr-enter{from{opacity:.45;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes mr-load{to{background-position:-200% 0}}
+.mr-loading{height:52svh;border-radius:24px;background:linear-gradient(100deg,#ecf3ee 30%,#fbfdfc,#ecf3ee 70%) 0 0/200% 100%;animation:mr-load 1.3s linear infinite}
+.ride-workspace button{transition:box-shadow .15s,opacity .15s,transform .15s}
+.ride-workspace button:active{transform:scale(.98)}
+.ride-workspace button:disabled{opacity:.56}
+#ride-book-form{display:block;position:relative;isolation:isolate}
+#ride-book-form [data-city-map]{position:absolute;inset:0;background:#e2efe9;overflow:hidden;border-radius:22px}
+#ride-book-form .jaipur-map-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+#ride-book-form .jaipur-map-controls{position:absolute;top:14px;left:14px;z-index:2;display:flex;gap:7px}
+#ride-book-form .jaipur-map-controls strong{display:none}
+#ride-book-form .jaipur-map-controls button{background:#fff;color:#165341;border:0;min-height:43px;border-radius:23px;padding:10px 15px;font-weight:700;box-shadow:0 3px 12px #143f3626}
+#ride-book-form .jaipur-map-controls button[aria-pressed=true]{background:#06674b;color:white}
+#ride-book-form .jaipur-map-status:not(:empty){position:absolute;left:12px;top:60px;z-index:2;background:#fff;padding:6px;border-radius:10px}
+#ride-book-form:has(.ride-address-step:not([hidden])){min-height:calc(100svh - 152px);display:flex;align-items:flex-end;padding:0 8px 22px;box-sizing:border-box}
+#ride-book-form:has(.ride-address-step[hidden]) [data-city-map]{display:none}
+#ride-book-form .ride-address-step:not([hidden]){display:grid;width:100%;position:relative;z-index:3;max-height:43svh;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;background:white;padding:16px;border-radius:24px;gap:10px;box-shadow:0 8px 32px #18382928;animation:mr-enter .26s ease-out}
+#ride-book-form .ride-address-step:before,.ride-map-stage .ride-stage-sheet:before{content:'';height:4px;width:44px;border-radius:8px;background:#d6dfd9;justify-self:center}
+#ride-book-form .ride-book-heading h2{font-size:1.2rem}
+#ride-book-form .ride-vehicle-step:not([hidden]),.ride-map-stage .ride-stage-sheet{animation:mr-enter .25s ease-out}
+#ride-book-form .ride-vehicle-grid label{display:grid!important;grid-template-columns:44px minmax(0,1fr) auto 18px!important;grid-template-rows:auto auto;gap:2px 9px!important;min-height:72px;border-radius:16px;padding:10px}
+#ride-book-form .ride-vehicle-art{grid-area:1/1/3/2;width:39px;height:39px;color:#0a704f}
+#ride-book-form .ride-vehicle-grid strong{grid-area:1/2;font-size:16px}
+#ride-book-form [data-pickup-estimate]{grid-area:2/2;color:#466558;font-size:12px}
+#ride-book-form [data-ride-fare]{grid-area:1/3/3/4;font-size:18px}
+#ride-book-form .ride-choice-dot{grid-area:1/4/3/5}
+#ride-book-form .ride-vehicle-grid label:has(:checked){border-color:#09775a;background:#edfaf4}
+.ride-map-stage .ride-stage-sheet{position:relative;z-index:2;border-radius:25px 25px 0 0;box-shadow:0 -5px 22px #102f2415}
+.ride-captain-ticket{flex-wrap:wrap}
+.ride-captain-ticket .ride-otp-ticket{background:none;padding:3px;max-width:100%}
+.ride-otp-ticket strong.mr-otp{display:flex;gap:4px;margin-top:5px}
+.mr-otp b{display:grid;place-items:center;width:clamp(27px,8vw,38px);height:42px;border-radius:10px;background:#fff1c7;color:#352908;letter-spacing:0;font-size:22px}
+.mr-call{display:inline-block;padding:10px 14px;background:#e4f6ec;color:#006247;font-weight:700;text-decoration:none;border-radius:22px}
+.ride-history ul{list-style:none;padding:0;display:grid;gap:10px}
+.ride-history li{display:grid;grid-template-columns:1fr auto;align-items:center;padding:12px;gap:8px;border:1px solid #dbe8e1;border-radius:16px;background:white}
+.ride-history li [data-ride-history]{display:grid;gap:6px;text-align:left;font-weight:650}
+.ride-history li [data-ride-history] small{color:#486253}
+.ride-history li [data-rebook]{border:0;background:#e4f6ec;color:#006247;padding:10px;border-radius:20px;min-height:44px}
+.ride-workspace .ride-action .button.mr-slide{position:relative;isolation:isolate;touch-action:pan-y;user-select:none;width:100%;min-height:56px;border:0;border-radius:40px!important;padding:10px 16px 10px 56px;background:#06684a!important;color:white!important;font-size:15px;overflow:hidden}
+.ride-workspace .mr-slide:before{content:'››';letter-spacing:-3px;display:grid;place-items:center;position:absolute;left:6px;top:6px;width:44px;height:44px;border-radius:50%;font-size:26px;background:#fff;color:#06684a;transform:translateX(var(--travel,0px));box-shadow:0 2px 8px #0002}
+.ride-offer-actions:has(.mr-slide){display:grid!important;grid-template-columns:1fr!important}
+.ride-map-stage [data-route-warning]:not([hidden]),.mr-warn{color:#933410;background:#fff1d8;padding:10px;font-weight:700}
+.mr-ops{display:grid;gap:12px;padding:18px;background:#fff;border:1px solid #dee8e1;border-radius:20px;min-width:0;margin-bottom:15px}
+.mr-ops header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mr-ops details,.mr-ops [data-active],.mr-ops [data-report],.mr-ops .mr-report{min-width:0;max-width:100%;overflow:auto}
+.mr-ops summary{cursor:pointer;padding:12px 0;font-weight:700;color:#06684a}
+.mr-fleet{height:clamp(270px,43vh,490px);border-radius:18px;isolation:isolate;background:#eef4f1}
+.mr-report table{border-collapse:collapse;width:100%;font-size:14px}
+.mr-report :is(th,td){padding:12px 10px;border-bottom:1px solid #e6eee7;text-align:left}
+.mr-report th{background:#f1f7f3;white-space:nowrap}
+.captain-app #captain-earnings-strip:not([hidden]){position:relative;z-index:4;width:fit-content;margin:5px auto -72px;padding:9px 18px;box-shadow:0 5px 15px #112a2422;background:white;border-radius:20px;pointer-events:none}
+.captain-app:has(.ride-stage-card) #captain-earnings-strip:not([hidden]){margin-bottom:6px}
+.captain-app .captain-idle-map [data-live-map-canvas]{height:calc(100svh - 198px)!important;min-height:305px}
+@media(max-width:760px){
+  .ride-map-stage:has([data-live-map-canvas]:not([hidden])){position:relative;isolation:isolate;display:block!important;height:calc(100svh - 156px);min-height:445px;overflow:hidden}
+  .ride-map-stage>.live-captain-map [data-live-map-canvas]:not([hidden]){height:100%!important;border-radius:0}
+  .ride-map-stage>.live-captain-map,.ride-map-stage>.live-captain-map .ride-map-frame{height:100%;position:relative}
+  .ride-map-stage:has([data-live-map-canvas]:not([hidden])) .ride-stage-sheet{position:absolute;inset:auto 0 0;max-height:42%;overflow:auto;overscroll-behavior:contain;box-sizing:border-box}
+  .ride-map-stage>.live-captain-map .ride-map-recenter{bottom:45%!important}
+  .ride-map-stage>.live-captain-map [data-route-warning]:not([hidden]){position:absolute;inset:4px 50px auto 5px;z-index:3;border-radius:12px}
+  .ride-map-stage>.live-captain-map [data-live-map-status]{position:absolute;top:0;left:0;background:white;font-size:12px}
+  .ride-map-stage>.live-captain-map [data-live-map-status]:not(:empty){max-width:65%}
+  .ride-map-stage>.live-captain-map .ride-map-frame{height:62%}
+  .ride-map-stage>.live-captain-map .ride-map-recenter{bottom:12%!important}
+  .ride-map-stage>.ride-arrived-help{position:absolute;top:8px;right:8px;z-index:6;max-height:55%;overflow:auto;background:white;border-radius:16px}
+}
+@media(prefers-reduced-motion:reduce){.ride-workspace *{animation:none!important;transition:none!important}}
+.ride-captain-ticket{grid-template-columns:1fr}
+.ride-captain-ticket .ride-otp-ticket{justify-self:stretch;display:grid;justify-items:center;gap:3px}
+.ride-captain-identity>div{flex:1;display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px}
+.ride-captain-identity>div>*{grid-column:1}
+.ride-captain-identity .mr-call{grid-column:2;grid-row:1/4;white-space:nowrap;font-size:13px}
+.ride-stage-card:has(.mr-call) .mr-peer-call{display:none}
+.ride-captain-identity>div>small:nth-last-child(-n+2),.ride-captain-badge{font-size:11px}
+.ride-captain-identity>div>small:nth-last-child(-n+2){grid-column:1/-1}
+.ride-map-stage>.ride-arrived-help:has(details:not([open])){right:auto;width:40px}
+.ride-map-stage>.live-captain-map [data-live-map-status][hidden]{display:none!important}
+.ride-map-stage [data-route-warning]:not([hidden]){left:58px!important}
+@media(max-width:410px){.ride-captain-avatar{width:42px;height:42px}.ride-captain-identity{gap:7px}.ride-captain-identity .mr-call{padding:10px 7px}}
+@media(max-width:760px){
+  html.mr-ride-mix :is(.customer-app,.captain-app) .ride-card.ride-map-stage{padding:0!important;border:0}
+  .ride-map-stage:has([data-live-map-canvas]:not([hidden])){height:calc(100svh - 190px - env(safe-area-inset-bottom,0px))}
+  .ride-map-stage>.live-captain-map .ride-map-frame{height:50%}
+  .ride-map-stage:has([data-live-map-canvas]:not([hidden])) .ride-stage-sheet{max-height:50%;gap:6px;padding:10px 13px 20px}
+  .ride-map-stage .ride-captain-ticket{gap:3px;padding:7px}
+  .ride-map-stage .ride-stage-sheet .ride-stage-head h3{font-size:17px}
+  .ride-map-stage .ride-captain-identity>div>small:nth-last-child(-n+2){display:none}
+  .ride-map-stage .ride-stage-sheet .ride-live-eta{padding:7px}
+  #ride-book-form:has(.ride-address-step:not([hidden])){min-height:calc(100svh - 190px - env(safe-area-inset-bottom,0px))}
+  #ride-book-form .ride-confirm-bar{bottom:calc(75px + env(safe-area-inset-bottom,0px))}
+  #ride-book-form .ride-vehicle-step:not([hidden]){padding-bottom:85px}
+}
+.mr-nearby{display:flex;align-items:center;gap:7px;font-size:24px;margin:2px 0 5px}
+.mr-nearby span{display:grid;place-items:center;background:#eef7f4;width:42px;height:42px;border-radius:50%}
+@keyframes mr-ping{0%{transform:scale(.45);opacity:1}100%{transform:scale(1.12);opacity:0}}
+@media(prefers-reduced-motion:no-preference){.ride-finding .ride-radar-ring{animation:mr-ping 2s infinite}.ride-finding .ride-radar-two{animation-delay:1s}}

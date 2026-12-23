@@ -85,6 +85,7 @@ export async function googleMap(canvas,key,center,zoom=15,navigation=false){
   }
   return {
     drawDemand,
+    zoom(level){if(following&&map.getZoom()!==level)map.setZoom(level);},
     heading(angle){
       if(navigation.rotateMap)map.setHeading((angle%360+360)%360);
       else if(navigation)pins.captain.element.firstElementChild.style.transform='rotate('+angle+'deg)';

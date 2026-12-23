@@ -42,7 +42,38 @@ final class CaptainOfferPanel extends LinearLayout {
         ScrollView scroll=new ScrollView(context);scroll.setFillViewport(false);scroll.addView(details);
         addView(scroll,new LayoutParams(-1,0,1));
         LinearLayout actions=new LinearLayout(context);
-        decline=button("Decline",INK,0xffedf1f3);accept=button("Accept",Color.WHITE,GREEN);
+        decline=button("Decline",INK,0xffedf1f3);accept=button("Swipe to accept",Color.WHITE,GREEN);
+        accept.setTextSize(14);
+        accept.setContentDescription("Accept ride");
+        accept.setOnTouchListener(new android.view.View.OnTouchListener(){
+            private float start;
+            private int pointer=-1;
+            @Override public boolean onTouch(android.view.View view,android.view.MotionEvent event){
+                if(!view.isEnabled())return true;
+                int action=event.getActionMasked();
+                if(action==android.view.MotionEvent.ACTION_DOWN){
+                    start=event.getX();
+                    pointer=start<=view.getWidth()*.45f?event.getPointerId(0):-1;
+                    return true;
+                }
+                if(action==android.view.MotionEvent.ACTION_CANCEL||event.getPointerCount()!=1){
+                    pointer=-1;
+                    view.setAlpha(1f);
+                    return true;
+                }
+                if(event.getPointerId(0)!=pointer)return true;
+                float progress=(event.getX()-start)/Math.max(1,view.getWidth());
+                if(action==android.view.MotionEvent.ACTION_MOVE){
+                    view.setAlpha(.7f+Math.min(.3f,Math.max(0f,progress*.5f)));
+                }
+                if(action==android.view.MotionEvent.ACTION_UP){
+                    pointer=-1;
+                    view.setAlpha(1f);
+                    if(progress>=.55f&&event.getY()>=0&&event.getY()<=view.getHeight())view.performClick();
+                }
+                return true;
+            }
+        });
         LayoutParams a=new LayoutParams(0,dp(50),1);a.setMargins(0,dp(10),dp(6),0);
         LayoutParams b=new LayoutParams(0,dp(50),1);b.setMargins(dp(6),dp(10),0,0);
         actions.addView(decline,a);actions.addView(accept,b);
